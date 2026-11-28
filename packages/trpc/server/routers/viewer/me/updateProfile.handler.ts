@@ -356,14 +356,26 @@ export const updateProfileHandler = async ({ ctx, input }: UpdateProfileOptions)
       .filter((secondaryEmail) => secondaryEmail.isDeleted)
       .map((secondaryEmail) => secondaryEmail.id);
     if (recordsToDelete.length) {
-      await prisma.secondaryEmail.deleteMany({
-        where: {
-          id: {
-            in: recordsToDelete,
+      // Deleting a secondary email cascades to event types that use it. Detach them on every request,
+      // not only when the primary email changes here: a retry after a partial failure deletes the
+      // promoted record once the new primary email is already saved.
+      await prisma.$transaction([
+        prisma.eventType.updateMany({
+          where: {
+            secondaryEmailId: { in: recordsToDelete },
+            secondaryEmail: { is: { userId: updatedUser.id } },
           },
-          userId: updatedUser.id,
-        },
-      });
+          data: { secondaryEmailId: null },
+        }),
+        prisma.secondaryEmail.deleteMany({
+          where: {
+            id: {
+              in: recordsToDelete,
+            },
+            userId: updatedUser.id,
+          },
+        }),
+      ]);
     }
 
     const modifiedRecords = secondaryEmails.filter(

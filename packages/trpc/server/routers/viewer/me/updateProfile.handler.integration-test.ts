@@ -119,4 +119,66 @@ describe("updateProfileHandler - promoting a verified secondary email", () => {
     });
     expect(eventType).toEqual({ secondaryEmailId: null });
   });
+
+  it("keeps event types when a retry deletes the promoted email after the primary email was saved", async () => {
+    // A failure after the user update leaves the new primary email saved, so the retry no longer
+    // counts as an email change but still deletes the promoted record.
+    await prisma.user.update({ where: { id: userId }, data: { email: PROMOTED_EMAIL } });
+
+    await updateProfileHandler({
+      ctx: { user: await getSessionUser() },
+      input: {
+        email: PROMOTED_EMAIL,
+        secondaryEmails: [{ id: promotedSecondaryEmailId, email: OLD_PRIMARY_EMAIL, isDeleted: true }],
+      },
+    });
+
+    const secondaryEmails = await prisma.secondaryEmail.findMany({ where: { userId } });
+    expect(secondaryEmails).toEqual([]);
+
+    const eventType = await prisma.eventType.findUnique({
+      where: { id: eventTypeId },
+      select: { secondaryEmailId: true },
+    });
+    expect(eventType).toEqual({ secondaryEmailId: null });
+  });
+
+  it("does not detach another user's event types when asked to delete their secondary email", async () => {
+    const otherUser = await prisma.user.create({
+      data: { email: "update-profile-other-user@example.com", username: "update-profile-other-user" },
+    });
+    const otherSecondaryEmail = await prisma.secondaryEmail.create({
+      data: { userId: otherUser.id, email: "update-profile-other-secondary@example.com" },
+    });
+    const otherEventType = await prisma.eventType.create({
+      data: {
+        title: "Other user's event",
+        slug: "update-profile-other-user",
+        length: 30,
+        userId: otherUser.id,
+        secondaryEmailId: otherSecondaryEmail.id,
+      },
+    });
+
+    try {
+      await updateProfileHandler({
+        ctx: { user: await getSessionUser() },
+        input: {
+          secondaryEmails: [
+            { id: otherSecondaryEmail.id, email: otherSecondaryEmail.email, isDeleted: true },
+          ],
+        },
+      });
+
+      const eventType = await prisma.eventType.findUnique({
+        where: { id: otherEventType.id },
+        select: { secondaryEmailId: true },
+      });
+      expect(eventType).toEqual({ secondaryEmailId: otherSecondaryEmail.id });
+    } finally {
+      await prisma.eventType.deleteMany({ where: { userId: otherUser.id } });
+      await prisma.secondaryEmail.deleteMany({ where: { userId: otherUser.id } });
+      await prisma.user.deleteMany({ where: { id: otherUser.id } });
+    }
+  });
 });
