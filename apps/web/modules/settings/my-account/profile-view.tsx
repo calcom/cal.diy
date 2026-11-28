@@ -587,9 +587,12 @@ const ProfileForm = ({
     if (isOldPrimaryEmailRemoved && promotedEmailId && updatedValues.email !== user.email) {
       deletedOldPrimaryEmail.push({ id: promotedEmailId, email: user.email });
     }
+    const emailsToDelete = [...deletedEmails, ...deletedOldPrimaryEmail];
     const secondaryEmails = [
-      ...updatedEmails.map((email) => ({ ...email, isDeleted: false })),
-      ...[...deletedEmails, ...deletedOldPrimaryEmail].map((email) => ({ ...email, isDeleted: true })),
+      ...updatedEmails
+        .filter((email) => !emailsToDelete.some((deleted) => deleted.id === email.id))
+        .map((email) => ({ ...email, isDeleted: false })),
+      ...emailsToDelete.map((email) => ({ ...email, isDeleted: true })),
     ].map((secondaryEmail) => pick(secondaryEmail, ["id", "email", "isDeleted"]));
 
     return {

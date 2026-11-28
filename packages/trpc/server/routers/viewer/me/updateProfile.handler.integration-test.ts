@@ -74,6 +74,30 @@ describe("updateProfileHandler - promoting a verified secondary email", () => {
     expect(eventType).toEqual({ secondaryEmailId: null });
   });
 
+  it("removes the old primary email when the form also reports the promoted email as edited", async () => {
+    // After a cancelled submit, removing the old primary row shifts the promoted email into its index,
+    // so the form marks it as edited as well as sending its deletion.
+    await updateProfileHandler({
+      ctx: { user: await getSessionUser() },
+      input: {
+        email: PROMOTED_EMAIL,
+        secondaryEmails: [
+          { id: promotedSecondaryEmailId, email: PROMOTED_EMAIL, isDeleted: false },
+          { id: promotedSecondaryEmailId, email: OLD_PRIMARY_EMAIL, isDeleted: true },
+        ],
+      },
+    });
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
+    expect(user.email).toBe(PROMOTED_EMAIL);
+
+    const secondaryEmails = await prisma.secondaryEmail.findMany({
+      where: { userId },
+      select: { email: true },
+    });
+    expect(secondaryEmails).toEqual([]);
+  });
+
   it("keeps the old primary email as a secondary email without routing event types to it", async () => {
     await updateProfileHandler({
       ctx: { user: await getSessionUser() },

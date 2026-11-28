@@ -366,7 +366,9 @@ export const updateProfileHandler = async ({ ctx, input }: UpdateProfileOptions)
       });
     }
 
-    const modifiedRecords = secondaryEmails.filter((secondaryEmail) => !secondaryEmail.isDeleted);
+    const modifiedRecords = secondaryEmails.filter(
+      (secondaryEmail) => !secondaryEmail.isDeleted && !recordsToDelete.includes(secondaryEmail.id)
+    );
     if (modifiedRecords.length) {
       const secondaryEmailsFromDB = await prisma.secondaryEmail.findMany({
         where: {
