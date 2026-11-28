@@ -487,3 +487,12 @@
     transition: background-color 5000s ease-in-out 0s;
   }
 }
+
+@layer utilities {
+  /* Keep both the focus outline and themed background when an autofilled field is focused */
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill:focus,
+  select:-webkit-autofill:focus {
+    box-shadow: var(--shadow-outline-gray-focused), 0 0 0 1000px var(--cal-bg) inset;
+  }
+}
