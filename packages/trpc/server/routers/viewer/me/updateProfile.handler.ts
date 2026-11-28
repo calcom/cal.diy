@@ -320,11 +320,24 @@ export const updateProfileHandler = async ({ ctx, input }: UpdateProfileOptions)
   if (updatedUser && hasEmailBeenChanged) {
     // Skip sending verification email when user tries to change his primary email to a verified secondary email
     if (secondaryEmail?.emailVerified) {
-      secondaryEmails.push({
-        id: secondaryEmail.id,
-        email: user.email,
-        isDeleted: false,
+      const promotedSecondaryEmailId = secondaryEmail.id;
+      // The promoted row is about to hold the old primary email (or be deleted, which cascades to
+      // event types), so event types using it must fall back to the new primary email instead.
+      await prisma.eventType.updateMany({
+        where: { secondaryEmailId: promotedSecondaryEmailId },
+        data: { secondaryEmailId: null },
       });
+
+      const isOldPrimaryEmailDeleted = secondaryEmails.some(
+        (email) => email.id === promotedSecondaryEmailId && email.isDeleted
+      );
+      if (!isOldPrimaryEmailDeleted) {
+        secondaryEmails.push({
+          id: promotedSecondaryEmailId,
+          email: user.email,
+          isDeleted: false,
+        });
+      }
     } else {
       await sendChangeOfEmailVerification({
         user: {

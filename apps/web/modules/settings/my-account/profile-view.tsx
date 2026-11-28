@@ -578,9 +578,18 @@ const ProfileForm = ({
     const deletedEmails = (user?.secondaryEmails || []).filter(
       (secondaryEmail) => !updatedValues.secondaryEmails.find((val) => val.id && val.id === secondaryEmail.id)
     );
+
+    // The old primary email (id 0) is moved into the promoted secondary email's record on the server,
+    // so marking that record as deleted tells the server not to keep the old primary email.
+    const isOldPrimaryEmailRemoved = !updatedValues.secondaryEmails.some((email) => email.id === 0);
+    const promotedEmailId = updatedValues.secondaryEmails[primaryEmailIndex]?.id;
+    const deletedOldPrimaryEmail: { id: number; email: string }[] = [];
+    if (isOldPrimaryEmailRemoved && promotedEmailId && updatedValues.email !== user.email) {
+      deletedOldPrimaryEmail.push({ id: promotedEmailId, email: user.email });
+    }
     const secondaryEmails = [
       ...updatedEmails.map((email) => ({ ...email, isDeleted: false })),
-      ...deletedEmails.map((email) => ({ ...email, isDeleted: true })),
+      ...[...deletedEmails, ...deletedOldPrimaryEmail].map((email) => ({ ...email, isDeleted: true })),
     ].map((secondaryEmail) => pick(secondaryEmail, ["id", "email", "isDeleted"]));
 
     return {
