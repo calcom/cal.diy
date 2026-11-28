@@ -1,0 +1,12 @@
+packages/app-store/_utils/payments in calcom/cal.diy
+
+What must hold:
+
+1. Every paid booking that starts out unpaid gets its awaiting-payment reminder scheduled. This includes each
+   seat of a seated booking. A second seat paying on the same booking never fails or silently loses its
+   reminder because a task for that booking already exists.
+
+What we assume:
+
+2. The Task table in Postgres is the only queue. Its unique (referenceUid, type) key is the only uniqueness
+   guarantee for delayed tasks. The queue does not lock or lease a task while it runs.

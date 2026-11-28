@@ -35,7 +35,8 @@ export async function sendAwaitingPaymentEmail(payload: string): Promise<void> {
       return;
     }
 
-    if (payment.success || booking.paid) {
+    // a seated booking is marked paid once any seat pays, so a seat task only checks its own payment
+    if (payment.success || (!attendeeSeatId && booking.paid)) {
       log.debug(
         `Payment ${paymentId} already succeeded or booking ${bookingId} already paid, skipping email`
       );
