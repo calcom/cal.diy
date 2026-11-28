@@ -469,3 +469,21 @@
   --fill-error: var(--cal-text-error);
   --fill-brand: var(--cal-brand-text);
 }
+
+@layer base {
+  /* Preserve theme text and background colors on WebKit/Blink autofilled fields */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  textarea:-webkit-autofill:hover,
+  textarea:-webkit-autofill:focus,
+  select:-webkit-autofill,
+  select:-webkit-autofill:hover,
+  select:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--cal-text);
+    caret-color: var(--cal-text);
+    box-shadow: 0 0 0 1000px var(--cal-bg) inset;
+    transition: background-color 5000s ease-in-out 0s;
+  }
+}
