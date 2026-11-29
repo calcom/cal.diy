@@ -70,10 +70,7 @@ const lastAttendeeDeleteBooking = async (
     const results = await Promise.allSettled(integrationsToDelete);
     for (const result of results) {
       if (result.status === "rejected") {
-        log.warn(
-          "Error deleting calendar event or video meeting for booking",
-          safeStringify({ error: result.reason })
-        );
+        log.warn("Error deleting calendar event or video meeting for booking", safeStringify(result.reason));
       }
     }
 
