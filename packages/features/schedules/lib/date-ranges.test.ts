@@ -718,6 +718,261 @@ describe("buildDateRanges", () => {
       end: dayjs.utc("2023-06-12T10:00:00Z").tz(timeZone),
     });
   });
+
+  it("merges 3+ consecutive adjacent date overrides across days and within the same day", () => {
+    const timeZone = "Europe/London";
+    const { dateRanges: multiDayResults } = buildDateRanges({
+      availability: [
+        {
+          date: new Date("2023-06-12T00:00:00Z"),
+          startTime: new Date(Date.UTC(0, 0, 0, 0, 0)),
+          endTime: new Date(Date.UTC(0, 0, 0, 23, 59)),
+        },
+        {
+          date: new Date("2023-06-13T00:00:00Z"),
+          startTime: new Date(Date.UTC(0, 0, 0, 0, 0)),
+          endTime: new Date(Date.UTC(0, 0, 0, 23, 59)),
+        },
+        {
+          date: new Date("2023-06-14T00:00:00Z"),
+          startTime: new Date(Date.UTC(0, 0, 0, 0, 0)),
+          endTime: new Date(Date.UTC(0, 0, 0, 23, 59)),
+        },
+      ],
+      timeZone,
+      dateFrom: dayjs("2023-06-11T00:00:00Z"),
+      dateTo: dayjs("2023-06-15T00:00:00Z"),
+      travelSchedules: [],
+    });
+
+    expect(multiDayResults).toEqual([
+      {
+        start: dayjs.utc("2023-06-11T23:00:00Z").tz(timeZone),
+        end: dayjs.utc("2023-06-14T23:00:00Z").tz(timeZone),
+      },
+    ]);
+
+    const { dateRanges: sameDayResults } = buildDateRanges({
+      availability: [
+        {
+          date: new Date("2023-06-12T00:00:00Z"),
+          startTime: new Date(Date.UTC(0, 0, 0, 9, 0)),
+          endTime: new Date(Date.UTC(0, 0, 0, 10, 0)),
+        },
+        {
+          date: new Date("2023-06-12T00:00:00Z"),
+          startTime: new Date(Date.UTC(0, 0, 0, 10, 0)),
+          endTime: new Date(Date.UTC(0, 0, 0, 11, 0)),
+        },
+        {
+          date: new Date("2023-06-12T00:00:00Z"),
+          startTime: new Date(Date.UTC(0, 0, 0, 11, 0)),
+          endTime: new Date(Date.UTC(0, 0, 0, 12, 0)),
+        },
+      ],
+      timeZone: "UTC",
+      dateFrom: dayjs("2023-06-12T00:00:00Z"),
+      dateTo: dayjs("2023-06-13T00:00:00Z"),
+      travelSchedules: [],
+    });
+
+    expect(sameDayResults).toEqual([
+      {
+        start: dayjs.utc("2023-06-12T09:00:00Z").tz("UTC"),
+        end: dayjs.utc("2023-06-12T12:00:00Z").tz("UTC"),
+      },
+    ]);
+  });
+
+  it("merges overlapping date overrides without dropping earlier or longer intervals", () => {
+    const timeZone = "UTC";
+    const dateFrom = dayjs("2023-06-12T00:00:00Z");
+    const dateTo = dayjs("2023-06-13T00:00:00Z");
+
+    const { dateRanges: sameEndResults } = buildDateRanges({
+      availability: [
+        {
+          date: new Date("2023-06-12T00:00:00Z"),
+          startTime: new Date(Date.UTC(0, 0, 0, 6, 0)),
+          endTime: new Date(Date.UTC(0, 0, 0, 10, 0)),
+        },
+        {
+          date: new Date("2023-06-12T00:00:00Z"),
+          startTime: new Date(Date.UTC(0, 0, 0, 8, 0)),
+          endTime: new Date(Date.UTC(0, 0, 0, 10, 0)),
+        },
+      ],
+      timeZone,
+      dateFrom,
+      dateTo,
+      travelSchedules: [],
+    });
+
+    expect(sameEndResults).toEqual([
+      {
+        start: dayjs.utc("2023-06-12T06:00:00Z").tz(timeZone),
+        end: dayjs.utc("2023-06-12T10:00:00Z").tz(timeZone),
+      },
+    ]);
+
+    const { dateRanges: containedResults } = buildDateRanges({
+      availability: [
+        {
+          date: new Date("2023-06-12T00:00:00Z"),
+          startTime: new Date(Date.UTC(0, 0, 0, 6, 0)),
+          endTime: new Date(Date.UTC(0, 0, 0, 12, 0)),
+        },
+        {
+          date: new Date("2023-06-12T00:00:00Z"),
+          startTime: new Date(Date.UTC(0, 0, 0, 8, 0)),
+          endTime: new Date(Date.UTC(0, 0, 0, 10, 0)),
+        },
+      ],
+      timeZone,
+      dateFrom,
+      dateTo,
+      travelSchedules: [],
+    });
+
+    expect(containedResults).toEqual([
+      {
+        start: dayjs.utc("2023-06-12T06:00:00Z").tz(timeZone),
+        end: dayjs.utc("2023-06-12T12:00:00Z").tz(timeZone),
+      },
+    ]);
+
+    const { dateRanges: partialOverlapResults } = buildDateRanges({
+      availability: [
+        {
+          date: new Date("2023-06-12T00:00:00Z"),
+          startTime: new Date(Date.UTC(0, 0, 0, 9, 0)),
+          endTime: new Date(Date.UTC(0, 0, 0, 11, 0)),
+        },
+        {
+          date: new Date("2023-06-12T00:00:00Z"),
+          startTime: new Date(Date.UTC(0, 0, 0, 10, 0)),
+          endTime: new Date(Date.UTC(0, 0, 0, 13, 0)),
+        },
+      ],
+      timeZone,
+      dateFrom,
+      dateTo,
+      travelSchedules: [],
+    });
+
+    expect(partialOverlapResults).toEqual([
+      {
+        start: dayjs.utc("2023-06-12T09:00:00Z").tz(timeZone),
+        end: dayjs.utc("2023-06-12T13:00:00Z").tz(timeZone),
+      },
+    ]);
+  });
+
+  it("merges adjacent date overrides regardless of input order", () => {
+    const timeZone = "Europe/London";
+    const { dateRanges: results } = buildDateRanges({
+      availability: [
+        {
+          date: new Date("2023-06-13T00:00:00Z"),
+          startTime: new Date(Date.UTC(0, 0, 0, 0, 0)),
+          endTime: new Date(Date.UTC(0, 0, 0, 23, 59)),
+        },
+        {
+          date: new Date("2023-06-12T00:00:00Z"),
+          startTime: new Date(Date.UTC(0, 0, 0, 0, 0)),
+          endTime: new Date(Date.UTC(0, 0, 0, 23, 59)),
+        },
+      ],
+      timeZone,
+      dateFrom: dayjs("2023-06-11T00:00:00Z"),
+      dateTo: dayjs("2023-06-14T00:00:00Z"),
+      travelSchedules: [],
+    });
+
+    expect(results).toEqual([
+      {
+        start: dayjs.utc("2023-06-11T23:00:00Z").tz(timeZone),
+        end: dayjs.utc("2023-06-13T23:00:00Z").tz(timeZone),
+      },
+    ]);
+  });
+
+  it("keeps full-day unavailable overrides canceling working hours when adjacent to a 23:59 override", () => {
+    const timeZone = "UTC";
+    const workingHours = {
+      days: [1, 2],
+      startTime: new Date(Date.UTC(2023, 5, 12, 8, 0)),
+      endTime: new Date(Date.UTC(2023, 5, 12, 17, 0)),
+    };
+    const fullDayOverride = {
+      date: new Date("2023-06-12T00:00:00Z"),
+      startTime: new Date(Date.UTC(0, 0, 0, 0, 0)),
+      endTime: new Date(Date.UTC(0, 0, 0, 23, 59)),
+    };
+    const unavailableOverride = {
+      date: new Date("2023-06-13T00:00:00Z"),
+      startTime: new Date(Date.UTC(0, 0, 0, 0, 0)),
+      endTime: new Date(Date.UTC(0, 0, 0, 0, 0)),
+    };
+    const expected = [
+      {
+        start: dayjs.utc("2023-06-12T00:00:00Z").tz(timeZone),
+        end: dayjs.utc("2023-06-13T00:00:00Z").tz(timeZone),
+      },
+    ];
+
+    const { dateRanges: orderedResults } = buildDateRanges({
+      availability: [workingHours, fullDayOverride, unavailableOverride],
+      timeZone,
+      dateFrom: dayjs("2023-06-12T00:00:00Z"),
+      dateTo: dayjs("2023-06-14T00:00:00Z"),
+      travelSchedules: [],
+    });
+    expect(orderedResults).toEqual(expected);
+
+    const { dateRanges: reversedResults } = buildDateRanges({
+      availability: [workingHours, unavailableOverride, fullDayOverride],
+      timeZone,
+      dateFrom: dayjs("2023-06-12T00:00:00Z"),
+      dateTo: dayjs("2023-06-14T00:00:00Z"),
+      travelSchedules: [],
+    });
+    expect(reversedResults).toEqual(expected);
+  });
+
+  it("suppresses working hours on a day whose partial override merges across midnight", () => {
+    const timeZone = "UTC";
+    const { dateRanges: results } = buildDateRanges({
+      availability: [
+        {
+          days: [1, 2],
+          startTime: new Date(Date.UTC(2023, 5, 12, 8, 0)),
+          endTime: new Date(Date.UTC(2023, 5, 12, 17, 0)),
+        },
+        {
+          date: new Date("2023-06-12T00:00:00Z"),
+          startTime: new Date(Date.UTC(0, 0, 0, 0, 0)),
+          endTime: new Date(Date.UTC(0, 0, 0, 23, 59)),
+        },
+        {
+          date: new Date("2023-06-13T00:00:00Z"),
+          startTime: new Date(Date.UTC(0, 0, 0, 0, 0)),
+          endTime: new Date(Date.UTC(0, 0, 0, 2, 0)),
+        },
+      ],
+      timeZone,
+      dateFrom: dayjs("2023-06-12T00:00:00Z"),
+      dateTo: dayjs("2023-06-14T00:00:00Z"),
+      travelSchedules: [],
+    });
+
+    expect(results).toEqual([
+      {
+        start: dayjs.utc("2023-06-12T00:00:00Z").tz(timeZone),
+        end: dayjs.utc("2023-06-13T02:00:00Z").tz(timeZone),
+      },
+    ]);
+  });
 });
 
 describe("subtract", () => {

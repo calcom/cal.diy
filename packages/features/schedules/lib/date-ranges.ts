@@ -223,6 +223,38 @@ function processOOO(outOfOffice: Dayjs, timeZone: string) {
   };
 }
 
+function mergeAdjacentOrOverlappingDateRanges(ranges: DateRange[]): DateRange[] {
+  if (ranges.length <= 1) {
+    return ranges;
+  }
+
+  const sortedRanges = [...ranges].sort((a, b) => {
+    const startDiff = a.start.valueOf() - b.start.valueOf();
+    if (startDiff !== 0) {
+      return startDiff;
+    }
+    return a.end.valueOf() - b.end.valueOf();
+  });
+
+  const merged: DateRange[] = [sortedRanges[0]];
+
+  for (let i = 1; i < sortedRanges.length; i++) {
+    const current = sortedRanges[i];
+    const last = merged[merged.length - 1];
+
+    if (current.start.valueOf() <= last.end.valueOf()) {
+      merged[merged.length - 1] = {
+        start: last.start,
+        end: dayjs.max(last.end, current.end),
+      };
+    } else {
+      merged.push(current);
+    }
+  }
+
+  return merged;
+}
+
 export function buildDateRanges({
   availability,
   timeZone /* Organizer timeZone */,
@@ -266,48 +298,51 @@ export function buildDateRanges({
       : []
   );
 
-  const groupedDateOverrides = groupByDate(
-    Object.values(
-      availability.reduce((processed: Record<number, DateRange>, item) => {
-        // early return if item is not a date override
-        if (!("date" in item && !!item.date)) {
-          return processed;
-        }
-        const itemDateAsUtc = dayjs.utc(item.date);
-        // TODO: Remove the .subtract(1, "day") and .add(1, "day") part and
-        // refactor this to actually work with correct dates.
-        // As of 2024-02-20, there are mismatches between local and UTC dates for overrides
-        // and the dateFrom and dateTo fields, resulting in this if not returning true, which
-        // results in "no available users found" errors.
-        if (
-          itemDateAsUtc.isBetween(
-            dateFrom.subtract(1, "day").startOf("day"),
-            dateTo.add(1, "day").endOf("day"),
-            null,
-            "[]"
-          )
-        ) {
-          // unlike working hours, date overrides are always one. No loop per day.
-          const newProcessedDateOverride = processDateOverride({
-            item,
-            itemDateAsUtc,
-            timeZone,
-            travelSchedules,
-          });
-          if (processed[newProcessedDateOverride.start.valueOf()]) {
-            // if a result already exists, we merge the end time
-            processed[newProcessedDateOverride.start.valueOf()].end = dayjs.max(
-              processed[newProcessedDateOverride.start.valueOf()].end,
-              newProcessedDateOverride.end
-            );
-            return processed;
-          }
-          processed[newProcessedDateOverride.end.valueOf()] = newProcessedDateOverride;
-        }
-        return processed;
-      }, {})
-    )
-  );
+  const overriddenDates = new Set<string>();
+  const nonEmptyDateOverrides: DateRange[] = [];
+
+  for (const item of availability) {
+    // early return if item is not a date override
+    if (!("date" in item && !!item.date)) {
+      continue;
+    }
+    const itemDateAsUtc = dayjs.utc(item.date);
+    // TODO: Remove the .subtract(1, "day") and .add(1, "day") part and
+    // refactor this to actually work with correct dates.
+    // As of 2024-02-20, there are mismatches between local and UTC dates for overrides
+    // and the dateFrom and dateTo fields, resulting in this if not returning true, which
+    // results in "no available users found" errors.
+    if (
+      itemDateAsUtc.isBetween(
+        dateFrom.subtract(1, "day").startOf("day"),
+        dateTo.add(1, "day").endOf("day"),
+        null,
+        "[]"
+      )
+    ) {
+      // unlike working hours, date overrides are always one. No loop per day.
+      const newProcessedDateOverride = processDateOverride({
+        item,
+        itemDateAsUtc,
+        timeZone,
+        travelSchedules,
+      });
+      overriddenDates.add(dayjs(newProcessedDateOverride.start).format("YYYY-MM-DD"));
+      if (newProcessedDateOverride.start.valueOf() !== newProcessedDateOverride.end.valueOf()) {
+        nonEmptyDateOverrides.push(newProcessedDateOverride);
+      }
+    }
+  }
+
+  const groupedDateOverrides = groupByDate(mergeAdjacentOrOverlappingDateRanges(nonEmptyDateOverrides));
+
+  // Ensure days with unavailable (0-length) overrides or overrides merged across midnight still
+  // shadow working hours when `{ ...groupedWorkingHours, ...groupedDateOverrides }` is merged.
+  for (const dateString of overriddenDates) {
+    if (!(dateString in groupedDateOverrides)) {
+      groupedDateOverrides[dateString] = [];
+    }
+  }
 
   const dateRanges = Object.values({
     ...groupedWorkingHours,
