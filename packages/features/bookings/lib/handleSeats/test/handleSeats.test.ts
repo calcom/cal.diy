@@ -1,32 +1,30 @@
 import prismaMock from "@calcom/testing/lib/__mocks__/prisma";
-
 import {
-  getBooker,
-  TestData,
-  getOrganizer,
-  createBookingScenario,
-  getGoogleCalendarCredential,
-  Timezones,
-  getScenarioData,
-  mockSuccessfulVideoMeetingCreation,
   BookingLocations,
+  createBookingScenario,
+  getBooker,
   getDate,
+  getGoogleCalendarCredential,
+  getGoogleMeetCredential,
   getMockBookingAttendee,
+  getOrganizer,
+  getScenarioData,
   mockCalendarToHaveNoBusySlots,
+  mockSuccessfulVideoMeetingCreation,
+  TestData,
+  Timezones,
 } from "@calcom/testing/lib/bookingScenario/bookingScenario";
+import * as getCalendarModule from "@calcom/app-store/_utils/getCalendar";
+import { appStoreMetadata } from "@calcom/app-store/apps.metadata.generated";
+import * as emailManager from "@calcom/emails/email-manager";
+import * as videoClient from "@calcom/features/conferencing/lib/videoClient";
+import { ErrorCode } from "@calcom/lib/errorCodes";
+import { BookingStatus, SchedulingType } from "@calcom/prisma/enums";
 import { createMockNextJsRequest } from "@calcom/testing/lib/bookingScenario/createMockNextJsRequest";
 import { getMockRequestDataForBooking } from "@calcom/testing/lib/bookingScenario/getMockRequestDataForBooking";
 import { getMockRequestDataForCancelBooking } from "@calcom/testing/lib/bookingScenario/getMockRequestDataForCancelBooking";
 import { setupAndTeardown } from "@calcom/testing/lib/bookingScenario/setupAndTeardown";
-
-import { describe, test, vi, expect } from "vitest";
-
-import { appStoreMetadata } from "@calcom/app-store/apps.metadata.generated";
-import * as emailManager from "@calcom/emails/email-manager";
-import { ErrorCode } from "@calcom/lib/errorCodes";
-import { SchedulingType } from "@calcom/prisma/enums";
-import { BookingStatus } from "@calcom/prisma/enums";
-
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { getNewBookingHandler } from "../../handleNewBooking/test/getNewBookingHandler";
 import * as handleSeatsModule from "../handleSeats";
 
@@ -1859,6 +1857,319 @@ describe("handleSeats", () => {
         });
 
         expect(attendeeSeat?.bookingSeat?.bookingId).toEqual(createdBooking.id);
+      });
+
+      describe("Integration cleanup resilience", () => {
+        afterEach(() => {
+          vi.restoreAllMocks();
+        });
+
+        test("When last attendee reschedules and a provider delete fails, still cancel old booking and complete reschedule", async () => {
+          const deleteCalendarSpy = vi.fn().mockResolvedValue(undefined);
+          vi.spyOn(getCalendarModule, "getCalendar").mockResolvedValue({
+            deleteEvent: deleteCalendarSpy,
+            createEvent: vi.fn().mockResolvedValue({
+              uid: "new-cal-uid",
+              id: "new-cal-id",
+              password: "",
+              type: "google_calendar",
+              url: "",
+              additionalInfo: {},
+            }),
+            updateEvent: vi.fn(),
+            getAvailability: vi.fn().mockResolvedValue([]),
+            listCalendars: vi.fn().mockResolvedValue([]),
+          } as unknown as Awaited<ReturnType<typeof getCalendarModule.getCalendar>>);
+          const deleteMeetingSpy = vi
+            .spyOn(videoClient, "deleteMeeting")
+            .mockRejectedValue(new Error("Video provider 503"));
+
+          const handleNewBooking = getNewBookingHandler();
+          const attendeeToReschedule = getMockBookingAttendee({
+            id: 2,
+            name: "Seat 2",
+            email: "seat2@test.com",
+            locale: "en",
+            timeZone: "America/Toronto",
+            bookingSeat: {
+              referenceUid: "booking-seat-2",
+              data: {},
+            },
+          });
+          const booker = getBooker({
+            email: attendeeToReschedule.email,
+            name: attendeeToReschedule.name,
+          });
+          const calendarCredential = { ...getGoogleCalendarCredential(), id: 10 };
+          const videoCredential = { ...getGoogleMeetCredential(), id: 11 };
+          const organizer = getOrganizer({
+            name: "Organizer",
+            email: "organizer@example.com",
+            id: 101,
+            schedules: [TestData.schedules.IstWorkHours],
+            credentials: [calendarCredential, videoCredential] as Parameters<
+              typeof getOrganizer
+            >[0]["credentials"],
+            selectedCalendars: [TestData.selectedCalendars.google],
+          });
+
+          const firstBookingId = 1;
+          const { dateString: plus1DateString } = getDate({ dateIncrement: 1 });
+          const { dateString: plus2DateString } = getDate({ dateIncrement: 2 });
+
+          await createBookingScenario(
+            getScenarioData({
+              eventTypes: [
+                {
+                  id: 1,
+                  slug: "seated-event",
+                  slotInterval: 30,
+                  length: 30,
+                  users: [{ id: 101 }],
+                  seatsPerTimeSlot: 3,
+                  seatsShowAttendees: false,
+                },
+              ],
+              bookings: [
+                {
+                  id: firstBookingId,
+                  uid: "abc123",
+                  eventTypeId: 1,
+                  status: BookingStatus.ACCEPTED,
+                  startTime: `${plus1DateString}T04:00:00Z`,
+                  endTime: `${plus1DateString}T04:30:00Z`,
+                  references: [
+                    {
+                      type: TestData.apps["google-calendar"].type,
+                      uid: "cal-ref-1",
+                      credentialId: 10,
+                      externalCalendarId: "organizer@google-calendar.com",
+                    },
+                    {
+                      type: appStoreMetadata.googlevideo.type,
+                      uid: "vid-ref-1",
+                      meetingId: "vid-ref-1",
+                      meetingUrl: "https://meet.example.com/1",
+                      credentialId: 11,
+                    },
+                  ],
+                  attendees: [attendeeToReschedule],
+                },
+              ],
+              organizer,
+            })
+          );
+
+          mockCalendarToHaveNoBusySlots("googlecalendar", {
+            createEventId: "new-cal-id",
+            createEventUid: "new-cal-uid",
+          });
+          mockSuccessfulVideoMeetingCreation({
+            metadataLookupKey: "dailyvideo",
+            videoMeetingData: {
+              id: "MOCK_ID",
+              password: "MOCK_PASS",
+              url: "http://mock-dailyvideo.example.com/meeting-1",
+            },
+          });
+
+          const createdBooking = await handleNewBooking({
+            bookingData: getMockRequestDataForBooking({
+              data: {
+                eventTypeId: 1,
+                responses: {
+                  email: booker.email,
+                  name: booker.name,
+                  location: { optionValue: "", value: BookingLocations.CalVideo },
+                },
+                rescheduleUid: "booking-seat-2",
+                start: `${plus2DateString}T04:00:00Z`,
+                end: `${plus2DateString}T04:30:00Z`,
+                user: "seatedAttendee",
+              },
+            }),
+          });
+
+          const oldBooking = await prismaMock.booking.findFirst({
+            where: { id: firstBookingId },
+            select: { status: true },
+          });
+
+          expect(oldBooking?.status).toEqual(BookingStatus.CANCELLED);
+          expect(createdBooking.id).not.toEqual(firstBookingId);
+          expect(deleteCalendarSpy).toHaveBeenCalled();
+          expect(deleteMeetingSpy).toHaveBeenCalled();
+        });
+
+        test("When last attendee reschedules into an existing booking, clean up old booking integrations only once", async () => {
+          const deleteCalendarSpy = vi.fn().mockResolvedValue(undefined);
+          vi.spyOn(getCalendarModule, "getCalendar").mockResolvedValue({
+            deleteEvent: deleteCalendarSpy,
+            updateEvent: vi.fn().mockResolvedValue({
+              uid: "updated-cal-uid",
+              id: "updated-cal-id",
+              password: "",
+              type: "google_calendar",
+              url: "",
+              additionalInfo: {},
+            }),
+            getAvailability: vi.fn().mockResolvedValue([]),
+            listCalendars: vi.fn().mockResolvedValue([]),
+          } as unknown as Awaited<ReturnType<typeof getCalendarModule.getCalendar>>);
+          const deleteMeetingSpy = vi.spyOn(videoClient, "deleteMeeting").mockResolvedValue({});
+
+          const handleNewBooking = getNewBookingHandler();
+          const attendeeToReschedule = getMockBookingAttendee({
+            id: 2,
+            name: "Seat 2",
+            email: "seat2@test.com",
+            locale: "en",
+            timeZone: "America/Toronto",
+            bookingSeat: {
+              referenceUid: "booking-seat-2",
+              data: {},
+            },
+          });
+          const existingAttendee = getMockBookingAttendee({
+            id: 3,
+            name: "Seat 3",
+            email: "seat3@test.com",
+            locale: "en",
+            timeZone: "America/Toronto",
+            bookingSeat: {
+              referenceUid: "booking-seat-3",
+              data: {},
+            },
+          });
+          const booker = getBooker({
+            email: attendeeToReschedule.email,
+            name: attendeeToReschedule.name,
+          });
+          const calendarCredential = { ...getGoogleCalendarCredential(), id: 10 };
+          const videoCredential = { ...getGoogleMeetCredential(), id: 11 };
+          const organizer = getOrganizer({
+            name: "Organizer",
+            email: "organizer@example.com",
+            id: 101,
+            schedules: [TestData.schedules.IstWorkHours],
+            credentials: [calendarCredential, videoCredential] as Parameters<
+              typeof getOrganizer
+            >[0]["credentials"],
+            selectedCalendars: [TestData.selectedCalendars.google],
+          });
+
+          const firstBookingId = 1;
+          const secondBookingId = 2;
+          const { dateString: plus1DateString } = getDate({ dateIncrement: 1 });
+          const { dateString: plus2DateString } = getDate({ dateIncrement: 2 });
+
+          await createBookingScenario(
+            getScenarioData({
+              eventTypes: [
+                {
+                  id: 1,
+                  slug: "seated-event",
+                  slotInterval: 30,
+                  length: 30,
+                  users: [{ id: 101 }],
+                  seatsPerTimeSlot: 3,
+                  seatsShowAttendees: false,
+                },
+              ],
+              bookings: [
+                {
+                  id: firstBookingId,
+                  uid: "abc123",
+                  eventTypeId: 1,
+                  status: BookingStatus.ACCEPTED,
+                  startTime: `${plus1DateString}T04:00:00Z`,
+                  endTime: `${plus1DateString}T04:30:00Z`,
+                  references: [
+                    {
+                      type: TestData.apps["google-calendar"].type,
+                      uid: "cal-ref-1",
+                      credentialId: 10,
+                      externalCalendarId: "organizer@google-calendar.com",
+                    },
+                    {
+                      type: appStoreMetadata.googlevideo.type,
+                      uid: "vid-ref-1",
+                      meetingId: "vid-ref-1",
+                      meetingUrl: "https://meet.example.com/1",
+                      credentialId: 11,
+                    },
+                  ],
+                  attendees: [attendeeToReschedule],
+                },
+                {
+                  id: secondBookingId,
+                  uid: "def456",
+                  eventTypeId: 1,
+                  status: BookingStatus.ACCEPTED,
+                  startTime: `${plus2DateString}T04:00:00Z`,
+                  endTime: `${plus2DateString}T04:30:00Z`,
+                  references: [
+                    {
+                      type: appStoreMetadata.dailyvideo.type,
+                      uid: "MOCK_ID",
+                      meetingId: "MOCK_ID",
+                      meetingPassword: "MOCK_PASS",
+                      meetingUrl: "http://mock-dailyvideo.example.com",
+                      credentialId: null,
+                    },
+                  ],
+                  attendees: [existingAttendee],
+                },
+              ],
+              organizer,
+            })
+          );
+
+          // createBookingScenario inserts duplicate bookingReference rows in prismock;
+          // keep one row per (type, uid) so call counts reflect actual cleanup invocations.
+          const allRefs = await prismaMock.bookingReference.findMany({
+            where: { bookingId: firstBookingId },
+          });
+          const seenRefs = new Set<string>();
+          for (const ref of allRefs) {
+            const key = `${ref.type}:${ref.uid}`;
+            if (seenRefs.has(key)) {
+              await prismaMock.bookingReference.delete({ where: { id: ref.id } });
+            }
+            seenRefs.add(key);
+          }
+
+          mockCalendarToHaveNoBusySlots("googlecalendar", {
+            createEventId: "new-cal-id",
+            createEventUid: "new-cal-uid",
+          });
+
+          await handleNewBooking({
+            bookingData: getMockRequestDataForBooking({
+              data: {
+                eventTypeId: 1,
+                responses: {
+                  email: booker.email,
+                  name: booker.name,
+                  location: { optionValue: "", value: BookingLocations.CalVideo },
+                },
+                rescheduleUid: "booking-seat-2",
+                start: `${plus2DateString}T04:00:00Z`,
+                end: `${plus2DateString}T04:30:00Z`,
+                user: "seatedAttendee",
+              },
+            }),
+          });
+
+          const oldBooking = await prismaMock.booking.findFirst({
+            where: { id: firstBookingId },
+            select: { status: true },
+          });
+
+          expect(oldBooking?.status).toEqual(BookingStatus.CANCELLED);
+          expect(deleteCalendarSpy).toHaveBeenCalledTimes(1);
+          expect(deleteMeetingSpy).toHaveBeenCalledTimes(1);
+        });
       });
     });
 
