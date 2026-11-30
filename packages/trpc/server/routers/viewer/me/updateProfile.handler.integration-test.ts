@@ -175,6 +175,12 @@ describe("updateProfileHandler - promoting a verified secondary email", () => {
         select: { secondaryEmailId: true },
       });
       expect(eventType).toEqual({ secondaryEmailId: otherSecondaryEmail.id });
+
+      const ownEventType = await prisma.eventType.findUnique({
+        where: { id: eventTypeId },
+        select: { secondaryEmailId: true },
+      });
+      expect(ownEventType).toEqual({ secondaryEmailId: promotedSecondaryEmailId });
     } finally {
       await prisma.eventType.deleteMany({ where: { userId: otherUser.id } });
       await prisma.secondaryEmail.deleteMany({ where: { userId: otherUser.id } });
