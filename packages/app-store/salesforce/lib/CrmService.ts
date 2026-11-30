@@ -1782,7 +1782,7 @@ class SalesforceCRMService implements CRM {
       const accountQuery = (await conn.query(
         `SELECT ${lookupField.name} FROM ${SalesforceRecordEnum.ACCOUNT} WHERE Id = '${this.sanitizeSoqlValue(accountId)}'`
       )) as {
-        // We do not know what fields are included in the account since it's unqiue to each instance
+        // We do not know what fields are included in the account since it's unique to each instance
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         records: { [key: string]: any };
       };
