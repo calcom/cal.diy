@@ -6,6 +6,7 @@ import { PrismaBookingPaymentRepository } from "@calcom/features/bookings/reposi
 import logger from "@calcom/lib/logger";
 import { safeStringify } from "@calcom/lib/safeStringify";
 import prisma from "@calcom/prisma";
+import { BookingStatus } from "@calcom/prisma/enums";
 import { z } from "zod";
 
 const log = logger.getSubLogger({ prefix: ["sendAwaitingPaymentEmail"] });
@@ -27,6 +28,12 @@ export async function sendAwaitingPaymentEmail(payload: string): Promise<void> {
     log.debug(`Processing sendAwaitingPaymentEmail task for bookingId ${bookingId}, paymentId ${paymentId}`);
 
     const { booking, evt, eventType } = await getBooking(bookingId);
+
+    // reminders keyed by payment uid are not removed when the booking is cancelled
+    if (booking.status === BookingStatus.CANCELLED || booking.status === BookingStatus.REJECTED) {
+      log.debug(`Booking ${bookingId} is ${booking.status}, skipping email`);
+      return;
+    }
 
     const payment = await paymentRepository.findByIdForAwaitingPaymentEmail(paymentId);
 

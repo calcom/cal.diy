@@ -9,4 +9,4 @@ What must hold:
 What we assume:
 
 2. The Task table in Postgres is the only queue. Its unique (referenceUid, type) key is the only uniqueness
-   guarantee for delayed tasks. The queue does not lock or lease a task while it runs.
+   guarantee for delayed tasks. A cron pass claims a task by setting lockedAt and lockedBy while it runs.
