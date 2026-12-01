@@ -14,6 +14,13 @@ import { AppCategories } from "@calcom/prisma/enums";
 dotEnv.config({ path: path.resolve(__dirname, "../.env") });
 dotEnv.config({ path: path.resolve(__dirname, "../.env.appStore") });
 
+// AIM: apps kept disabled on cal.annuitygator.com. This seed runs on every container start
+// (scripts/start.sh) and recomputes App.enabled, so turning an app off only in the DB would be
+// undone by the next restart. The Exchange apps ask advisors for a mailbox password and don't
+// work with Outlook.com; Outlook connects through the ICS feed app instead (cal sandbox finding,
+// Mariana #15). No user had Exchange credentials when this was added (2026-12-01).
+const AIM_DISABLED_APP_DIRS = new Set(["exchange2013calendar", "exchange2016calendar", "exchangecalendar"]);
+
 async function createApp(
   /** The App identifier in the DB also used for public page in `/apps/[slug]` */
   slug: Prisma.AppCreateInput["slug"],
@@ -51,7 +58,7 @@ async function createApp(
 
     // Only enable apps if they have valid keys (or don't require keys)
     const keysToValidate = (keys ?? foundApp?.keys) as Prisma.JsonValue | undefined;
-    const enabled = shouldEnableApp(dirName, keysToValidate);
+    const enabled = !AIM_DISABLED_APP_DIRS.has(dirName) && shouldEnableApp(dirName, keysToValidate);
     const data = {
       slug,
       dirName,
