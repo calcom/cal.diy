@@ -3,8 +3,13 @@ import { cookies, headers } from "next/headers";
 
 import { getLocale } from "@calcom/features/auth/lib/getLocale";
 import type { AppImageProps, MeetingImageProps } from "@calcom/lib/OgImages";
-import { constructAppImage, constructGenericImage, constructMeetingImage } from "@calcom/lib/OgImages";
-import { IS_CALCOM, WEBAPP_URL, APP_NAME, SEO_IMG_OGIMG, CAL_URL } from "@calcom/lib/constants";
+import {
+  constructAppImage,
+  constructGenericImage,
+  constructMeetingImage,
+  getOGImageUrl,
+} from "@calcom/lib/OgImages";
+import { IS_CALCOM, WEBAPP_URL, APP_NAME, CAL_URL } from "@calcom/lib/constants";
 import { getCalcomUrl } from "@calcom/lib/getCalcomUrl";
 import { buildCanonical } from "@calcom/lib/next-seo.config";
 import { getTranslation } from "@calcom/i18n/server";
@@ -64,12 +69,12 @@ export const _generateMetadata = async (
     origin,
     pathname
   );
-  const image =
-    SEO_IMG_OGIMG +
-    (await constructGenericImage({
+  const image = getOGImageUrl(
+    await constructGenericImage({
       title: metadata.title,
       description: metadata.description,
-    }));
+    })
+  );
 
   return {
     ...metadata,
@@ -106,12 +111,12 @@ export const _generateMetadataForStaticPage = async (
     },
     metadataBase,
   };
-  const image =
-    SEO_IMG_OGIMG +
-    (await constructGenericImage({
+  const image = getOGImageUrl(
+    await constructGenericImage({
       title: metadata.title,
       description: metadata.description,
-    }));
+    })
+  );
 
   return {
     ...metadata,
@@ -137,7 +142,7 @@ export const generateMeetingMetadata = async (
     origin,
     pathname
   );
-  const image = SEO_IMG_OGIMG + (await constructMeetingImage(meeting));
+  const image = getOGImageUrl(await constructMeetingImage(meeting));
 
   return {
     ...metadata,
@@ -164,7 +169,7 @@ export const generateAppMetadata = async (
     pathname
   );
 
-  const image = SEO_IMG_OGIMG + (await constructAppImage({ ...app, description: metadata.description }));
+  const image = getOGImageUrl(await constructAppImage({ ...app, description: metadata.description }));
 
   return {
     ...metadata,

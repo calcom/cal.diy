@@ -5,6 +5,7 @@ import {
   constructMeetingImage,
   constructAppImage,
   constructGenericImage,
+  getOGImageUrl,
 } from "./OgImages";
 
 describe("OgImages", () => {
@@ -80,6 +81,28 @@ describe("OgImages", () => {
       expect(decoded).toContain("type=generic");
       expect(decoded).toContain("title=Login");
       expect(decoded).toContain("description=Sign+in+to+your+account");
+    });
+  });
+
+  describe("getOGImageUrl", () => {
+    it("points at the og route directly, not the /_next/image optimizer (disabled by images.unoptimized)", async () => {
+      const path = await constructMeetingImage({ title: "30min", profile: { name: "Test User" }, users: [] });
+      const url = getOGImageUrl(path, "https://cal.example.com");
+      expect(url.startsWith("https://cal.example.com/api/social/og/image?type=meeting")).toBe(true);
+      expect(url).not.toContain("/_next/image");
+    });
+
+    it("keeps every parameter intact, including reserved characters and nested URLs", async () => {
+      const path = await constructMeetingImage({
+        title: "100% C++ Intro & Q/A?",
+        profile: { name: "Test User", image: "https://example.com/avatar.png?size=64&v=2" },
+        users: [{ name: "Ann", username: "ann" }],
+      });
+      const params = new URL(getOGImageUrl(path, "https://cal.example.com")).searchParams;
+      expect(params.get("title")).toBe("100% C++ Intro & Q/A?");
+      expect(params.get("meetingProfileName")).toBe("Test User");
+      expect(params.get("meetingImage")).toBe("https://example.com/avatar.png?size=64&v=2");
+      expect(params.getAll("names")).toEqual(["Ann"]);
     });
   });
 

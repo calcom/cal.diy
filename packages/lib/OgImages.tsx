@@ -92,6 +92,16 @@ export const getOGImageVersion = async (
 };
 
 /**
+ * Absolute og:image URL for a path returned by the construct*Image helpers below.
+ *
+ * Points straight at /api/social/og/image. It must not go through the /_next/image
+ * optimizer: apps/web/next.config.ts sets `images.unoptimized`, so that route is not
+ * served and an optimizer URL 404s.
+ */
+export const getOGImageUrl = (encodedPath: string, baseUrl: string = CAL_URL): string =>
+  `${baseUrl}${decodeURIComponent(encodedPath)}`;
+
+/**
  * Test urls:
  * 1. 1 user http://localhost:3000/api/social/og/image?type=meeting&title=super%20long%20event%20title%20for%20testing%20purposes&meetingProfileName=Pro%20Example&meetingImage=http://localhost:3000/pro/avatar.png&names=Pro%20Example&usernames=pro
  * 2. Team event (collection), lot's of people, long title http://localhost:3000/api/social/og/image?type=meeting&title=Getting%20to%20know%20us%20and%20have%20a%20beer%20together&meetingProfileName=Seeded%20Team&names=Team%20Pro%20Example%202&names=Team%20Pro%20Example%203&names=Team%20Pro%20Example%204&names=Team%20Free%20Example&names=Team%20Pro%20Example&usernames=teampro2&usernames=teampro3&usernames=teampro4&usernames=teamfree&usernames=teampro
