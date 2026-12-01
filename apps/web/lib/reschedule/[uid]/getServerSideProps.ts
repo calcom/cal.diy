@@ -21,6 +21,16 @@ const querySchema = z.object({
     .optional(),
 });
 
+// AIM: guard before putting a stored zone into the URL; Intl throws a RangeError on unknown zones.
+function isValidTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function getServerSideProps(context: GetServerSidePropsContext) {
   const session = await getServerSession({ req: context.req });
 
@@ -189,6 +199,16 @@ export async function getServerSideProps(context: GetServerSidePropsContext) {
   // TODO: I think we should just forward all the query params here including coep flag
   if (coepFlag) {
     destinationUrlSearchParams.set("flag.coep", coepFlag as string);
+  }
+
+  // AIM: reopen the booker in the time zone the lead picked when they booked, instead of the
+  // device's zone (cal sandbox finding, Mariana #6: booked in America/Phoenix, the phone reopened
+  // in America/Hermosillo). Only for signed-out visitors (the lead), so a host rescheduling from
+  // their own account keeps their own zone. An explicit cal.tz in the link still wins, and the
+  // lead can still change it on the page. Attendee.timeZone is what the booker sent at booking.
+  const leadTimeZone = booking.attendees?.[0]?.timeZone;
+  if (!session?.user && !context.query["cal.tz"] && leadTimeZone && isValidTimeZone(leadTimeZone)) {
+    destinationUrlSearchParams.set("cal.tz", leadTimeZone);
   }
 
   const currentUserEmail = rescheduledBy ?? session?.user?.email;
