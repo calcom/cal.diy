@@ -19,7 +19,7 @@ import { getQueryParam, updateQueryParam } from "@calcom/features/bookings/Booke
 import { isTwoDayViewEvent } from "@calcom/features/bookings/Booker/utils/twoDayView";
 import { Header } from "@calcom/features/bookings/components/Header";
 import { BookerSection } from "@calcom/features/bookings/components/Section";
-import { useTimePreferences } from "@calcom/features/bookings/lib/timePreferences";
+import { timePreferencesStore, useTimePreferences } from "@calcom/features/bookings/lib/timePreferences";
 import { Dialog } from "@calcom/features/components/controlled-dialog";
 import { scrollIntoViewSmooth } from "@calcom/lib/browser/browser.utils";
 import {
@@ -28,6 +28,7 @@ import {
   PUBLIC_INVALIDATE_AVAILABLE_SLOTS_ON_BOOKING_FORM,
 } from "@calcom/lib/constants";
 import { useCompatSearchParams } from "@calcom/lib/hooks/useCompatSearchParams";
+import { TimeFormat } from "@calcom/lib/timeFormat";
 import { BookerLayouts } from "@calcom/prisma/zod-utils";
 import classNames from "@calcom/ui/classNames";
 import { DialogContent } from "@calcom/ui/components/dialog";
@@ -232,6 +233,15 @@ const BookerComponent = ({
     const lockedTimezone = event.data.lockedTimeZone || event.data.schedule?.timeZone;
     if (lockedTimezone) setTimePreferencesTimezone(lockedTimezone);
   }, [rendersEventMeta, event.data, setTimePreferencesTimezone]);
+
+  // AIM: leads always see 12-hour (AM/PM) times, like OnceHub (cal sandbox finding, Mariana #8).
+  // The 12h/24h toggle is hidden in AvailableTimesHeader, so pin the booker store to 12h here;
+  // otherwise a browser with a 24h locale would be stuck on 24h with no way to switch.
+  // setState (not setTimeFormat) so we don't write the 24h flag the advisor app also reads.
+  useEffect(() => {
+    if (isPlatform) return;
+    timePreferencesStore.setState({ timeFormat: TimeFormat.TWELVE_HOUR });
+  }, [isPlatform]);
 
   // Auto-open the timezone modal once - only after the event has loaded, so we know
   // whether the timezone is locked, and skip embeds/pre-pinned cal.tz links.

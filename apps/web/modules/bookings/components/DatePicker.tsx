@@ -5,6 +5,7 @@ import { useBookerStoreContext } from "@calcom/features/bookings/Booker/BookerSt
 import type { DatePickerClassNames } from "@calcom/features/bookings/Booker/types";
 import type { Slots } from "@calcom/features/bookings/types";
 import { DatePicker as DatePickerComponent } from "@calcom/features/calendars/components/DatePicker";
+import { isNextMonthOutsideBookingWindow } from "@calcom/features/calendars/components/NoAvailabilityDialog";
 import { weekdayToWeekIndex } from "@calcom/lib/dayjs";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import type { User } from "@calcom/prisma/client";
@@ -24,12 +25,17 @@ const OnceHubMonthFooter = ({
   browsingDate,
   locale,
   onMonthChange,
+  periodData,
 }: {
   browsingDate: Dayjs;
   locale: string;
   onMonthChange: (date: Dayjs) => void;
+  periodData: PeriodData;
 }) => {
   const canGoToPreviousMonth = browsingDate.isAfter(dayjs());
+  // AIM: same rule as the header arrow: no link into a month past the booking window
+  // (cal sandbox finding, Mariana #19).
+  const canGoToNextMonth = !isNextMonthOutsideBookingWindow(browsingDate, periodData);
   const previousMonthLabel = formatMonthName(browsingDate.subtract(1, "month"), locale);
   const nextMonthLabel = formatMonthName(browsingDate.add(1, "month"), locale);
 
@@ -47,14 +53,18 @@ const OnceHubMonthFooter = ({
       ) : (
         <span />
       )}
-      <button
-        type="button"
-        className="text-[#6B7280] hover:text-[var(--cal-brand)] dark:text-[#B3B3B3]"
-        onClick={() => onMonthChange(browsingDate.add(1, "month"))}
-        data-testid="oncehub-next-month">
-        {nextMonthLabel}
-        {" >"}
-      </button>
+      {canGoToNextMonth ? (
+        <button
+          type="button"
+          className="text-[#6B7280] hover:text-[var(--cal-brand)] dark:text-[#B3B3B3]"
+          onClick={() => onMonthChange(browsingDate.add(1, "month"))}
+          data-testid="oncehub-next-month">
+          {nextMonthLabel}
+          {" >"}
+        </button>
+      ) : (
+        <span />
+      )}
     </div>
   );
 };
@@ -201,6 +211,7 @@ export const DatePicker = ({
             browsingDate={browsingDate}
             locale={i18n.language}
             onMonthChange={onMonthChange}
+            periodData={periodData}
           />
         ) : undefined
       }

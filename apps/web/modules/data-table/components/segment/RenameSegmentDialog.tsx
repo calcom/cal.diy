@@ -26,7 +26,17 @@ export function RenameSegmentDialog({
   });
   const utils = trpc.useUtils();
 
-  const updateSegment = { mutate: (_args: Record<string, unknown>) => {}, isPending: false };
+  // AIM: restored from upstream cal.com (Cal.diy had stubbed it to a no-op).
+  const updateSegment = trpc.viewer.filterSegments.update.useMutation({
+    onSuccess: () => {
+      utils.viewer.filterSegments.list.invalidate();
+      showToast(t("filter_segment_updated"), "success");
+      onClose();
+    },
+    onError: () => {
+      showToast(t("error_updating_filter_segment"), "error");
+    },
+  });
   const isPending = updateSegment.isPending;
 
   const handleSubmit = (data: FormValues) => {

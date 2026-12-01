@@ -14,7 +14,10 @@ import { SkeletonText } from "@calcom/ui/components/skeleton";
 import { Tooltip } from "@calcom/ui/components/tooltip";
 import { useEffect } from "react";
 import { shallow } from "zustand/shallow";
-import NoAvailabilityDialog from "./NoAvailabilityDialog";
+import NoAvailabilityDialog, { isNextMonthOutsideBookingWindow } from "./NoAvailabilityDialog";
+
+// AIM: never show cal's "No availability in <month>" pop-up on the booker (see Days below).
+const AIM_HIDE_NO_AVAILABILITY_DIALOG = true;
 
 export type DatePickerProps = {
   /** which day of the week to render the calendar. Usually Sunday (=0) or Monday (=1) - default: Sunday */
@@ -383,7 +386,11 @@ const Days = ({
           )}
         </div>
       ))}
-      {!props.isLoading &&
+      {/* AIM: the "No availability in <month>" pop-up is off: leads can no longer reach a month past
+          the booking window (next-month navigation is disabled there), and OnceHub never showed one
+          (cal sandbox finding, Mariana #19). */}
+      {!AIM_HIDE_NO_AVAILABILITY_DIALOG &&
+        !props.isLoading &&
         !isBookingInPast &&
         includedDates &&
         includedDates?.length === 0 &&
@@ -483,13 +490,18 @@ const DatePicker = ({
     />
   );
 
+  // AIM: a lead can't page into a month that starts after the booking window (e.g. a rolling
+  // 4-day window), so they never land on an empty month (cal sandbox finding, Mariana #19).
+  const isNextMonthDisabled = isNextMonthOutsideBookingWindow(browsingDate, periodData);
   const nextMonthButton = (
     <Button
       className={classNames(
         `group p-1 opacity-70 transition hover:opacity-100 rtl:rotate-180`,
+        isNextMonthDisabled && `disabled:text-bookinglighter hover:bg-background hover:opacity-70`,
         `${customClassNames?.datePickerToggle}`
       )}
       onClick={() => changeMonth(+1)}
+      disabled={isNextMonthDisabled}
       data-testid="incrementMonth"
       color="minimal"
       variant="icon"

@@ -310,7 +310,7 @@ const OnceHubSlotColumns = ({ slots, ...slotItemProps }: { slots: Slot[] } & Omi
 };
 
 export const AvailableTimes = ({
-  slots,
+  slots: allSlots,
   showTimeFormatToggle = true,
   className,
   oncehubStyle = false,
@@ -318,6 +318,16 @@ export const AvailableTimes = ({
 }: AvailableTimesProps) => {
   const { t } = useLocale();
   const { timezone } = useBookerTime();
+  // AIM: when a lead reschedules, hide the time they already hold. cal offers it on purpose so
+  // the lead can "keep" it, but picking it changes nothing and confused testers (cal sandbox
+  // finding, Mariana #7). Compared as epoch ms because slot.time and startTime are ISO strings
+  // that may differ in format for the same instant.
+  const bookingData = useBookerStoreContext((state) => state.bookingData);
+  const currentBookingStartMs = bookingData?.startTime ? new Date(bookingData.startTime).getTime() : null;
+  const slots =
+    currentBookingStartMs === null
+      ? allSlots
+      : allSlots.filter((slot) => new Date(slot.time).getTime() !== currentBookingStartMs);
   // AIM: OnceHub-style split-test variant. When the booking link carries ?amPm=1
   // (funnel variant B), render the day's slots as two columns (AM | PM) like the
   // legacy OnceHub widget. Default (no param) keeps the stock single-column list.

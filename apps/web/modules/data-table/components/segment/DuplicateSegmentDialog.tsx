@@ -32,7 +32,18 @@ export function DuplicateSegmentDialog({
   const session = useSession();
   const isAdminOrOwner = checkAdminOrOwner(session.data?.user?.org?.role);
 
-  const createSegment = { mutate: (_args: Record<string, unknown>) => {}, isPending: false };
+  // AIM: restored from upstream cal.com (Cal.diy had stubbed it to a no-op).
+  const createSegment = trpc.viewer.filterSegments.create.useMutation({
+    onSuccess: ({ id }) => {
+      utils.viewer.filterSegments.list.invalidate();
+      showToast(t("filter_segment_duplicated"), "success");
+      setSegmentId({ id, type: "user" });
+      onClose();
+    },
+    onError: () => {
+      showToast(t("error_duplicating_filter_segment"), "error");
+    },
+  });
   const isPending = createSegment.isPending;
 
   const handleSubmit = (data: FormValues) => {

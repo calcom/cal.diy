@@ -9,6 +9,9 @@ import { BookerLayouts } from "@calcom/prisma/zod-utils";
 import classNames from "@calcom/ui/classNames";
 import { shallow } from "zustand/shallow";
 
+// AIM: Annuity Gator leads always book in 12-hour AM/PM time, like OnceHub.
+const AIM_ALWAYS_12_HOUR = true;
+
 type AvailableTimesHeaderProps = {
   date: Dayjs;
   showTimeFormatToggle?: boolean;
@@ -90,9 +93,10 @@ export const AvailableTimesHeader = ({
         </span>
       </span>
 
-      {/* AIM: in the OnceHub-style AM/PM variant (?amPm=1) the 12h/24h toggle is
-          meaningless (slots are already split AM|PM and forced to 12h), so hide it. */}
-      {showTimeFormatToggle && getQueryParam("amPm") !== "1" && (
+      {/* AIM: leads always see 12-hour AM/PM times like OnceHub (cal sandbox finding,
+          Mariana #8), so the 12h/24h toggle is never shown. Booker.tsx pins the format to 12h.
+          The flag stays in the signature for upstream callers; it only matters off the web booker. */}
+      {showTimeFormatToggle && !AIM_ALWAYS_12_HOUR && getQueryParam("amPm") !== "1" && (
         <div className="ml-auto rtl:mr-auto">
           <TimeFormatToggle customClassName={customClassNames?.availableTimeSlotsTimeFormatToggle} />
         </div>

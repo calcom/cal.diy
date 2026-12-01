@@ -8,8 +8,10 @@ import type { PeriodData } from "@calcom/types/Event";
 import { Button } from "@calcom/ui/components/button";
 import { Dialog, DialogContent, DialogFooter, DialogClose } from "@calcom/ui/components/dialog";
 
-// Determines if the next month will pass the booking limits for 'ROLLING' and 'RANGE' period types
-const useNoFutureAvailability = (browsingDate: Dayjs, periodData: PeriodData) => {
+// Determines if the next month will pass the booking limits for 'ROLLING' and 'RANGE' period types.
+// AIM: exported (as a plain function) so the date picker can also disable "next month" navigation
+// past the booking window, like OnceHub (cal sandbox finding, Mariana #19).
+export const isNextMonthOutsideBookingWindow = (browsingDate: Dayjs, periodData: PeriodData) => {
   const { periodDays, periodType, periodCountCalendarDays, periodEndDate, periodStartDate } = periodData;
   const periodLimits = calculatePeriodLimits({
     periodType,
@@ -62,7 +64,7 @@ const NoAvailabilityDialog = ({
 }) => {
   const { t } = useLocale();
   const [isOpenDialog, setIsOpenDialog] = useState(true);
-  const noFutureAvailability = useNoFutureAvailability(browsingDate, periodData);
+  const noFutureAvailability = isNextMonthOutsideBookingWindow(browsingDate, periodData);
   const description = useDescription(noFutureAvailability, periodData);
 
   const closeDialog = () => {
