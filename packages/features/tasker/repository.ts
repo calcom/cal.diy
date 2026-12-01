@@ -1,6 +1,7 @@
 import { prisma } from "@calcom/prisma";
 import type { PrismaClient } from "@calcom/prisma";
 import { Prisma } from "@calcom/prisma/client";
+import type { Task as TaskModel } from "@calcom/prisma/client";
 
 import { type TaskTypes } from "./tasker";
 
@@ -17,6 +18,9 @@ const whereMaxAttemptsReached: Prisma.TaskWhereInput = {
     },
   },
 };
+
+/** A claim not renewed for this long is considered abandoned (e.g. the pass crashed) and can be taken over */
+const TASK_LOCK_TIMEOUT = Prisma.sql`interval '10 minutes'`;
 
 /** This is a function to ensure new Date is always fresh */
 const makeWhereUpcomingTasks = (): Prisma.TaskWhereInput => ({
@@ -62,14 +66,45 @@ export class TaskRepository {
     return newTask.id;
   }
 
-  async getNextBatch() {
-    console.info("Getting next batch of tasks", makeWhereUpcomingTasks());
-    return this.deps.prismaClient.task.findMany({
-      where: makeWhereUpcomingTasks(),
-      orderBy: {
-        scheduledAt: "asc",
-      },
-      take: 1000,
+  /**
+   * Atomically claims up to 1000 due tasks for the pass identified by `lockedBy`.
+   * Uses the database clock so lease expiry does not depend on instance clocks.
+   */
+  async getNextBatch(lockedBy: string) {
+    console.info("Getting next batch of tasks", { lockedBy });
+    const tasks = await this.deps.prismaClient.$queryRaw<TaskModel[]>`
+      UPDATE "Task"
+      SET "lockedAt" = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC'), "lockedBy" = ${lockedBy}
+      WHERE "id" IN (
+        SELECT "id" FROM "Task"
+        WHERE "succeededAt" IS NULL
+          AND "scheduledAt" < (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+          AND "attempts" < "maxAttempts"
+          AND (
+            "lockedAt" IS NULL
+            OR "lockedAt" < (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - ${TASK_LOCK_TIMEOUT}
+          )
+        ORDER BY "scheduledAt" ASC
+        LIMIT 1000
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING *`;
+    return tasks.sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
+  }
+
+  /** Extends the lease while the handler runs. Returns false if the claim is no longer held. */
+  async renewLock(taskId: string, lockedBy: string) {
+    const count = await this.deps.prismaClient.$executeRaw`
+      UPDATE "Task" SET "lockedAt" = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+      WHERE "id" = ${taskId} AND "lockedBy" = ${lockedBy}`;
+    return count === 1;
+  }
+
+  /** Releases the claim without counting an attempt */
+  async releaseLock(taskId: string, lockedBy: string) {
+    return this.deps.prismaClient.task.updateMany({
+      where: { id: taskId, lockedBy },
+      data: { lockedAt: null, lockedBy: null },
     });
   }
 
@@ -109,10 +144,12 @@ export class TaskRepository {
 
   async retry({
     taskId,
+    lockedBy,
     lastError,
     minRetryIntervalMins,
   }: {
     taskId: string;
+    lockedBy: string;
     lastError?: string;
     minRetryIntervalMins?: number | null;
   }) {
@@ -121,14 +158,18 @@ export class TaskRepository {
       ? new Date(failedAttemptTime.getTime() + 1000 * 60 * minRetryIntervalMins)
       : undefined;
 
-    return this.deps.prismaClient.task.update({
+    // Only the pass that still holds the claim may record the attempt
+    return this.deps.prismaClient.task.updateMany({
       where: {
         id: taskId,
+        lockedBy,
       },
       data: {
         attempts: { increment: 1 },
         lastError,
         lastFailedAttemptAt: failedAttemptTime,
+        lockedAt: null,
+        lockedBy: null,
         ...(updatedScheduledAt && {
           scheduledAt: updatedScheduledAt,
         }),
@@ -136,14 +177,17 @@ export class TaskRepository {
     });
   }
 
-  async succeed(taskId: string) {
-    return this.deps.prismaClient.task.update({
+  async succeed(taskId: string, lockedBy: string) {
+    return this.deps.prismaClient.task.updateMany({
       where: {
         id: taskId,
+        lockedBy,
       },
       data: {
         attempts: { increment: 1 },
         succeededAt: new Date(),
+        lockedAt: null,
+        lockedBy: null,
       },
     });
   }

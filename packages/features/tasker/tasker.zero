@@ -1,0 +1,59 @@
+packages/features/tasker in calcom/cal.diy
+
+What must hold:
+
+1. Cron calls that overlap, on one instance or several, never process the same task at the same time.
+2. Each authorized cron call does exactly one fresh queue pass, never served from a cache, and answers success
+   only after every picked task has recorded success or a retry.
+3. Handlers can be run again safely, because the queue gives at-least-once delivery and does not deduplicate.
+4. The web component calls the queue processor only after checking the cron secret, and at most one pass works
+   on a given task at a time.
+5. Running the same no-show task twice, whether through overlapping runs or a retry after a crash, sends the
+   no-show webhook to the subscriber at most once.
+6. Dispatching a task through the tasker runs it exactly once, with its arguments in the original order. If
+   the async backend fails or is not configured, the task runs on the sync backend instead. If the sync
+   backend also fails, the caller gets the error, and the task is never silently dropped.
+7. Each task in the queue runs on at most one worker at a time, and a task that has succeeded is never run
+   again.
+8. A task whose handler throws is retried no more than its maximum attempts. It is not retried before its
+   configured minimum retry interval has passed.
+9. For each booking and each enabled CRM credential, at most one CRM event is created in the external CRM.
+   This holds across task retries, crashes after the CRM call, and overlapping runs of the cron that drains
+   the queue.
+10. For an accepted booking, an event is created in each enabled CRM app with a valid credential, and exactly
+    one booking reference is recorded for each event created, holding the CRM's event id and the credential.
+11. If the process crashes after a CRM has created an event but before its booking reference is saved, or two
+    runs process the same booking at once, the CRM still ends up with only one event for that booking and
+    credential.
+
+What we assume:
+
+12. An external scheduler calls the cron route about once a minute. Nothing stops two calls from overlapping:
+    a pass can run longer than a minute, several app instances may serve it, or someone can call it by hand.
+13. The Postgres Task table is the only queue. Each Prisma call is its own auto-committed statement, and no
+    transaction or row lock covers reading a batch and later updating those rows.
+14. The platform may end a cron request after a timeout while the queue pass is still running, and the
+    scheduler does not wait for one call to finish before sending the next.
+15. Subscribers get no stable delivery id in the HTTP request, only the body, a signature and a version
+    header. So they cannot reliably drop duplicates themselves.
+16. The cron secret is set to a non-empty value. If it were unset, the header 'Bearer undefined' would be
+    accepted.
+17. The web process can be killed at any point, including by a serverless request timeout, for example between
+    a subscriber's HTTP response and the write that marks the task succeeded or retried.
+18. Subscriber endpoints, Daily.co and trigger.dev can time out or fail after they have actually received and
+    acted on a request.
+19. The Task table in Postgres is the only queue. Its unique (referenceUid, type) key is the only uniqueness
+    guarantee for delayed tasks. The queue does not lock or lease a task while it runs.
+20. The cron route that drains the queue can be called again while an earlier run is still going, and several
+    web instances can run it at once.
+21. A process can crash at any point: between a call to an external CRM and the database write that records
+    it, or between the payment/booking transaction and the webhooks and emails sent after it.
+22. External CRMs, calendar providers and webhook subscribers do not remove duplicate creates for us. Each
+    create call can make a new record.
+23. Emails, SMS and webhook calls cannot be taken back once sent.
+24. There is no real Redis backend. All task state lives in Postgres.
+25. The database gives read-committed isolation. A handler that read a booking or payment before another
+    request committed can act on that stale value.
+26. External CRMs return a stable event id for each event they create, and do not remove duplicate event
+    creates themselves.
+27. The queue retries the task when it throws, up to its configured maximum attempts.
