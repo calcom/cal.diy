@@ -1,6 +1,6 @@
 {
-  "name": "ICS Feed",
-  "title": "ICS Feed",
+  "name": "Outlook (ICS link)",
+  "title": "Outlook (ICS link)",
   "slug": "ics-feed",
   "dirName": "ics-feedcalendar",
   "type": "ics-feed_calendar",
@@ -9,7 +9,7 @@
   "categories": ["calendar"],
   "publisher": "Cal.com, Inc.",
   "email": "help@cal.com",
-  "description": "Import events from an ICS Feed into [Cal.diy](https://cal.com).",
+  "description": "Block busy times from your Outlook calendar. In Outlook on the web go to Settings > Calendar > Shared calendars > Publish a calendar, choose \"Can view when I'm busy\", copy the ICS link and paste it here. Works with any calendar that gives you an ICS link.",
   "isTemplate": false,
   "__createdUsingCli": true
 }

@@ -26,16 +26,6 @@ interface FormValues {
 }
 
 export function SaveFilterSegmentButton() {
-  const createSegmentMutation = {
-    mutate: (_args: Record<string, unknown>) => {},
-    mutateAsync: async (_args: Record<string, unknown>) => ({ id: "" }),
-  };
-  const updateSegmentMutation = {
-    mutate: (_args: Record<string, unknown>) => {},
-    mutateAsync: async (_args: Record<string, unknown>) => ({}),
-  };
-  const createSegment = (args: Record<string, unknown>) => createSegmentMutation.mutate(args);
-  const updateSegment = (args: Record<string, unknown>) => updateSegmentMutation.mutate(args);
   const { t } = useLocale();
   const utils = trpc.useUtils();
   const [isOpen, setIsOpen] = useState(false);
@@ -78,7 +68,32 @@ export function SaveFilterSegmentButton() {
     setSaveMode(selectedSegment && selectedSegment.type === "user" ? "update" : "create");
   }, [selectedSegment, isOpen]);
 
+  // AIM: no teams on this instance, so team-scoped segments stay unavailable.
   const teams = null as { id: number; name: string; slug: string | null }[] | null;
+
+  // AIM: real mutations restored from upstream cal.com (Cal.diy had stubbed them to no-ops).
+  const { mutate: createSegment } = trpc.viewer.filterSegments.create.useMutation({
+    onSuccess: (segment) => {
+      utils.viewer.filterSegments.list.invalidate();
+      showToast(t("filter_segment_saved"), "success");
+      setSegmentId({ id: segment.id, type: "user" }, { type: "user", ...segment });
+      setIsOpen(false);
+    },
+    onError: () => {
+      showToast(t("error_saving_filter_segment"), "error");
+    },
+  });
+
+  const { mutate: updateSegment } = trpc.viewer.filterSegments.update.useMutation({
+    onSuccess: () => {
+      utils.viewer.filterSegments.list.invalidate();
+      showToast(t("filter_segment_updated"), "success");
+      setIsOpen(false);
+    },
+    onError: () => {
+      showToast(t("error_updating_filter_segment"), "error");
+    },
+  });
 
   const onSubmit = (values: FormValues) => {
     if (isTeamSegment && !selectedTeamId) {

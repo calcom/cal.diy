@@ -16,7 +16,20 @@ export function DeleteSegmentDialog({
   const utils = trpc.useUtils();
   const { segmentId, setSegmentId } = useDataTable();
 
-  const deleteSegment = { mutate: (_args: Record<string, unknown>) => {}, isPending: false };
+  // AIM: restored from upstream cal.com (Cal.diy had stubbed it to a no-op).
+  const deleteSegment = trpc.viewer.filterSegments.delete.useMutation({
+    onSuccess: ({ id }) => {
+      utils.viewer.filterSegments.list.invalidate();
+      showToast(t("filter_segment_deleted"), "success");
+      if (segmentId && segmentId.type === "user" && segmentId.id === id) {
+        setSegmentId(null);
+      }
+      onClose();
+    },
+    onError: () => {
+      showToast(t("error_deleting_filter_segment"), "error");
+    },
+  });
   const isPending = deleteSegment.isPending;
 
   const handleDelete = () => {
