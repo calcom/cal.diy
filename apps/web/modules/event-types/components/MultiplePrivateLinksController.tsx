@@ -6,7 +6,11 @@ import dayjs from "@calcom/dayjs";
 import type { EventTypeSetupProps } from "@calcom/features/eventtypes/lib/types";
 import type { FormValues, PrivateLinkWithOptions } from "@calcom/features/eventtypes/lib/types";
 import { generateHashedLink } from "@calcom/lib/generateHashedLink";
-import { isLinkExpired as utilsIsLinkExpired } from "@calcom/lib/hashedLinksUtils";
+import {
+  getLinkExpiresAt,
+  getLinkExpiryDay,
+  isLinkExpired as utilsIsLinkExpired,
+} from "@calcom/lib/hashedLinksUtils";
 import { useCopy } from "@calcom/lib/hooks/useCopy";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
@@ -39,6 +43,7 @@ export const MultiplePrivateLinksController = ({
   const [selectedType, setSelectedType] = useState<"time" | "usage">("usage");
   const [expiryDate, setExpiryDate] = useState<Date>(new Date());
   const [maxUsageCount, setMaxUsageCount] = useState<number | null>(1);
+  const hostTimeZone = userTimeZone ?? dayjs.tz.guess();
 
   // Updates the form data directly when settings change
   const updateLinkSettings = (
@@ -56,14 +61,9 @@ export const MultiplePrivateLinksController = ({
     );
 
     if (type === "time") {
-      const selectedDate = date || expiryDate;
-
-      const dateString = dayjs(selectedDate).format("YYYY-MM-DD");
-      const endOfDayInUTC = dayjs.utc(`${dateString}T23:59:59.999Z`).toDate();
-
       convertedValue[index] = {
         ...convertedValue[index],
-        expiresAt: endOfDayInUTC,
+        expiresAt: getLinkExpiresAt(date || expiryDate, hostTimeZone),
         maxUsageCount: null,
       };
     } else if (type === "usage") {
@@ -87,8 +87,7 @@ export const MultiplePrivateLinksController = ({
     setCurrentLinkIndex(index);
     if (currentLink.expiresAt) {
       setSelectedType("time");
-      const expiryDate = dayjs.utc(currentLink.expiresAt).format("YYYY-MM-DD");
-      setExpiryDate(dayjs(expiryDate).toDate());
+      setExpiryDate(dayjs(getLinkExpiryDay(currentLink.expiresAt, hostTimeZone)).toDate());
     } else {
       setSelectedType("usage");
       setMaxUsageCount(currentLink.maxUsageCount ?? 1);
@@ -175,7 +174,7 @@ export const MultiplePrivateLinksController = ({
             const usageCount = latestUsageCount ?? (link.usageCount || 0);
 
             if (link.expiresAt) {
-              const expiryDate = dayjs.utc(link.expiresAt).format("MMM DD, YYYY");
+              const expiryDate = dayjs(getLinkExpiryDay(link.expiresAt, hostTimeZone)).format("MMM DD, YYYY");
               return isExpired
                 ? t("link_expired_on_date", { date: expiryDate })
                 : t("expires_on_date", { date: expiryDate });
