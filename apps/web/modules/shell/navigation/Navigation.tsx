@@ -63,9 +63,27 @@ const getNavigationItems = (): NavigationItemType[] => [
   },
 ];
 
+/**
+ * AIM: instance admins (ops staff) spend most of their time in Settings → Admin → Users, where the
+ * row menu has Impersonate. Upstream buries it three levels deep, so admins get a top-level link
+ * (sandbox finding 16, follow-up 3). Advisors (role USER) never see it.
+ */
+const ADMIN_USERS_ITEM: NavigationItemType = {
+  name: "users",
+  href: "/settings/admin/users",
+  icon: "users",
+  moreOnMobile: true,
+};
+
 const useNavigationItems = () => {
+  const { data: session } = useSession();
+  const isInstanceAdmin = session?.user?.role === "ADMIN";
+
   return useMemo(() => {
     const items = getNavigationItems();
+    if (isInstanceAdmin) {
+      items.splice(items.length - 1, 0, ADMIN_USERS_ITEM);
+    }
 
     const desktopNavigationItems = items.filter((item) => item.name !== MORE_SEPARATOR_NAME);
     const mobileNavigationBottomItems = items.filter(
@@ -80,7 +98,7 @@ const useNavigationItems = () => {
       mobileNavigationBottomItems,
       mobileNavigationMoreItems,
     };
-  }, []);
+  }, [isInstanceAdmin]);
 };
 
 export const Navigation = () => {

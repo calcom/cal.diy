@@ -6,31 +6,13 @@ import prisma from "@calcom/prisma";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { encode } from "next-auth/jwt";
 
-const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60; // 30 days
-
-function buildCookieString(
-  name: string,
-  value: string,
-  options: {
-    httpOnly?: boolean;
-    sameSite?: boolean | "lax" | "strict" | "none";
-    secure?: boolean;
-    domain?: string;
-    path?: string;
-  }
-): string {
-  let cookie = `${name}=${value}`;
-  if (options.path) cookie += `; Path=${options.path}`;
-  if (options.httpOnly) cookie += "; HttpOnly";
-  if (options.sameSite) {
-    // CookieSerializeOptions allows sameSite: true, which maps to "Strict".
-    cookie += `; SameSite=${options.sameSite === true ? "Strict" : options.sameSite}`;
-  }
-  if (options.secure) cookie += "; Secure";
-  if (options.domain) cookie += `; Domain=${options.domain}`;
-  cookie += `; Max-Age=${SESSION_MAX_AGE_SECONDS}`;
-  return cookie;
-}
+import {
+  buildCookieString,
+  IMPERSONATOR_SESSION_COOKIE,
+  MAX_STASHABLE_TOKEN_LENGTH,
+  readRawSessionToken,
+  SESSION_MAX_AGE_SECONDS,
+} from "@lib/aimImpersonatorSession";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -113,7 +95,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const cookieConfig = defaultCookies(isSecure);
   const { name, options } = cookieConfig.sessionToken;
 
-  res.setHeader("Set-Cookie", buildCookieString(name, encodedToken, options));
+  const cookies = [buildCookieString(name, encodedToken, options)];
+
+  // Keep the admin's own token so they can come back. Only when the admin is NOT already
+  // impersonating: hopping from advisor A to advisor B must keep the original admin token,
+  // not A's. (That case cannot happen today because only role=ADMIN reaches this point and an
+  // impersonated advisor is a USER, but the guard keeps the stash honest if that ever changes.)
+  if (!session.user.impersonatedBy) {
+    const adminToken = readRawSessionToken(req, name);
+    if (adminToken && adminToken.length <= MAX_STASHABLE_TOKEN_LENGTH) {
+      cookies.push(buildCookieString(IMPERSONATOR_SESSION_COOKIE, adminToken, options));
+    }
+  }
+
+  res.setHeader("Set-Cookie", cookies);
 
   return res.status(200).json({ success: true });
 }
