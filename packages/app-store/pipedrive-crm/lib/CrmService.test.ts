@@ -17,10 +17,12 @@ vi.mock("@calcom/lib/logger", () => ({
 }));
 
 vi.mock("../../_utils/oauth/OAuthManager", () => ({
-  OAuthManager: vi.fn().mockImplementation(() => ({
-    getTokenObjectOrFetch: vi.fn().mockResolvedValue({ token: { api_domain: "https://api.pipedrive.com" } }),
-    request: mockRequest,
-  })),
+  OAuthManager: vi.fn().mockImplementation(function () {
+    return {
+      getTokenObjectOrFetch: vi.fn().mockResolvedValue({ token: { api_domain: "https://api.pipedrive.com" } }),
+      request: mockRequest,
+    };
+  }),
 }));
 
 vi.mock("../../_utils/invalidateCredential", () => ({
@@ -63,7 +65,10 @@ describe("PipedriveCrmService", () => {
       name: "Alice Host",
       email: "alice@example.com",
       timeZone: "UTC",
-      language: { translate: (key: string) => key } as any,
+      language: {
+        translate: ((key: string) => key) as unknown as CalendarEvent["organizer"]["language"]["translate"],
+        locale: "en",
+      },
     },
     attendees: [
       {
@@ -71,7 +76,10 @@ describe("PipedriveCrmService", () => {
         name: "Bob Invitee",
         email: "bob@example.com",
         timeZone: "America/New_York",
-        language: { translate: (key: string) => key } as any,
+        language: {
+          translate: ((key: string) => key) as unknown as CalendarEvent["attendees"][number]["language"]["translate"],
+          locale: "en",
+        },
       },
     ],
     uid: "booking-uid-123",
