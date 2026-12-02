@@ -1,5 +1,6 @@
 "use client";
 
+import { useSession } from "next-auth/react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 
@@ -34,11 +35,15 @@ export function useRedirectToOnboardingIfNeeded() {
   const pathname = usePathname();
   const { data: user, isLoading } = useMeQuery();
   const flags = useFlagMap();
+  // AIM: an admin impersonating an advisor is inspecting their setup, not onboarding them
+  // (see isImpersonating in packages/features/auth/lib/onboardingUtils.ts).
+  const { data: session } = useSession();
+  const isImpersonating = !!session?.user?.impersonatedBy;
 
   const needsEmailVerification =
     !user?.emailVerified && user?.identityProvider === "CAL" && flags["email-verification"];
 
-  const shouldRedirectToOnboarding = user && shouldShowOnboarding(user);
+  const shouldRedirectToOnboarding = user && !isImpersonating && shouldShowOnboarding(user);
   // Don't redirect if already on an onboarding page (works for both old [[...step]] and v3 flows)
   const isOnOnboardingPage = pathname?.startsWith("/onboarding/") || pathname?.startsWith("/getting-started");
   const canRedirect =

@@ -346,9 +346,18 @@ if (IS_GOOGLE_LOGIN_ENABLED) {
       allowDangerousEmailAccountLinking: true,
       authorization: {
         params: {
-          scope: [...GOOGLE_OAUTH_SCOPES, ...GOOGLE_CALENDAR_SCOPES].join(" "),
-          access_type: "offline",
-          prompt: "consent",
+          // AIM: login scopes only (sandbox finding #23). Upstream also asked for calendar scopes
+          // with access_type=offline + prompt=consent, so Google showed the "View and edit events
+          // on all your calendars" consent screen on EVERY sign-in and minted a new refresh token
+          // on the shared Calendars client each time. AIM never needs the login token for calendars:
+          // advisors get their calendar Credential from Option C replication
+          // (cal-aim scripts/optionc-replicate-calendar.js) and anyone else connects through the
+          // app-store install (googlecalendar/api/add.ts, which keeps its own consent step).
+          // Side effect: the "install Google Calendar on first login" block in the jwt callback no
+          // longer runs (it requires the calendar scopes), which also stops it from replacing the
+          // curated advisor headshot with the Google profile picture.
+          scope: GOOGLE_OAUTH_SCOPES.join(" "),
+          prompt: "select_account",
         },
       },
     })

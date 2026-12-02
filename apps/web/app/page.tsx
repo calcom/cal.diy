@@ -18,6 +18,7 @@ const RedirectPage = async () => {
   const onboardingPath = await checkOnboardingRedirect(session.user.id, {
     checkEmailVerification: true,
     organizationId,
+    isImpersonating: !!session.user.impersonatedBy,
   });
   if (onboardingPath) {
     redirect(onboardingPath);

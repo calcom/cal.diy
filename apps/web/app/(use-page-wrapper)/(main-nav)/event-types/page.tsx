@@ -60,6 +60,7 @@ const Page = async ({ searchParams }: PageProps): Promise<ReactElement> => {
   const onboardingPath = await checkOnboardingRedirect(session.user.id, {
     checkEmailVerification: true,
     organizationId,
+    isImpersonating: !!session.user.impersonatedBy,
   });
   if (onboardingPath) {
     return redirect(onboardingPath);

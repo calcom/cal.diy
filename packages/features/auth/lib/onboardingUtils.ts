@@ -22,9 +22,19 @@ export async function checkOnboardingRedirect(
   userId: number,
   options?: {
     checkEmailVerification?: boolean;
+    /**
+     * AIM: true when an admin is impersonating this user. Impersonation exists so staff can
+     * inspect an advisor's setup; sending them into the advisor's onboarding wizard (78 advisors
+     * still have completedOnboarding=false) blocked that (sandbox finding 16, follow-up 1).
+     */
+    isImpersonating?: boolean;
     organizationId?: number | null;
   }
 ): Promise<string | null> {
+  if (options?.isImpersonating) {
+    return null;
+  }
+
   // Query user data needed for onboarding check using UserRepository
   const userRepository = new UserRepository(prisma);
   const user = await userRepository.findById({ id: userId });
