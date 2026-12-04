@@ -116,4 +116,64 @@ describe("Tests for DatePicker Component", () => {
       expect.anything()
     );
   });
+
+  test("when current month has no slots and RANGE period starts months ahead, jumps directly to range start month", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-04T12:00:00.000Z"));
+    const setSelectedDate = vi.fn();
+
+    render(
+      <DatePicker
+        event={{
+          data: {
+            subsetOfUsers: [{ weekStart: "Sunday" }],
+            periodType: "RANGE",
+            periodStartDate: new Date("2027-04-01T00:00:00.000Z"),
+            periodEndDate: new Date("2027-05-31T00:00:00.000Z"),
+          },
+        }}
+        slots={{}}
+        isLoading={false}
+      />,
+      {
+        mockStore: {
+          month: "2026-12",
+          setSelectedDate,
+        },
+      }
+    );
+
+    expect(setSelectedDate).toHaveBeenCalledWith({ date: "2027-04-01" });
+    vi.useRealTimers();
+  });
+
+  test("when current month has no slots and RANGE period already ended in the past, steps only one month", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-04T12:00:00.000Z"));
+    const setSelectedDate = vi.fn();
+
+    render(
+      <DatePicker
+        event={{
+          data: {
+            subsetOfUsers: [{ weekStart: "Sunday" }],
+            periodType: "RANGE",
+            periodStartDate: new Date("2026-04-01T00:00:00.000Z"),
+            periodEndDate: new Date("2026-05-31T00:00:00.000Z"),
+          },
+        }}
+        slots={{}}
+        isLoading={false}
+      />,
+      {
+        mockStore: {
+          month: "2026-12",
+          setSelectedDate,
+        },
+      }
+    );
+
+    expect(setSelectedDate).toHaveBeenCalledWith({ date: "2027-01-01" });
+    vi.useRealTimers();
+  });
 });

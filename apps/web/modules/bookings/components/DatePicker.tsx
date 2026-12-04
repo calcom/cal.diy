@@ -5,6 +5,7 @@ import dayjs from "@calcom/dayjs";
 import { useBookerStoreContext } from "@calcom/features/bookings/Booker/BookerStoreProvider";
 import type { DatePickerClassNames } from "@calcom/features/bookings/Booker/types";
 import { DatePicker as DatePickerComponent } from "@calcom/features/calendars/components/DatePicker";
+import { getFutureRangeStartDate } from "@calcom/features/calendars/lib/getFutureRangeStartDate";
 import { useNonEmptyScheduleDays } from "@calcom/web/modules/schedules/hooks/useNonEmptyScheduleDays";
 import { weekdayToWeekIndex } from "@calcom/lib/dayjs";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
@@ -19,11 +20,13 @@ const useMoveToNextMonthOnNoAvailability = ({
   nonEmptyScheduleDays,
   onMonthChange,
   isLoading,
+  periodData,
 }: {
   browsingDate: Dayjs;
   nonEmptyScheduleDays: string[];
   isLoading: boolean;
   onMonthChange: (date: Dayjs) => void;
+  periodData?: PeriodData;
 }) => {
   if (isLoading) {
     return {
@@ -45,6 +48,13 @@ const useMoveToNextMonthOnNoAvailability = ({
     if (currentMonth != browsingMonth || nonEmptyScheduleDaysInBrowsingMonth.length) {
       return;
     }
+
+    const futureRangeStartDate = getFutureRangeStartDate(browsingDate, periodData);
+    if (futureRangeStartDate) {
+      onMonthChange(futureRangeStartDate.startOf("month"));
+      return;
+    }
+
     onMonthChange(browsingDate.add(1, "month"));
   };
   return {
@@ -102,17 +112,6 @@ export const DatePicker = ({
   const nonEmptyScheduleDays = useNonEmptyScheduleDays(slots);
   const browsingDate = month ? dayjs(month) : dayjs().startOf("month");
 
-  const { moveToNextMonthOnNoAvailability } = useMoveToNextMonthOnNoAvailability({
-    browsingDate,
-    nonEmptyScheduleDays,
-    onMonthChange,
-    isLoading: isLoading ?? true,
-  });
-  moveToNextMonthOnNoAvailability();
-
-  // Determine if this is a compact sidebar view based on layout
-  const isCompact = layout !== "month_view" && layout !== "mobile";
-
   const periodData: PeriodData = {
     ...{
       periodType: "UNLIMITED",
@@ -129,6 +128,18 @@ export const DatePicker = ({
       periodCountCalendarDays: event.data.periodCountCalendarDays,
     }),
   };
+
+  const { moveToNextMonthOnNoAvailability } = useMoveToNextMonthOnNoAvailability({
+    browsingDate,
+    nonEmptyScheduleDays,
+    onMonthChange,
+    isLoading: isLoading ?? true,
+    periodData,
+  });
+  moveToNextMonthOnNoAvailability();
+
+  // Determine if this is a compact sidebar view based on layout
+  const isCompact = layout !== "month_view" && layout !== "mobile";
   return (
     <DatePickerComponent
       customClassNames={{
