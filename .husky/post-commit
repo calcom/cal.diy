@@ -1,0 +1,6 @@
+#!/bin/sh
+# >>> har commit gate (managed by `har hooks`) >>>
+if [ -x "$(git rev-parse --git-common-dir)/hooks/har-post-commit" ]; then
+  "$(git rev-parse --git-common-dir)/hooks/har-post-commit" || true
+fi
+# <<< har commit gate <<<

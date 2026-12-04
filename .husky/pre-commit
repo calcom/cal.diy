@@ -5,3 +5,9 @@ fi
 
 yarn lint-staged --verbose
 yarn app-store:build && git add packages/app-store/*.generated.*
+
+# >>> har commit gate (managed by `har hooks`) >>>
+if [ "$HAR_SKIP_GATE" != "1" ] && [ -x "$(git rev-parse --git-common-dir)/hooks/har-pre-commit" ]; then
+  "$(git rev-parse --git-common-dir)/hooks/har-pre-commit" || exit 1
+fi
+# <<< har commit gate <<<
