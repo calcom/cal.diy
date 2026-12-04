@@ -918,6 +918,8 @@
   "collective": "Collective",
   "collective_description": "Schedule meetings when all selected team members are available.",
   "duration": "Duration",
+  "scroll_durations_left": "Scroll durations left",
+  "scroll_durations_right": "Scroll durations right",
   "available_durations": "Available durations",
   "default_duration": "Default duration",
   "default_duration_no_options": "Please choose available durations first",

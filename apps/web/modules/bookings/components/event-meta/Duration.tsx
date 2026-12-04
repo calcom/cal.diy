@@ -1,14 +1,13 @@
-import type { TFunction } from "i18next";
-import { useEffect, useRef } from "react";
-
 import { useIsPlatform } from "@calcom/atoms/hooks/useIsPlatform";
 import { useIsEmbed } from "@calcom/embed-core/embed-iframe";
-import { useShouldShowArrows } from "@calcom/web/modules/apps/components/AllApps";
 import { useBookerStoreContext } from "@calcom/features/bookings/Booker/BookerStoreProvider";
 import type { BookerEvent } from "@calcom/features/bookings/types";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import classNames from "@calcom/ui/classNames";
+import { useShouldShowArrows } from "@calcom/web/modules/apps/components/AllApps";
 import { ChevronLeftIcon, ChevronRightIcon } from "@coss/ui/icons";
+import type { TFunction } from "i18next";
+import { useEffect, useRef } from "react";
 
 /** Render X mins as X hours or X hours Y mins instead of in minutes once >= 60 minutes */
 export const getDurationFormatted = (mins: number | undefined, t: TFunction) => {
@@ -104,7 +103,11 @@ export const EventDuration = ({
   return selectedDuration ? (
     <div className="border-default relative mr-5 flex flex-row items-center justify-between rounded-md border">
       {leftVisible && (
-        <button onClick={handleLeft} className="absolute bottom-0 left-0 flex">
+        <button
+          type="button"
+          onClick={handleLeft}
+          aria-label={t("scroll_durations_left")}
+          className="absolute bottom-0 left-0 flex">
           <div className="bg-default flex h-9 w-5 items-center justify-end rounded-md">
             <ChevronLeftIcon className="text-subtle h-4 w-4" />
           </div>
@@ -122,18 +125,26 @@ export const EventDuration = ({
               data-testId={`multiple-choice-${duration}mins`}
               data-active={selectedDuration === duration ? "true" : "false"}
               key={index}
-              onClick={() => setSelectedDuration(duration)}
-              ref={(el) => (itemRefs.current[duration] = el)}
-              className={classNames(
-                selectedDuration === duration ? "bg-emphasis" : "hover:text-emphasis",
-                "text-default cursor-pointer rounded-[4px] px-3 py-1.5 text-sm leading-tight transition"
-              )}>
-              <div className="w-max">{getDurationFormatted(duration, t)}</div>
+              ref={(el) => (itemRefs.current[duration] = el)}>
+              <button
+                type="button"
+                aria-pressed={selectedDuration === duration}
+                onClick={() => setSelectedDuration(duration)}
+                className={classNames(
+                  selectedDuration === duration ? "bg-emphasis" : "hover:text-emphasis",
+                  "text-default focus-visible:ring-inverted cursor-pointer rounded-[4px] px-3 py-1.5 text-sm leading-tight transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                )}>
+                <div className="w-max">{getDurationFormatted(duration, t)}</div>
+              </button>
             </li>
           ))}
       </ul>
       {rightVisible && (
-        <button onClick={handleRight} className="absolute bottom-0 right-0 flex">
+        <button
+          type="button"
+          onClick={handleRight}
+          aria-label={t("scroll_durations_right")}
+          className="absolute bottom-0 right-0 flex">
           <div className="to-default flex h-9 w-5 bg-linear-to-r from-transparent" />
           <div className="bg-default flex h-9 w-5 items-center justify-end rounded-md">
             <ChevronRightIcon className="text-subtle h-4 w-4" />
