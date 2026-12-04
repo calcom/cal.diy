@@ -385,6 +385,16 @@ Admins whose `identityProvider` is `GOOGLE` are exempt (see the `google-aim` sec
 Metadata fields `fubId`, `keapContactId`, `leadId` are passed from the Cal embed
 in the funnel and appear in every webhook payload as `$json.payload.metadata.*`.
 
+**Booker slot paths: filter slots in all of them.** The booker renders slots through
+separate components: the AIM two-day picker (`TwoDayPicker.tsx`, on every event type
+with `metadata.bookerTwoDayView = true`, all layouts and phones), the date pickers and
+week view (fed from `Booker.tsx`), and the stock time list (`AvailableTimes.tsx`). A
+rule applied in only one of them silently misses the others: fork #19 hid the lead's
+current slot on reschedule only in `AvailableTimes`, so every advisor's
+`annuity-evaluation` (two-day view) kept offering it. The reschedule rule now lives in
+`packages/features/bookings/Booker/utils/currentBookingSlot.ts` and is applied in
+`Booker.tsx` (`bookerSlots`) and `AvailableTimes.tsx`.
+
 ### How to deploy a UI change
 
 1. Edit files under `apps/web/` or the relevant `packages/`

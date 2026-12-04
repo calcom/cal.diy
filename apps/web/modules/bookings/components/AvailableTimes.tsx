@@ -6,6 +6,10 @@ import dayjs from "@calcom/dayjs";
 import type { IOutOfOfficeData } from "@calcom/features/availability/lib/getUserAvailability";
 import { useBookerStoreContext } from "@calcom/features/bookings/Booker/BookerStoreProvider";
 import { useBookerTime } from "@calcom/features/bookings/Booker/hooks/useBookerTime";
+import {
+  getReschedulingStartMs,
+  withoutCurrentSlot,
+} from "@calcom/features/bookings/Booker/utils/currentBookingSlot";
 import { getQueryParam } from "@calcom/features/bookings/Booker/utils/query-param";
 import { useCheckOverlapWithOverlay } from "@calcom/features/bookings/lib/useCheckOverlapWithOverlay";
 import type { BookerEvent, Slots } from "@calcom/features/bookings/types";
@@ -18,6 +22,7 @@ import { CalendarX2Icon } from "@coss/ui/icons";
 import * as HoverCard from "@radix-ui/react-hover-card";
 import { AnimatePresence, m } from "framer-motion";
 import { useMemo } from "react";
+import { shallow } from "zustand/shallow";
 import type { Slot } from "~/schedules/lib/types";
 import type { IUseBookingLoadingStates } from "../hooks/useBookings";
 import { OutOfOfficeInSlots } from "./OutOfOfficeInSlots";
@@ -318,22 +323,25 @@ export const AvailableTimes = ({
 }: AvailableTimesProps) => {
   const { t } = useLocale();
   const { timezone } = useBookerTime();
-  // AIM: when a lead reschedules, hide the time they already hold. cal offers it on purpose so
-  // the lead can "keep" it, but picking it changes nothing and confused testers (cal sandbox
-  // finding, Mariana #7). Compared as epoch ms because slot.time and startTime are ISO strings
-  // that may differ in format for the same instant.
-  const bookingData = useBookerStoreContext((state) => state.bookingData);
-  const currentBookingStartMs = bookingData?.startTime ? new Date(bookingData.startTime).getTime() : null;
-  const slots =
-    currentBookingStartMs === null
-      ? allSlots
-      : allSlots.filter((slot) => new Date(slot.time).getTime() !== currentBookingStartMs);
+  // AIM: when a lead reschedules, hide the time they already hold (cal sandbox finding,
+  // Mariana #7). Same rule as the two-day picker and date pickers in Booker.tsx; see
+  // currentBookingSlot.ts for why.
+  const [rescheduleUid, rescheduleBookingStartTime] = useBookerStoreContext(
+    (state) => [state.rescheduleUid, state.bookingData?.startTime],
+    shallow
+  );
+  const slots = withoutCurrentSlot(
+    allSlots,
+    getReschedulingStartMs(rescheduleUid, rescheduleBookingStartTime)
+  );
   // AIM: OnceHub-style split-test variant. When the booking link carries ?amPm=1
   // (funnel variant B), render the day's slots as two columns (AM | PM) like the
   // legacy OnceHub widget. Default (no param) keeps the stock single-column list.
   const amPmMode = getQueryParam("amPm") === "1";
 
-  const oooAllDay = slots.every((slot) => slot.away);
+  // AIM: `[].every()` is true, so a day emptied by the reschedule filter above (its only opening
+  // was the lead's current time) would render an empty OOO card. Show "all booked" instead.
+  const oooAllDay = slots.length > 0 && slots.every((slot) => slot.away);
   if (oooAllDay) {
     return <OOOSlot {...slots[0]} />;
   }
