@@ -14,8 +14,10 @@ vi.mock("@calcom/lib/hooks/useLocale", () => ({
         return `Scheduling is only available up to ${vars?.days} in advance. Please check again soon.`;
       if (key === "no_availability_range")
         return `Scheduling ended on ${vars?.date}. Please check again soon.`;
+      if (key === "no_availability_range_starts") return `Scheduling starts on ${vars?.date}.`;
       if (key === "close") return "Close";
       if (key === "view_next_month") return "View next month";
+      if (key === "jump_to_month") return `Jump to ${vars?.month}`;
       if (key === "calendar_days") return "calendar days";
       return key;
     },
@@ -135,5 +137,84 @@ describe("NoAvailabilityOverlay", () => {
     expect(description).not.toBeInTheDocument();
     expect(nextMonthButton).toHaveLength(1);
     expect(closeButton).toHaveLength(1);
+  });
+
+  test("Displays future RANGE start description and direct jump button when browsing months before range start", () => {
+    const onJumpToMonth = vi.fn();
+    render(
+      <NoAvailabilityDialog
+        {...defaultProps}
+        month="January"
+        browsingDate={dayjs("2027-01-01")}
+        onJumpToMonth={onJumpToMonth}
+        periodData={{
+          ...defaultProps.periodData,
+          periodType: PeriodType.RANGE,
+          periodStartDate: new Date("2027-04-01T00:00:00.000Z"),
+          periodEndDate: new Date("2027-05-31T00:00:00.000Z"),
+        }}
+      />
+    );
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("Scheduling starts on April 1 2027.");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("Scheduling ended");
+
+    const jumpButton = screen.getByTestId("view_next_month");
+    expect(jumpButton).toHaveTextContent("Jump to April 2027");
+    fireEvent.click(jumpButton);
+
+    expect(onJumpToMonth).toHaveBeenCalledTimes(1);
+    expect(onJumpToMonth.mock.calls[0][0].format("YYYY-MM-DD")).toBe("2027-04-01");
+    expect(defaultProps.nextMonthButton).not.toHaveBeenCalled();
+  });
+
+  test("Displays future RANGE start description even when browsing one month before a mid-month start date", () => {
+    const onJumpToMonth = vi.fn();
+    render(
+      <NoAvailabilityDialog
+        {...defaultProps}
+        month="March"
+        browsingDate={dayjs("2027-03-01")}
+        onJumpToMonth={onJumpToMonth}
+        periodData={{
+          ...defaultProps.periodData,
+          periodType: PeriodType.RANGE,
+          periodStartDate: new Date("2027-04-15T00:00:00.000Z"),
+          periodEndDate: new Date("2027-05-31T00:00:00.000Z"),
+        }}
+      />
+    );
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("Scheduling starts on April 15 2027.");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("Scheduling ended");
+
+    const jumpButton = screen.getByTestId("view_next_month");
+    expect(jumpButton).toHaveTextContent("Jump to April 2027");
+    fireEvent.click(jumpButton);
+
+    expect(onJumpToMonth).toHaveBeenCalledTimes(1);
+    expect(onJumpToMonth.mock.calls[0][0].format("YYYY-MM-DD")).toBe("2027-04-01");
+  });
+
+  test("Falls back to 'View next month' when future RANGE has no onJumpToMonth callback", () => {
+    render(
+      <NoAvailabilityDialog
+        {...defaultProps}
+        month="January"
+        browsingDate={dayjs("2027-01-01")}
+        periodData={{
+          ...defaultProps.periodData,
+          periodType: PeriodType.RANGE,
+          periodStartDate: new Date("2027-04-01T00:00:00.000Z"),
+          periodEndDate: new Date("2027-05-31T00:00:00.000Z"),
+        }}
+      />
+    );
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("Scheduling starts on April 1 2027.");
+    const nextButton = screen.getByTestId("view_next_month");
+    expect(nextButton).toHaveTextContent("View next month");
+    fireEvent.click(nextButton);
+    expect(defaultProps.nextMonthButton).toHaveBeenCalledTimes(1);
   });
 });
