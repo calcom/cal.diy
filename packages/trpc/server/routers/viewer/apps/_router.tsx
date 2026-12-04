@@ -1,3 +1,10 @@
+import {
+  AIM_IMPERSONATION_CONNECT_BLOCKED_MESSAGE,
+  isImpersonatedSessionUser,
+} from "@calcom/app-store/_utils/aimImpersonation";
+
+import { TRPCError } from "@trpc/server";
+
 import authedProcedure, { authedAdminProcedure } from "../../../procedures/authedProcedure";
 import { router } from "../../../trpc";
 import { ZAppByIdInputSchema } from "./appById.schema";
@@ -101,6 +108,12 @@ export const appsRouter = router({
   updateAppCredentials: authedProcedure
     .input(ZUpdateAppCredentialsInputSchema)
     .mutation(async ({ ctx, input }) => {
+      // AIM: editing a credential's keys re-points an installed app (e.g. Apple/CalDAV login) at
+      // another account, so it is blocked while impersonating like a new install
+      // (see packages/app-store/_utils/aimImpersonation.ts).
+      if (isImpersonatedSessionUser(ctx.session?.user)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: AIM_IMPERSONATION_CONNECT_BLOCKED_MESSAGE });
+      }
       const { updateAppCredentialsHandler } = await import("./updateAppCredentials.handler");
       return updateAppCredentialsHandler({
         ctx,

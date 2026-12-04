@@ -335,6 +335,25 @@ conversion an admin is a full ADMIN without 2FA, by password too.
 - `apps/web/server/lib/auth/login/getServerSideProps.tsx`, `apps/web/modules/auth/login-view.tsx` — button
 - `packages/i18n/locales/en/common.json` — `signin_with_google_aim`
 
+### App allowlist and no app connections while impersonating
+
+Added 2026-12-04 (team decision 2026-12-03).
+
+**Allowlist:** advisors only see and install Apple Calendar, Google Calendar, Google Meet,
+Outlook (ICS link) (`ics-feed`) and Zoom. The list is `AIM_ENABLED_APP_SLUGS` in
+`scripts/seed-app-store.ts`. That seed runs on every container start and rewrites
+`App.enabled` for every app, so toggling an app in Settings > Admin > Apps or in the DB is
+undone by the next restart: change the constant and redeploy. `/api/integrations/[...args]`
+also refuses `add` for a disabled app.
+
+**Impersonation:** while `session.user.impersonatedBy` is set, `/api/integrations/<app>/add`
+and `/callback` return 403 and `viewer.apps.updateAppCredentials` is FORBIDDEN, with the
+message "Apps can't be connected while impersonating. Ask the advisor to connect it from their
+own computer." Reason: OAuth installs (Zoom, Google) connect the account the browser is signed
+in to, which is the admin's. Removing an app is still allowed (it never attaches a foreign
+account and lets an admin undo a wrong connection). Rule and message:
+`packages/app-store/_utils/aimImpersonation.ts`.
+
 ---
 
 ## AIM Production Deployment Context
