@@ -98,8 +98,12 @@ export const BookingHeader = ({
         </div>
       )}
       <h1 className="text-2xl font-bold text-[#333333] dark:text-[#ece9df]">{t("pick_a_date_and_time")}</h1>
-      {twoDayStyle && event && hasDurationChoice(event) ? (
-        // The two-day view has no EventMeta sidebar, so offer the duration choice here.
+      {event && hasDurationChoice(event) ? (
+        // Neither the two-day view nor the OnceHub month view renders the EventMeta sidebar,
+        // so the duration choice must be offered here. It used to be gated on twoDayStyle, which
+        // left month-view pages with several lengths (every advisor's `follow-up`, 15/30/60/120)
+        // showing plain text and always booking the default (cal sandbox finding, Mariana #21).
+        // EventDuration also seeds selectedDuration with the default length on mount.
         <div className="mt-2 flex items-center gap-2 text-sm text-[#333333] dark:text-[#ece9df]">
           <strong>{t("duration")}:</strong>
           <EventDuration event={event} />
