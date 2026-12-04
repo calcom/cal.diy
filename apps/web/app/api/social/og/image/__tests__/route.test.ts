@@ -1,8 +1,7 @@
-import { NextRequest } from "next/server";
-import { describe, expect, test, vi, beforeEach } from "vitest";
-
+import { WEBAPP_URL } from "@calcom/lib/constants";
 import { getOGImageVersion } from "@calcom/lib/OgImages";
-
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { GET } from "../route";
 
 vi.mock("next/og", () => ({
@@ -60,7 +59,7 @@ describe("GET /api/social/og/image", () => {
       const errorData = await response.json();
       expect(errorData.error).toBe("Invalid parameters for meeting image");
       expect(errorData.message).toBe(
-        "Required parameters: title, meetingProfileName. Optional: names, usernames, meetingImage"
+        "Required parameters: title, meetingProfileName. Optional: names, usernames, meetingImage, description, duration, url"
       );
     });
 
@@ -146,6 +145,151 @@ describe("GET /api/social/og/image", () => {
       expect(etagHash1).toBeTruthy();
       expect(etagHash2).toBeTruthy();
       expect(etagHash1).not.toBe(etagHash2);
+    });
+  });
+
+  describe("Meeting params plumbing and 2x render config", () => {
+    test("passes description, duration, and url into Meeting and loads newsreader font at 2400x1260", async () => {
+      const { ImageResponse } = await import("next/og");
+      vi.mocked(ImageResponse).mockImplementation(function () {
+        return {
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array([1, 2, 3, 4]));
+              controller.close();
+            },
+          }),
+        } as any;
+      });
+
+      const request = createNextRequest(
+        "http://example.com/api/social/og/image?type=meeting&title=Kwill.io+intro+call&meetingProfileName=Joshua+Huckabee&description=Short+call&duration=30&url=https%3A%2F%2Fcal.kwill.io%2Fjosh%2Fkwill-intro"
+      );
+      const response = await GET(request);
+      expect(response.status).toBe(200);
+
+      const [element, config] = vi.mocked(ImageResponse).mock.calls[0];
+      expect(element.props.description).toBe("Short call");
+      expect(element.props.duration).toBe(30);
+      expect(element.props.url).toBe("https://cal.kwill.io/josh/kwill-intro");
+      expect(element.props.scale).toBe(2);
+      expect(config?.width).toBe(2400);
+      expect(config?.height).toBe(1260);
+      expect(config?.fonts?.some((f) => f.name === "newsreader")).toBe(true);
+    });
+
+    test("treats empty duration= as absent instead of returning 400", async () => {
+      const { ImageResponse } = await import("next/og");
+      vi.mocked(ImageResponse).mockImplementation(function () {
+        return {
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array([1, 2, 3, 4]));
+              controller.close();
+            },
+          }),
+        } as any;
+      });
+
+      const request = createNextRequest(
+        "http://example.com/api/social/og/image?type=meeting&title=Test&meetingProfileName=John&duration="
+      );
+      const response = await GET(request);
+      expect(response.status).toBe(200);
+      const [element] = vi.mocked(ImageResponse).mock.calls[0];
+      expect(element.props.duration).toBeUndefined();
+    });
+  });
+
+  describe("Meeting input validation & SSRF protection", () => {
+    test.each([
+      ["external URL", "https://evil.com/big.png"],
+      ["metadata IP", "http://169.254.169.254/latest/meta-data"],
+      ["data URI", "data:image/png;base64,AAAA"],
+    ])("drops unsafe meetingImage (%s) and renders without avatar", async (_label, unsafeUrl) => {
+      const { ImageResponse } = await import("next/og");
+      vi.mocked(ImageResponse).mockImplementation(function () {
+        return {
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array([1, 2, 3, 4]));
+              controller.close();
+            },
+          }),
+        } as any;
+      });
+
+      const request = createNextRequest(
+        `http://example.com/api/social/og/image?type=meeting&title=Test&meetingProfileName=John&meetingImage=${encodeURIComponent(unsafeUrl)}`
+      );
+      const response = await GET(request);
+      expect(response.status).toBe(200);
+      const [element] = vi.mocked(ImageResponse).mock.calls[0];
+      expect(element.props.profile.image).toBeNull();
+    });
+
+    test("preserves same-origin meetingImage under WEBAPP_URL", async () => {
+      const { ImageResponse } = await import("next/og");
+      vi.mocked(ImageResponse).mockImplementation(function () {
+        return {
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array([1, 2, 3, 4]));
+              controller.close();
+            },
+          }),
+        } as any;
+      });
+
+      const request = createNextRequest(
+        "http://example.com/api/social/og/image?type=meeting&title=Test&meetingProfileName=John&meetingImage=%2Fapi%2Favatar%2F41008cc9.png"
+      );
+      const response = await GET(request);
+      expect(response.status).toBe(200);
+      const [element] = vi.mocked(ImageResponse).mock.calls[0];
+      expect(element.props.profile.image).toBe(`${WEBAPP_URL}/api/avatar/41008cc9.png`);
+    });
+
+    test("clamps a 500-char title and 25-host collective event instead of returning 400", async () => {
+      const { ImageResponse } = await import("next/og");
+      vi.mocked(ImageResponse).mockImplementation(function () {
+        return {
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array([1, 2, 3, 4]));
+              controller.close();
+            },
+          }),
+        } as any;
+      });
+
+      const hostParams = Array.from({ length: 25 }, (_, i) => `names=Host+${i}&usernames=host${i}`).join("&");
+      const request = createNextRequest(
+        `http://example.com/api/social/og/image?type=meeting&title=${"T".repeat(500)}&meetingProfileName=${"P".repeat(300)}&${hostParams}`
+      );
+      const response = await GET(request);
+      expect(response.status).toBe(200);
+      const [element] = vi.mocked(ImageResponse).mock.calls[0];
+      expect(element.props.title.length).toBe(300);
+      expect(element.props.profile.name.length).toBe(200);
+      expect(element.props.users).toHaveLength(20);
+    });
+
+    test.each([
+      ["absurdly long title (>10x cap)", `title=${"a".repeat(3500)}`],
+      ["absurdly long description (>10x cap)", `title=Test&description=${"a".repeat(5500)}`],
+      [
+        "absurdly long url (>10x cap)",
+        `title=Test&url=${encodeURIComponent(`https://cal.kwill.io/${"a".repeat(5500)}`)}`,
+      ],
+      ["absurdly long name (>10x cap)", `title=Test&names=${"a".repeat(1500)}&usernames=josh`],
+      ["absurdly long username (>10x cap)", `title=Test&names=Josh&usernames=${"a".repeat(1500)}`],
+    ])("rejects %s with 400", async (_label, querySuffix) => {
+      const request = createNextRequest(
+        `http://example.com/api/social/og/image?type=meeting&meetingProfileName=John&${querySuffix}`
+      );
+      const response = await GET(request);
+      expect(response.status).toBe(400);
     });
   });
 });
