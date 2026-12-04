@@ -1,4 +1,3 @@
-import { ROADMAP } from "@calcom/lib/constants";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import useMeQuery from "@calcom/trpc/react/hooks/useMeQuery";
 import classNames from "@calcom/ui/classNames";
@@ -16,16 +15,15 @@ import {
 import {
   ChevronDownIcon,
   ChevronUpIcon,
-  CircleHelpIcon,
   LogOutIcon,
-  MapIcon,
+  MailIcon,
   MoonIcon,
   SettingsIcon,
   UserIcon,
 } from "@coss/ui/icons";
+import { AIM_SUPPORT, AIM_SUPPORT_MAILTO } from "@lib/aimSupport";
 import Link from "next/link";
 import { signOut } from "next-auth/react";
-import type { MouseEvent } from "react";
 import { useEffect, useState } from "react";
 
 declare global {
@@ -80,25 +78,6 @@ export function UserDropdown({ small }: UserDropdownProps) {
   }, [user?.username]);
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [openSupportAfterClose, setOpenSupportAfterClose] = useState(false);
-
-  const handleHelpClick = (e?: MouseEvent) => {
-    e?.preventDefault();
-    e?.stopPropagation();
-
-    setOpenSupportAfterClose(true);
-    setMenuOpen(false);
-  };
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (!menuOpen && openSupportAfterClose) {
-      setTimeout(() => {
-        window.Support?.open();
-      }, 0);
-      setOpenSupportAfterClose(false);
-    }
-  }, [menuOpen, openSupportAfterClose]);
 
   // Prevent rendering dropdown if user isn't available.
   // We don't want to show nameless user.
@@ -177,13 +156,18 @@ export function UserDropdown({ small }: UserDropdownProps) {
             <MenuSeparator />
           </>
 
-          <MenuItem render={<a href={ROADMAP} target="_blank" rel="noreferrer" />}>
-            <MapIcon />
-            {t("visit_roadmap")}
-          </MenuItem>
-          <MenuItem onClick={handleHelpClick}>
-            <CircleHelpIcon />
-            {t("help")}
+          {/*
+            AIM: upstream had "Roadmap" (cal.com's public roadmap) and "Help" (opens cal.com's support
+            chat widget, which is not loaded on this instance, so the click did nothing). Both confused
+            advisors. Replaced by one item that emails AIM support; the address is shown so advisors
+            on webmail (no mailto: handler) can still read it.
+          */}
+          <MenuItem render={<a href={AIM_SUPPORT_MAILTO} />}>
+            <MailIcon />
+            <span className="flex flex-col">
+              <span>{t("contact_support")}</span>
+              <span className="text-subtle text-xs">{AIM_SUPPORT.email}</span>
+            </span>
           </MenuItem>
           <MenuSeparator />
 

@@ -1,6 +1,7 @@
 import { useIsEmbed } from "@calcom/embed-core/embed-iframe";
 import { useIsStandalone } from "@calcom/lib/hooks/useIsStandalone";
 import classNames from "@calcom/ui/classNames";
+import { AimSupportContact } from "@components/aim/AimSupportContact";
 import { useSession } from "next-auth/react";
 import { useMemo } from "react";
 import UnconfirmedBookingBadge from "../../bookings/components/UnconfirmedBookingBadge";
@@ -151,10 +152,14 @@ export const MobileNavigationMoreItems = () => {
   const allItems = [...mobileNavigationMoreItems, ...bottomItems];
 
   return (
-    <ul className="mt-2 rounded-md border border-subtle">
-      {allItems.map((item) => (
-        <MobileNavigationMoreItem key={item.name} item={item} />
-      ))}
-    </ul>
+    <>
+      <ul className="mt-2 rounded-md border border-subtle">
+        {allItems.map((item) => (
+          <MobileNavigationMoreItem key={item.name} item={item} />
+        ))}
+      </ul>
+      {/* AIM: mobile has no sidebar, so the support contact lives under "More" (mirrors the desktop rail). */}
+      <AimSupportContact variant="mobile" />
+    </>
   );
 };

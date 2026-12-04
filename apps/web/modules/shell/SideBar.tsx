@@ -19,6 +19,7 @@ import { useBottomNavItems } from "./useBottomNavItems";
 import { ProfileDropdown } from "./user-dropdown/ProfileDropdown";
 import { UserDropdown } from "./user-dropdown/UserDropdown";
 import { AimLogo } from "@components/aim/AimLogo";
+import { AimSupportContact } from "@components/aim/AimSupportContact";
 
 export type SideBarContainerProps = {
   bannersHeight: number;
@@ -160,6 +161,8 @@ export function SideBar({ bannersHeight, user }: SideBarProps) {
               </ButtonOrLink>
             </Tooltip>
           ))}
+          {/* AIM: persistent "Need help?" contact at the bottom of the rail, so advisors always know who to email. */}
+          <AimSupportContact variant="sidebar" />
           {!IS_VISUAL_REGRESSION_TESTING && <Credits />}
         </div>
       </aside>

@@ -4797,5 +4797,6 @@
   "pick_another_time": "Pick another time",
   "slots_load_error": "We couldn't load the available times.",
   "no_upcoming_availability": "There are no available times in the coming days.",
+  "aim_support_contact_description": "Questions about your calendar or bookings? Contact the Annuity Gator support team.",
   "ADD_NEW_STRINGS_ABOVE_THIS_LINE_TO_PREVENT_MERGE_CONFLICTS": "↑↑↑↑↑↑↑↑↑↑↑↑↑ Add your new strings above here ↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑"
 }

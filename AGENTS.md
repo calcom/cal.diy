@@ -262,17 +262,37 @@ generates a signed NextAuth JWT as the target user (with `impersonatedBy` metada
 and sets the session cookie. Admin ID is NEVER trusted from the request body.
 
 **Security model:**
-- Only `role='ADMIN'` users can impersonate
+- Only `role='ADMIN'` users can impersonate (directly, or via the verified stash when hopping)
 - Cannot impersonate yourself or locked users
 - JWT is signed with `NEXTAUTH_SECRET` — cannot be forged
 - Admin identity stored in `session.user.impersonatedBy` (readable server-side)
 
 **UI:**
 - Orange `ImpersonationBanner` shown at the top of all pages while impersonating
-- "Click here to stop" calls `signOut()` and redirects to `/settings/admin/users`
+- "Click here to stop" calls `POST /api/auth/stop-impersonating`, which restores the admin's own
+  session from the httpOnly `aim-impersonator-session` cookie (stashed by `/api/auth/impersonate`);
+  falls back to `signOut()` if the stash is missing or does not verify (fork #21, 2026-12-02)
+
+**Session switching rules (2026-12-04, after Mariana's Dec 3 retest):**
+- Impersonate and Stop both end in a FULL page load (`window.location`), never `router.push`.
+  The App Router `SessionProvider` has no initial session and keeps the old identity across soft
+  navigations, so a soft switch showed no banner until refresh and mixed two users' state.
+- Impersonating while already impersonating (advisor A -> B) is allowed: authority comes from the
+  verified stash (`readVerifiedImpersonatorToken` in `apps/web/lib/aimImpersonatorSession.ts`), and
+  the stash keeps the ORIGINAL admin token, so Stop always returns to the admin.
+- Onboarding never runs for an impersonated session: server checks (`checkOnboardingRedirect`,
+  `onboarding/layout.tsx`, `getting-started` page redirect to `/event-types`) and the client hook
+  `useRedirectToOnboardingIfNeeded` waits for the session to load and requires session and
+  `viewer.me` to be the same user. Before this, Skip/Continue in the wizard marked the ADVISOR's
+  `completedOnboarding=true`.
+- `useReloadOnSessionIdentityChange` (Shell) reloads a tab when its session identity changes under
+  it (another tab impersonated or stopped), so no tab shows two people at once.
 
 **Files involved:**
 - `apps/web/pages/api/auth/impersonate.ts` — API route (core logic)
+- `apps/web/pages/api/auth/stop-impersonating.ts` — restores the stashed admin session
+- `apps/web/lib/aimImpersonatorSession.ts` — stash cookie helpers + verification
+- `apps/web/modules/auth/hooks/useRedirectToOnboardingIfNeeded.tsx`, `useReloadOnSessionIdentityChange.ts`
 - `apps/web/modules/users/components/ImpersonationBanner.tsx` — warning banner
 - `apps/web/modules/shell/banners/LayoutBanner.tsx` — banner registry
 - `apps/web/modules/users/components/UsersTable.tsx` — dropdown action
@@ -335,6 +355,25 @@ conversion an admin is a full ADMIN without 2FA, by password too.
 - `apps/web/server/lib/auth/login/getServerSideProps.tsx`, `apps/web/modules/auth/login-view.tsx` — button
 - `packages/i18n/locales/en/common.json` — `signin_with_google_aim`
 
+### App allowlist and no app connections while impersonating
+
+Added 2026-12-04 (team decision 2026-12-03).
+
+**Allowlist:** advisors only see and install Apple Calendar, Google Calendar, Google Meet,
+Outlook (ICS link) (`ics-feed`) and Zoom. The list is `AIM_ENABLED_APP_SLUGS` in
+`scripts/seed-app-store.ts`. That seed runs on every container start and rewrites
+`App.enabled` for every app, so toggling an app in Settings > Admin > Apps or in the DB is
+undone by the next restart: change the constant and redeploy. `/api/integrations/[...args]`
+also refuses `add` for a disabled app.
+
+**Impersonation:** while `session.user.impersonatedBy` is set, `/api/integrations/<app>/add`
+and `/callback` return 403 and `viewer.apps.updateAppCredentials` is FORBIDDEN, with the
+message "Apps can't be connected while impersonating. Ask the advisor to connect it from their
+own computer." Reason: OAuth installs (Zoom, Google) connect the account the browser is signed
+in to, which is the admin's. Removing an app is still allowed (it never attaches a foreign
+account and lets an admin undo a wrong connection). Rule and message:
+`packages/app-store/_utils/aimImpersonation.ts`.
+
 ---
 
 ## AIM Production Deployment Context
@@ -384,6 +423,16 @@ Admins whose `identityProvider` is `GOOGLE` are exempt (see the `google-aim` sec
 `https://aimkt-app.app.n8n.cloud/webhook/cal-booking` for FUB + Keap CRM sync.
 Metadata fields `fubId`, `keapContactId`, `leadId` are passed from the Cal embed
 in the funnel and appear in every webhook payload as `$json.payload.metadata.*`.
+
+**Booker slot paths: filter slots in all of them.** The booker renders slots through
+separate components: the AIM two-day picker (`TwoDayPicker.tsx`, on every event type
+with `metadata.bookerTwoDayView = true`, all layouts and phones), the date pickers and
+week view (fed from `Booker.tsx`), and the stock time list (`AvailableTimes.tsx`). A
+rule applied in only one of them silently misses the others: fork #19 hid the lead's
+current slot on reschedule only in `AvailableTimes`, so every advisor's
+`annuity-evaluation` (two-day view) kept offering it. The reschedule rule now lives in
+`packages/features/bookings/Booker/utils/currentBookingSlot.ts` and is applied in
+`Booker.tsx` (`bookerSlots`) and `AvailableTimes.tsx`.
 
 ### How to deploy a UI change
 

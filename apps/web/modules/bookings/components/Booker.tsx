@@ -13,6 +13,10 @@ import {
 import framerFeatures from "@calcom/features/bookings/Booker/framer-features";
 import { useBookerTime } from "@calcom/features/bookings/Booker/hooks/useBookerTime";
 import type { BookerProps } from "@calcom/features/bookings/Booker/types";
+import {
+  getReschedulingStartMs,
+  withoutCurrentSlotInSchedule,
+} from "@calcom/features/bookings/Booker/utils/currentBookingSlot";
 import { isBookingDryRun } from "@calcom/features/bookings/Booker/utils/isBookingDryRun";
 import { isTimeSlotAvailable } from "@calcom/features/bookings/Booker/utils/isTimeslotAvailable";
 import { getQueryParam, updateQueryParam } from "@calcom/features/bookings/Booker/utils/query-param";
@@ -165,7 +169,29 @@ const BookerComponent = ({
     shallow
   );
 
-  const nonEmptyScheduleDays = useNonEmptyScheduleDays(schedule?.data?.slots).filter(
+  // AIM: on reschedule, drop the slot the lead already holds from every slot consumer below
+  // (two-day picker, date pickers, week view, column view day count). Fork #19 only filtered the stock time
+  // list (AvailableTimes), so the two-day picker, which every advisor's `annuity-evaluation` uses,
+  // still offered it (cal sandbox finding, Mariana #7, Dec 3 retest). The stock list keeps its
+  // own filter because AvailableTimeSlots reads `scheduleData` (used for other checks) unfiltered.
+  const [storeRescheduleUid, rescheduleBookingStartTime] = useBookerStoreContext(
+    (state) => [state.rescheduleUid, state.bookingData?.startTime],
+    shallow
+  );
+  const reschedulingStartMs = getReschedulingStartMs(storeRescheduleUid, rescheduleBookingStartTime);
+  const scheduleSlots = schedule?.data?.slots;
+  const bookerSlots = useMemo(
+    () => withoutCurrentSlotInSchedule(scheduleSlots, reschedulingStartMs),
+    [scheduleSlots, reschedulingStartMs]
+  );
+  // Week view (LargeCalendar) takes the whole schedule object, not just the slots.
+  const scheduleData = schedule?.data;
+  const bookerScheduleData = useMemo(
+    () => (scheduleData && bookerSlots ? { ...scheduleData, slots: bookerSlots } : scheduleData),
+    [scheduleData, bookerSlots]
+  );
+
+  const nonEmptyScheduleDays = useNonEmptyScheduleDays(bookerSlots).filter(
     (slot) => dayjs(selectedDate).diff(slot, "day") <= 0
   );
 
@@ -506,7 +532,7 @@ const BookerComponent = ({
             <div>{EventBooker}</div>
           ) : (
             <TwoDayPicker
-              slots={schedule?.data?.slots}
+              slots={bookerSlots}
               isLoading={schedule.isPending}
               isError={schedule.isError}
               onRetry={() => schedule.invalidate()}
@@ -659,7 +685,7 @@ const BookerComponent = ({
                         <DatePicker
                           classNames={customClassNames?.datePickerCustomClassNames}
                           event={event}
-                          slots={schedule?.data?.slots}
+                          slots={bookerSlots}
                           isLoading={schedule.isPending}
                           scrollToTimeSlots={scrollToTimeSlots}
                           showNoAvailabilityDialog={showNoAvailabilityDialog}
@@ -700,7 +726,7 @@ const BookerComponent = ({
               <DatePicker
                 classNames={customClassNames?.datePickerCustomClassNames}
                 event={event}
-                slots={schedule?.data?.slots}
+                slots={bookerSlots}
                 isLoading={schedule.isPending}
                 scrollToTimeSlots={scrollToTimeSlots}
                 showNoAvailabilityDialog={showNoAvailabilityDialog}
@@ -716,7 +742,7 @@ const BookerComponent = ({
               {...fadeInLeft}>
               <LargeCalendar
                 extraDays={extraDays}
-                schedule={schedule.data}
+                schedule={bookerScheduleData}
                 isLoading={schedule.isPending}
                 event={event}
               />

@@ -14,12 +14,30 @@ import { AppCategories } from "@calcom/prisma/enums";
 dotEnv.config({ path: path.resolve(__dirname, "../.env") });
 dotEnv.config({ path: path.resolve(__dirname, "../.env.appStore") });
 
-// AIM: apps kept disabled on cal.annuitygator.com. This seed runs on every container start
-// (scripts/start.sh) and recomputes App.enabled, so turning an app off only in the DB would be
-// undone by the next restart. The Exchange apps ask advisors for a mailbox password and don't
-// work with Outlook.com; Outlook connects through the ICS feed app instead (cal sandbox finding,
-// Mariana #15). No user had Exchange credentials when this was added (2026-12-01).
-const AIM_DISABLED_APP_DIRS = new Set(["exchange2013calendar", "exchange2016calendar", "exchangecalendar"]);
+// AIM: the ONLY apps advisors can see or install on cal.annuitygator.com (team decision,
+// 2026-12-03). Keyed by App.slug (the `/apps/[slug]` id, also Credential.appId). Every other app
+// is written with enabled = false, which hides it from the App Store, the installed-apps pages,
+// onboarding and the event-type Apps/location lists (all of them read App.enabled), and
+// /api/integrations/[...args] refuses to install a disabled app.
+//
+// Why here and not in the DB or Settings > Admin > Apps: this seed runs on every container start
+// (scripts/start.sh) and recomputes App.enabled for every app, so a DB-only or admin-toggle change
+// is undone by the next restart. To show another app, add its slug here and redeploy. An app on
+// this list is still only enabled when its keys validate (shouldEnableApp), e.g. Zoom needs
+// ZOOM_CLIENT_ID/SECRET.
+//
+// Prod audit when this replaced the Exchange-only denylist of fork PR #19 (2026-12-04): 77 apps
+// were enabled; every Credential was for one of these 5 apps except one `ga4` test credential on
+// the admin account; event-type locations were only Google Meet (197), Zoom (6) and Cal Video on
+// 3 admin test event types (Cal Video/daily-video was already disabled: no DAILY_API_KEY);
+// no event type used metadata.apps (ga4/gtm/metapixel). No internal app is needed by booking.
+export const AIM_ENABLED_APP_SLUGS: ReadonlySet<string> = new Set([
+  "apple-calendar", // Apple Calendar (CalDAV with an app-specific password)
+  "google-calendar", // Google Calendar
+  "google-meet", // Google Meet, the default conferencing for advisor event types
+  "ics-feed", // shown as "Outlook (ICS link)" (fork PR #19); replaces the Exchange/Office 365 apps
+  "zoom", // Zoom Video
+]);
 
 async function createApp(
   /** The App identifier in the DB also used for public page in `/apps/[slug]` */
@@ -58,7 +76,8 @@ async function createApp(
 
     // Only enable apps if they have valid keys (or don't require keys)
     const keysToValidate = (keys ?? foundApp?.keys) as Prisma.JsonValue | undefined;
-    const enabled = !AIM_DISABLED_APP_DIRS.has(dirName) && shouldEnableApp(dirName, keysToValidate);
+    // AIM: allowlist first, see AIM_ENABLED_APP_SLUGS.
+    const enabled = AIM_ENABLED_APP_SLUGS.has(slug) && shouldEnableApp(dirName, keysToValidate);
     const data = {
       slug,
       dirName,

@@ -11,6 +11,7 @@ import {
   IMPERSONATOR_SESSION_COOKIE,
   MAX_STASHABLE_TOKEN_LENGTH,
   readRawSessionToken,
+  readVerifiedImpersonatorToken,
   SESSION_MAX_AGE_SECONDS,
 } from "@lib/aimImpersonatorSession";
 
@@ -20,10 +21,30 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   const session = await getServerSession({ req });
-
-  // Only global instance admins can impersonate
-  if (!session || session.user.role !== "ADMIN") {
+  if (!session) {
     return res.status(401).json({ error: "Unauthorized: admin role required" });
+  }
+
+  // AIM: who is doing the impersonating. Normally the caller's own session, which must be an ADMIN.
+  // When the caller is ALREADY impersonating someone (advisor A), the session is A's (role USER), so
+  // the old check answered 401 "admin role required" and the admin was stuck (Mariana, Dec 3 retest:
+  // a second click on Impersonate from a stale Users tab). Now the admin's authority comes from the
+  // stashed admin token, verified the same way "Stop impersonating" verifies it, and the hop goes
+  // straight to advisor B. The stash keeps the ORIGINAL admin token (it is not rewritten below), so
+  // "Stop impersonating" still returns to the admin, never to A.
+  const currentImpersonator = session.user.impersonatedBy;
+  let impersonatorId: number;
+  if (currentImpersonator) {
+    const stashedAdminToken = await readVerifiedImpersonatorToken(req, currentImpersonator.id);
+    if (!stashedAdminToken) {
+      return res.status(401).json({ error: "Stop impersonating first, then try again" });
+    }
+    impersonatorId = currentImpersonator.id;
+  } else {
+    if (session.user.role !== "ADMIN") {
+      return res.status(401).json({ error: "Unauthorized: admin role required" });
+    }
+    impersonatorId = session.user.id;
   }
 
   const targetUserId = Number(req.body?.targetUserId);
@@ -32,13 +53,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   // Prevent admins from impersonating themselves
-  if (targetUserId === session.user.id) {
+  if (targetUserId === impersonatorId) {
     return res.status(400).json({ error: "Cannot impersonate yourself" });
   }
 
   const [adminUser, targetUser] = await Promise.all([
     prisma.user.findUnique({
-      where: { id: session.user.id },
+      where: { id: impersonatorId },
       select: { id: true, uuid: true, role: true },
     }),
     prisma.user.findUnique({
@@ -98,10 +119,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const cookies = [buildCookieString(name, encodedToken, options)];
 
   // Keep the admin's own token so they can come back. Only when the admin is NOT already
-  // impersonating: hopping from advisor A to advisor B must keep the original admin token,
-  // not A's. (That case cannot happen today because only role=ADMIN reaches this point and an
-  // impersonated advisor is a USER, but the guard keeps the stash honest if that ever changes.)
-  if (!session.user.impersonatedBy) {
+  // impersonating: on an advisor A -> advisor B hop the request carries A's session token, and
+  // stashing it would make "Stop impersonating" land on A. The existing stash (the admin's token,
+  // verified above) is left as it is.
+  if (!currentImpersonator) {
     const adminToken = readRawSessionToken(req, name);
     if (adminToken && adminToken.length <= MAX_STASHABLE_TOKEN_LENGTH) {
       cookies.push(buildCookieString(IMPERSONATOR_SESSION_COOKIE, adminToken, options));
