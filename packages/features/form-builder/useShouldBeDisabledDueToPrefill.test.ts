@@ -482,6 +482,118 @@ describe("useShouldBeDisabledDueToPrefill", () => {
 
       expect(shouldBeDisabled).toBe(false);
     });
+
+    describe("for phone type value", () => {
+      test("should return `true` when URL searchParam decodes `+` as a leading space", () => {
+        const field = {
+          name: "phone",
+          type: "phone" as const,
+          disableOnPrefill: true,
+        };
+        mockScenario({
+          formState: buildFormStateWithNoErrors(),
+          responses: {
+            phone: "+15551234567",
+          },
+          searchParams: {
+            phone: " 15551234567",
+          },
+        });
+        expect(useShouldBeDisabledDueToPrefill(field)).toBe(true);
+      });
+
+      test("should return `true` when URL searchParam omits `+` or contains formatting characters", () => {
+        const field = {
+          name: "phone",
+          type: "phone" as const,
+          disableOnPrefill: true,
+        };
+        mockScenario({
+          formState: buildFormStateWithNoErrors(),
+          responses: {
+            phone: "+15551234567",
+          },
+          searchParams: {
+            phone: "1 (555) 123-4567",
+          },
+        });
+        expect(useShouldBeDisabledDueToPrefill(field)).toBe(true);
+      });
+
+      test("should return `false` when phone form value differs from URL searchParam", () => {
+        const field = {
+          name: "phone",
+          type: "phone" as const,
+          disableOnPrefill: true,
+        };
+        mockScenario({
+          formState: buildFormStateWithNoErrors(),
+          responses: {
+            phone: "+15559999999",
+          },
+          searchParams: {
+            phone: " 15551234567",
+          },
+        });
+        expect(useShouldBeDisabledDueToPrefill(field)).toBe(false);
+      });
+    });
+
+    describe("for duplicate query param array with string form value", () => {
+      test("should return `true` when searchParams is an array containing the string form value", () => {
+        const field = {
+          ...defaultField,
+          disableOnPrefill: true,
+        };
+        mockScenario({
+          formState: buildFormStateWithNoErrors(),
+          responses: {
+            [field.name]: "TestValue1",
+          },
+          searchParams: {
+            [field.name]: ["TestValue1", "TestValue1"],
+          },
+        });
+        expect(useShouldBeDisabledDueToPrefill(field)).toBe(true);
+      });
+
+      test("should return `false` when searchParams array does not contain the string form value", () => {
+        const field = {
+          ...defaultField,
+          disableOnPrefill: true,
+        };
+        mockScenario({
+          formState: buildFormStateWithNoErrors(),
+          responses: {
+            [field.name]: "OtherValue",
+          },
+          searchParams: {
+            [field.name]: ["TestValue1", "TestValue1"],
+          },
+        });
+        expect(useShouldBeDisabledDueToPrefill(field)).toBe(false);
+      });
+    });
+
+    test("should read live value via watch when provided by useFormContext", () => {
+      const field = {
+        ...defaultField,
+        disableOnPrefill: true,
+      };
+      const watch = vi.fn().mockReturnValue("PrefilledAfterReset");
+      (vi.mocked(useFormContext) as any).mockReturnValue({
+        formState: buildFormStateWithNoErrors(),
+        control: {} as Control,
+        getValues: () => ({ responses: {} }),
+        watch,
+      });
+      vi.mocked(useRouterQuery).mockReturnValue({
+        [field.name]: "PrefilledAfterReset",
+      });
+
+      expect(useShouldBeDisabledDueToPrefill(field)).toBe(true);
+      expect(watch).toHaveBeenCalledWith(`responses.${field.name}`);
+    });
   });
 
   describe("When disableOnPrefill is false", () => {
