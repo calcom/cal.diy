@@ -303,17 +303,50 @@ describe("OgImages", () => {
       expect(customVersion).not.toBe(defaultVersion);
     });
 
-    it("drops non-same-origin, metadata-IP, and data: avatar URLs in sanitizeSameOriginImageUrl and Meeting", () => {
-      expect(sanitizeSameOriginImageUrl("/api/avatar/41008cc9.png")).toBe(
-        `${WEBAPP_URL}/api/avatar/41008cc9.png`
-      );
-      expect(sanitizeSameOriginImageUrl(`${WEBAPP_URL}/api/avatar/41008cc9.png`)).toBe(
-        `${WEBAPP_URL}/api/avatar/41008cc9.png`
-      );
-      expect(sanitizeSameOriginImageUrl("https://evil.com/api/avatar/41008cc9.png")).toBeNull();
-      expect(sanitizeSameOriginImageUrl("http://169.254.169.254/latest/meta-data")).toBeNull();
-      expect(sanitizeSameOriginImageUrl("data:image/png;base64,AAAA")).toBeNull();
-      expect(sanitizeSameOriginImageUrl("//evil.com/avatar.png")).toBeNull();
+    it.each([
+      ["relative avatar path", "/api/avatar/41008cc9.png", "https://cal.kwill.io/api/avatar/41008cc9.png"],
+      [
+        "production origin avatar URL",
+        "https://cal.kwill.io/api/avatar/41008cc9-5612-49b0-b93d-2a27a4fc8dfb.png",
+        "https://cal.kwill.io/api/avatar/41008cc9-5612-49b0-b93d-2a27a4fc8dfb.png",
+      ],
+      [
+        "uppercase host",
+        "https://CAL.KWILL.IO/api/avatar/41008cc9.png",
+        "https://cal.kwill.io/api/avatar/41008cc9.png",
+      ],
+      ["external domain", "https://evil.com/api/avatar/41008cc9.png", null],
+      ["metadata IP", "http://169.254.169.254/latest/meta-data", null],
+      ["data URI", "data:image/png;base64,AAAA", null],
+      ["userinfo prefix spoof", "https://cal.kwill.io@evil.com/api/avatar/x", null],
+      ["userinfo target spoof", "https://evil.com@cal.kwill.io/api/avatar/x", null],
+      ["backslash form", "https://cal.kwill.io\\evil.com/api/avatar/x", null],
+      ["dot-dot traversal", "/api/avatar/../../admin", null],
+      ["percent-encoded dot-dot", "/api/avatar/%2e%2e/%2e%2e/admin", null],
+      ["percent-encoded slash", "/api/avatar/%2e%2e%2fadmin", null],
+      ["http vs https scheme mismatch", "http://cal.kwill.io/api/avatar/x", null],
+      ["other port", "https://cal.kwill.io:8443/api/avatar/x", null],
+      ["triple slash", "///evil.com/api/avatar/x", null],
+      ["protocol-relative", "//evil.com/avatar.png", null],
+    ])("sanitizes avatar URL (%s) against production WEBAPP_URL & allowedOrigins", async (_label, input, expected) => {
+      vi.stubEnv("NEXT_PUBLIC_WEBAPP_URL", "https://cal.kwill.io");
+      vi.stubEnv("NEXT_PUBLIC_WEBSITE_URL", "https://cal.kwill.io");
+      vi.resetModules();
+      const prodOg = await import("./OgImages");
+      expect(prodOg.sanitizeSameOriginImageUrl(input, ["https://cal.kwill.io"])).toBe(expected);
+    });
+
+    it("exercises allowedOrigins override and drops unsafe profile.image in Meeting", () => {
+      expect(
+        sanitizeSameOriginImageUrl("https://assets.example.com/api/avatar/u1.png", [
+          "https://assets.example.com",
+        ])
+      ).toBe("https://assets.example.com/api/avatar/u1.png");
+      expect(
+        sanitizeSameOriginImageUrl("https://other.example.com/api/avatar/u1.png", [
+          "https://assets.example.com",
+        ])
+      ).toBeNull();
 
       const blockedTree = Meeting({
         title: "Intro",
@@ -325,6 +358,27 @@ describe("OgImages", () => {
         (el) => el.type === "img" && el.props?.alt === "Profile"
       );
       expect(avatarImgs).toHaveLength(0);
+    });
+
+    it("clamps over-long inputs and >20 hosts in constructMeetingImage instead of failing", async () => {
+      const users = Array.from({ length: 25 }, (_, i) => ({
+        name: `Host ${i} ${"n".repeat(150)}`,
+        username: `user${i}${"u".repeat(150)}`,
+      }));
+      const encoded = await constructMeetingImage({
+        title: "A".repeat(500),
+        profile: { name: "P".repeat(300) },
+        users,
+        url: `https://cal.kwill.io/josh/${"s".repeat(600)}`,
+      });
+      const params = new URL(getOGImageUrl(encoded, "https://cal.kwill.io")).searchParams;
+      expect(params.get("title")?.length).toBeLessThanOrEqual(300);
+      expect(params.get("meetingProfileName")?.length).toBeLessThanOrEqual(200);
+      expect(params.get("url")?.length).toBeLessThanOrEqual(500);
+      expect(params.getAll("names")).toHaveLength(20);
+      expect(params.getAll("names")[0].length).toBeLessThanOrEqual(120);
+      expect(params.getAll("usernames")).toHaveLength(20);
+      expect(params.getAll("usernames")[0].length).toBeLessThanOrEqual(120);
     });
 
     it("replaces '-' with U+2011 in titles and steps long titles to 80% before word-boundary ellipsis", () => {
@@ -525,6 +579,55 @@ describe("OgImages", () => {
         currRow.copy(prevRow);
       }
       expect(greenPixels).toBeGreaterThan(1000);
+    });
+
+    it("applies overflow backstops so an unbroken ALL-CAPS wide-glyph title cannot push into the footer", async () => {
+      const repoRoot = path.resolve(__dirname, "../..");
+      const fontData = fs.readFileSync(path.join(repoRoot, "apps/web/public/fonts/Inter-Medium.ttf"));
+      const logoSvg = fs.readFileSync(path.join(repoRoot, "apps/web/public/kwill-logo.svg"), "utf8");
+      const fetchMock = vi.fn(async (input: string | URL | Request) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+          return Promise.reject(new TypeError(`Unsupported URL scheme: ${url}`));
+        }
+        return new Response(logoSvg, { status: 200, headers: { "content-type": "image/svg+xml" } });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      const wideCapsTitle = "WWWWWWWWWWWWWWWWWW WWWWWWWWWWWWWWWWWW WWWWWWWWWWWWWWWWWW WWWWWWWWWWWWW";
+      const element = Meeting({
+        title: wideCapsTitle,
+        profile: { name: "Joshua Huckabee", image: null },
+        users: [{ name: "Joshua Huckabee", username: "josh" }],
+        description: "Walk through your existing CMS and publishing setup today.",
+        duration: 30,
+        url: "https://cal.kwill.io/josh/kwill-intro",
+        scale: 2,
+      });
+
+      // Verify Satori layout overflow backstops on title and description blocks
+      const boundedBlocks = collectElements(
+        element,
+        (el) =>
+          el.type === "div" &&
+          (el.props?.style as Record<string, unknown> | undefined)?.overflow === "hidden" &&
+          typeof (el.props?.style as Record<string, unknown> | undefined)?.maxHeight === "number"
+      );
+      expect(boundedBlocks.length).toBeGreaterThanOrEqual(2);
+
+      const response = new ImageResponse(element, {
+        width: 2400,
+        height: 1260,
+        fonts: [
+          { name: "newsreader", data: fontData, weight: 500 },
+          { name: "cal", data: fontData, weight: 600 },
+          { name: "inter", data: fontData, weight: 400 },
+          { name: "inter", data: fontData, weight: 500 },
+        ],
+      });
+      const pngBuffer = Buffer.from(await response.arrayBuffer());
+      expect(pngBuffer.readUInt32BE(16)).toBe(2400);
+      expect(pngBuffer.readUInt32BE(20)).toBe(1260);
     });
   });
 });

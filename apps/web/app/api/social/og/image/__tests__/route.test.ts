@@ -250,12 +250,40 @@ describe("GET /api/social/og/image", () => {
       expect(element.props.profile.image).toBe(`${WEBAPP_URL}/api/avatar/41008cc9.png`);
     });
 
+    test("clamps a 500-char title and 25-host collective event instead of returning 400", async () => {
+      const { ImageResponse } = await import("next/og");
+      vi.mocked(ImageResponse).mockImplementation(function () {
+        return {
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array([1, 2, 3, 4]));
+              controller.close();
+            },
+          }),
+        } as any;
+      });
+
+      const hostParams = Array.from({ length: 25 }, (_, i) => `names=Host+${i}&usernames=host${i}`).join("&");
+      const request = createNextRequest(
+        `http://example.com/api/social/og/image?type=meeting&title=${"T".repeat(500)}&meetingProfileName=${"P".repeat(300)}&${hostParams}`
+      );
+      const response = await GET(request);
+      expect(response.status).toBe(200);
+      const [element] = vi.mocked(ImageResponse).mock.calls[0];
+      expect(element.props.title.length).toBe(300);
+      expect(element.props.profile.name.length).toBe(200);
+      expect(element.props.users).toHaveLength(20);
+    });
+
     test.each([
-      ["over-long title", `title=${"a".repeat(600)}`],
-      ["over-long description", `title=Test&description=${"a".repeat(1200)}`],
-      ["over-long url", `title=Test&url=${encodeURIComponent(`https://cal.kwill.io/${"a".repeat(600)}`)}`],
-      ["over-long name", `title=Test&names=${"a".repeat(200)}&usernames=josh`],
-      ["over-long username", `title=Test&names=Josh&usernames=${"a".repeat(200)}`],
+      ["absurdly long title (>10x cap)", `title=${"a".repeat(3500)}`],
+      ["absurdly long description (>10x cap)", `title=Test&description=${"a".repeat(5500)}`],
+      [
+        "absurdly long url (>10x cap)",
+        `title=Test&url=${encodeURIComponent(`https://cal.kwill.io/${"a".repeat(5500)}`)}`,
+      ],
+      ["absurdly long name (>10x cap)", `title=Test&names=${"a".repeat(1500)}&usernames=josh`],
+      ["absurdly long username (>10x cap)", `title=Test&names=Josh&usernames=${"a".repeat(1500)}`],
     ])("rejects %s with 400", async (_label, querySuffix) => {
       const request = createNextRequest(
         `http://example.com/api/social/og/image?type=meeting&meetingProfileName=John&${querySuffix}`

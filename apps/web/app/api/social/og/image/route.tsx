@@ -1,5 +1,12 @@
 import { WEBAPP_URL } from "@calcom/lib/constants";
-import { App, Generic, getOGImageVersion, Meeting, sanitizeSameOriginImageUrl } from "@calcom/lib/OgImages";
+import {
+  App,
+  Generic,
+  getOGImageVersion,
+  Meeting,
+  OG_MEETING_LIMITS,
+  sanitizeSameOriginImageUrl,
+} from "@calcom/lib/OgImages";
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 import type { SatoriOptions } from "satori";
@@ -9,14 +16,46 @@ export const runtime = "edge";
 
 const meetingSchema = z.object({
   imageType: z.literal("meeting"),
-  title: z.string().max(300),
-  names: z.string().max(120).array().max(20),
-  usernames: z.string().max(120).array().max(20),
-  meetingProfileName: z.string().max(200),
-  meetingImage: z.string().max(500).nullable().optional(),
-  description: z.string().max(500).nullable().optional(),
+  title: z
+    .string()
+    .max(OG_MEETING_LIMITS.title * 10)
+    .transform((s) => s.slice(0, OG_MEETING_LIMITS.title)),
+  names: z
+    .string()
+    .max(OG_MEETING_LIMITS.name * 10)
+    .transform((s) => s.slice(0, OG_MEETING_LIMITS.name))
+    .array()
+    .max(OG_MEETING_LIMITS.maxUsers * 10)
+    .transform((a) => a.slice(0, OG_MEETING_LIMITS.maxUsers)),
+  usernames: z
+    .string()
+    .max(OG_MEETING_LIMITS.username * 10)
+    .transform((s) => s.slice(0, OG_MEETING_LIMITS.username))
+    .array()
+    .max(OG_MEETING_LIMITS.maxUsers * 10)
+    .transform((a) => a.slice(0, OG_MEETING_LIMITS.maxUsers)),
+  meetingProfileName: z
+    .string()
+    .max(OG_MEETING_LIMITS.meetingProfileName * 10)
+    .transform((s) => s.slice(0, OG_MEETING_LIMITS.meetingProfileName)),
+  meetingImage: z
+    .string()
+    .max(OG_MEETING_LIMITS.url * 10)
+    .nullable()
+    .optional(),
+  description: z
+    .string()
+    .max(OG_MEETING_LIMITS.description * 10)
+    .transform((s) => s.slice(0, OG_MEETING_LIMITS.description))
+    .nullable()
+    .optional(),
   duration: z.coerce.number().int().positive().optional(),
-  url: z.string().max(500).nullable().optional(),
+  url: z
+    .string()
+    .max(OG_MEETING_LIMITS.url * 10)
+    .transform((s) => s.slice(0, OG_MEETING_LIMITS.url))
+    .nullable()
+    .optional(),
 });
 
 const appSchema = z.object({

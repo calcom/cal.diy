@@ -52,6 +52,16 @@ const LONG_TITLE_DESC_MAX_CHARS = 68;
 const FOOTER_URL_MAX_CHARS = 68;
 const SAFE_STATIC_IMAGE_PATH_RE = /^\/[a-zA-Z0-9_.-]+\.(png|jpg|jpeg|webp|svg)$/i;
 
+export const OG_MEETING_LIMITS = {
+  title: 300,
+  meetingProfileName: 200,
+  description: 500,
+  url: 500,
+  name: 120,
+  username: 120,
+  maxUsers: 20,
+} as const;
+
 const joinMultipleNames = (names: string[] = []) => {
   if (names.length === 0) return "";
   const copy = [...names];
@@ -80,7 +90,13 @@ export const sanitizeSameOriginImageUrl = (
 ): string | null => {
   if (!image || typeof image !== "string") return null;
   const trimmed = image.trim();
-  if (!trimmed || /^data:/i.test(trimmed) || trimmed.startsWith("//") || trimmed.includes("\\")) {
+  if (
+    !trimmed ||
+    /^data:/i.test(trimmed) ||
+    trimmed.startsWith("//") ||
+    trimmed.includes("\\") ||
+    /%2f|%5c/i.test(trimmed)
+  ) {
     return null;
   }
 
@@ -111,8 +127,17 @@ export const sanitizeSameOriginImageUrl = (
   if (parsed.username || parsed.password) return null;
   if (!normalizedOrigins.has(parsed.origin)) return null;
 
-  const isAllowedPath =
-    parsed.pathname.startsWith("/api/avatar/") || SAFE_STATIC_IMAGE_PATH_RE.test(parsed.pathname);
+  let decodedPath: string;
+  try {
+    decodedPath = decodeURIComponent(parsed.pathname);
+  } catch {
+    return null;
+  }
+  if (decodedPath.includes("\\") || /(^|\/)\.\.($|\/)/.test(decodedPath)) {
+    return null;
+  }
+
+  const isAllowedPath = decodedPath.startsWith("/api/avatar/") || SAFE_STATIC_IMAGE_PATH_RE.test(decodedPath);
   if (!isAllowedPath) return null;
 
   return parsed.toString();
@@ -243,8 +268,8 @@ export const constructMeetingImage = async ({
 }: MeetingImageProps): Promise<string> => {
   const params = new URLSearchParams({
     type: "meeting",
-    title,
-    meetingProfileName: profile.name,
+    title: title.slice(0, OG_MEETING_LIMITS.title),
+    meetingProfileName: profile.name.slice(0, OG_MEETING_LIMITS.meetingProfileName),
   });
 
   if (profile.image) {
@@ -261,12 +286,12 @@ export const constructMeetingImage = async ({
   }
 
   if (url) {
-    params.set("url", url);
+    params.set("url", url.slice(0, OG_MEETING_LIMITS.url));
   }
 
-  users.forEach((user) => {
-    params.append("names", user.name);
-    params.append("usernames", user.username);
+  users.slice(0, OG_MEETING_LIMITS.maxUsers).forEach((user) => {
+    params.append("names", user.name.slice(0, OG_MEETING_LIMITS.name));
+    params.append("usernames", user.username.slice(0, OG_MEETING_LIMITS.username));
   });
 
   params.set("v", await getOGImageVersion("meeting"));
@@ -433,6 +458,8 @@ export const Meeting = ({
             color: "#171717",
             lineHeight: 1.1,
             letterSpacing: "-0.025em",
+            maxHeight: Math.ceil(titleFontSize * (isLongTitle ? 2.35 : 1.3)),
+            overflow: "hidden",
           }}>
           {formattedTitle}
         </div>
@@ -445,6 +472,8 @@ export const Meeting = ({
               fontWeight: 400,
               color: "#525252",
               lineHeight: 1.38,
+              maxHeight: Math.ceil(28 * scale * (isLongTitle ? 1.5 : 2.9)),
+              overflow: "hidden",
             }}>
             {formattedDescription}
           </div>
@@ -457,7 +486,14 @@ export const Meeting = ({
           style={{ borderTop: `${1.5 * scale}px solid #E7E2DA` }}>
           <div
             tw={`flex text-[${25 * scale}px]`}
-            style={{ fontFamily: "inter", fontWeight: 500, color: "#404040" }}>
+            style={{
+              fontFamily: "inter",
+              fontWeight: 500,
+              color: "#404040",
+              maxWidth: 860 * scale,
+              overflow: "hidden",
+              whiteSpace: "nowrap",
+            }}>
             {displayUrl}
           </div>
           {duration ? (
