@@ -11,7 +11,7 @@ import {
   ArrowUpIcon,
   CommandIcon,
   CornerDownLeftIcon,
-  ExternalLinkIcon,
+  MailIcon,
   SearchIcon,
 } from "@coss/ui/icons";
 import type { Action } from "kbar";
@@ -29,6 +29,7 @@ import {
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useEffect, useMemo } from "react";
+import { AIM_SUPPORT, AIM_SUPPORT_MAILTO } from "@lib/aimSupport";
 
 type ShortcutArrayType = {
   shortcuts?: string[];
@@ -423,14 +424,16 @@ function renderResultItem(item: string | Action, active: boolean, t: (key: strin
   );
 }
 
-function NoResultsFound({ searchQuery }: { searchQuery: string }): JSX.Element {
+function NoResultsFound(): JSX.Element {
   const { t } = useLocale();
-  const helpUrl = `https://cal.com/help/welcome?search=${encodeURIComponent(searchQuery)}`;
+  // AIM: upstream sent "no results" searches to cal.com's help desk, which documents cal.com, not
+  // AIM's setup. Advisors are pointed at AIM support by email instead (see @lib/aimSupport).
+  const helpUrl = AIM_SUPPORT_MAILTO;
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === "Enter") {
-        window.open(helpUrl, "_blank", "noopener,noreferrer");
+        window.location.href = helpUrl;
       }
     };
 
@@ -445,12 +448,9 @@ function NoResultsFound({ searchQuery }: { searchQuery: string }): JSX.Element {
       <p className="mb-3 text-sm text-subtle">{t("kbar_no_results_found")}</p>
       <a
         href={helpUrl}
-        target="_blank"
-        rel="noopener noreferrer"
         className="flex items-center justify-center gap-2 text-emphasis text-sm transition hover:text-default">
-        <ExternalLinkIcon className="h-4 w-4" />
-        {t("kbar_search_help_desk_prefix")} <span className="underline">&quot;{searchQuery}&quot;</span>{" "}
-        {t("kbar_search_help_desk_suffix")}
+        <MailIcon className="h-4 w-4" />
+        {t("need_help")} <span className="underline">{AIM_SUPPORT.email}</span>
       </a>
     </div>
   );
@@ -465,7 +465,7 @@ function RenderResults(): JSX.Element {
   useUpcomingBookingsAction();
 
   if (results.length === 0 && searchQuery.trim().length > 0) {
-    return <NoResultsFound searchQuery={searchQuery} />;
+    return <NoResultsFound />;
   }
 
   return (
