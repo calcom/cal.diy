@@ -262,17 +262,37 @@ generates a signed NextAuth JWT as the target user (with `impersonatedBy` metada
 and sets the session cookie. Admin ID is NEVER trusted from the request body.
 
 **Security model:**
-- Only `role='ADMIN'` users can impersonate
+- Only `role='ADMIN'` users can impersonate (directly, or via the verified stash when hopping)
 - Cannot impersonate yourself or locked users
 - JWT is signed with `NEXTAUTH_SECRET` — cannot be forged
 - Admin identity stored in `session.user.impersonatedBy` (readable server-side)
 
 **UI:**
 - Orange `ImpersonationBanner` shown at the top of all pages while impersonating
-- "Click here to stop" calls `signOut()` and redirects to `/settings/admin/users`
+- "Click here to stop" calls `POST /api/auth/stop-impersonating`, which restores the admin's own
+  session from the httpOnly `aim-impersonator-session` cookie (stashed by `/api/auth/impersonate`);
+  falls back to `signOut()` if the stash is missing or does not verify (fork #21, 2026-12-02)
+
+**Session switching rules (2026-12-04, after Mariana's Dec 3 retest):**
+- Impersonate and Stop both end in a FULL page load (`window.location`), never `router.push`.
+  The App Router `SessionProvider` has no initial session and keeps the old identity across soft
+  navigations, so a soft switch showed no banner until refresh and mixed two users' state.
+- Impersonating while already impersonating (advisor A -> B) is allowed: authority comes from the
+  verified stash (`readVerifiedImpersonatorToken` in `apps/web/lib/aimImpersonatorSession.ts`), and
+  the stash keeps the ORIGINAL admin token, so Stop always returns to the admin.
+- Onboarding never runs for an impersonated session: server checks (`checkOnboardingRedirect`,
+  `onboarding/layout.tsx`, `getting-started` page redirect to `/event-types`) and the client hook
+  `useRedirectToOnboardingIfNeeded` waits for the session to load and requires session and
+  `viewer.me` to be the same user. Before this, Skip/Continue in the wizard marked the ADVISOR's
+  `completedOnboarding=true`.
+- `useReloadOnSessionIdentityChange` (Shell) reloads a tab when its session identity changes under
+  it (another tab impersonated or stopped), so no tab shows two people at once.
 
 **Files involved:**
 - `apps/web/pages/api/auth/impersonate.ts` — API route (core logic)
+- `apps/web/pages/api/auth/stop-impersonating.ts` — restores the stashed admin session
+- `apps/web/lib/aimImpersonatorSession.ts` — stash cookie helpers + verification
+- `apps/web/modules/auth/hooks/useRedirectToOnboardingIfNeeded.tsx`, `useReloadOnSessionIdentityChange.ts`
 - `apps/web/modules/users/components/ImpersonationBanner.tsx` — warning banner
 - `apps/web/modules/shell/banners/LayoutBanner.tsx` — banner registry
 - `apps/web/modules/users/components/UsersTable.tsx` — dropdown action

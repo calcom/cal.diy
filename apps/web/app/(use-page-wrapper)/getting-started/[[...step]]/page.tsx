@@ -33,6 +33,12 @@ const ServerPage = async ({ params, searchParams }: ServerPageProps) => {
     return redirect("/auth/login");
   }
 
+  // AIM: same guard as onboarding/layout.tsx: an impersonating admin must not complete (or even see)
+  // the advisor's onboarding wizard.
+  if (session.user.impersonatedBy) {
+    return redirect("/event-types");
+  }
+
   const userRepo = new UserRepository(prisma);
   const meCaller = await createRouterCaller(meRouter);
 

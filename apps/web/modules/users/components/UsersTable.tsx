@@ -12,7 +12,6 @@ import { TextField } from "@calcom/ui/components/form";
 import { DropdownActions, Table } from "@calcom/ui/components/table";
 import { showToast } from "@calcom/ui/components/toast";
 import { keepPreviousData } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -29,7 +28,6 @@ export function UsersTable() {
   const utils = trpc.useUtils();
   const [searchTerm, setSearchTerm] = useState<string>("");
   const debouncedSearchTerm = useDebounce(searchTerm, 500);
-  const router = useRouter();
   const { data: session } = useSession();
 
   async function loginAsUser(userId: number) {
@@ -45,9 +43,13 @@ export function UsersTable() {
         showToast(body.error ?? t("error_impersonating_user"), "error");
         return;
       }
-      // Redirect to dashboard as the impersonated user
-      router.push("/");
-      router.refresh();
+      // AIM: full page load as the impersonated user, not a client-side router.push. The response
+      // only swapped the session cookie; a soft navigation keeps the admin's client state (the
+      // next-auth SessionProvider, tRPC caches such as viewer.me). That stale state is why the
+      // orange "Stop impersonating" bar only appeared after a manual refresh, and why the onboarding
+      // redirect saw "not impersonating" next to the advisor's completedOnboarding=false and sent
+      // the admin into the advisor's "Connect your calendar" wizard (Mariana, Dec 3 retest).
+      window.location.assign("/");
     } catch {
       showToast(t("error_impersonating_user"), "error");
     }

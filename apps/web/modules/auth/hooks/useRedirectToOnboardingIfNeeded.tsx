@@ -37,17 +37,34 @@ export function useRedirectToOnboardingIfNeeded() {
   const flags = useFlagMap();
   // AIM: an admin impersonating an advisor is inspecting their setup, not onboarding them
   // (see isImpersonating in packages/features/auth/lib/onboardingUtils.ts).
-  const { data: session } = useSession();
+  // The App Router SessionProvider gets no initial session, so on every full page load `session` is
+  // undefined (status "loading") until /api/auth/session answers. viewer.me can resolve first, and
+  // with session still undefined `isImpersonating` read false: an impersonated advisor with
+  // completedOnboarding=false (74 of 81 on 2026-12-04) bounced the admin into "Connect your
+  // calendar". Clicking Skip/Continue there then marked the ADVISOR's onboarding complete.
+  // So the decision waits until the session is known.
+  const { data: session, status: sessionStatus } = useSession();
+  const isSessionLoading = sessionStatus === "loading";
   const isImpersonating = !!session?.user?.impersonatedBy;
 
   const needsEmailVerification =
     !user?.emailVerified && user?.identityProvider === "CAL" && flags["email-verification"];
 
-  const shouldRedirectToOnboarding = user && !isImpersonating && shouldShowOnboarding(user);
+  // AIM: only act when the session and viewer.me describe the same person. Right after an
+  // impersonation switch (or when another tab switched identity) one of them can still be the
+  // previous user's; acting on that mix is how the admin got the advisor's onboarding.
+  const sessionMatchesUser = !!user && session?.user?.id === user.id;
+
+  const shouldRedirectToOnboarding =
+    user && sessionMatchesUser && !isImpersonating && shouldShowOnboarding(user);
   // Don't redirect if already on an onboarding page (works for both old [[...step]] and v3 flows)
   const isOnOnboardingPage = pathname?.startsWith("/onboarding/") || pathname?.startsWith("/getting-started");
   const canRedirect =
-    !isLoading && shouldRedirectToOnboarding && !needsEmailVerification && !isOnOnboardingPage;
+    !isLoading &&
+    !isSessionLoading &&
+    shouldRedirectToOnboarding &&
+    !needsEmailVerification &&
+    !isOnOnboardingPage;
 
   useEffect(() => {
     if (canRedirect) {

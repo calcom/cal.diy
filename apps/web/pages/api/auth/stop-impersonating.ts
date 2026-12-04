@@ -1,12 +1,13 @@
-import process from "node:process";
 import { getServerSession } from "@calcom/features/auth/lib/getServerSession";
 import { WEBAPP_URL } from "@calcom/lib/constants";
 import { defaultCookies } from "@calcom/lib/default-cookies";
-import prisma from "@calcom/prisma";
 import type { NextApiRequest, NextApiResponse } from "next";
-import { decode } from "next-auth/jwt";
 
-import { buildCookieString, IMPERSONATOR_SESSION_COOKIE } from "@lib/aimImpersonatorSession";
+import {
+  buildCookieString,
+  IMPERSONATOR_SESSION_COOKIE,
+  readVerifiedImpersonatorToken,
+} from "@lib/aimImpersonatorSession";
 
 /**
  * AIM: ends an impersonation by handing the admin back their own session, which
@@ -29,23 +30,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: "Not impersonating" });
   }
 
-  const stashedToken = req.cookies[IMPERSONATOR_SESSION_COOKIE];
-  const secret = process.env.NEXTAUTH_SECRET;
-  if (!stashedToken || !secret) {
-    return res.status(409).json({ error: "No admin session to restore" });
-  }
-
-  const adminToken = await decode({ token: stashedToken, secret }).catch(() => null);
-  if (!adminToken || Number(adminToken.id) !== impersonatedBy.id || adminToken.impersonatedBy) {
-    return res.status(409).json({ error: "Admin session does not match" });
-  }
-
-  const adminUser = await prisma.user.findUnique({
-    where: { id: impersonatedBy.id },
-    select: { role: true, locked: true },
-  });
-  if (!adminUser || adminUser.role !== "ADMIN" || adminUser.locked) {
-    return res.status(409).json({ error: "Admin session no longer valid" });
+  // AIM: same checks as before, now shared with /api/auth/impersonate (advisor-to-advisor hop).
+  const stashedToken = await readVerifiedImpersonatorToken(req, impersonatedBy.id);
+  if (!stashedToken) {
+    return res.status(409).json({ error: "No valid admin session to restore" });
   }
 
   const isSecure = WEBAPP_URL?.startsWith("https://");

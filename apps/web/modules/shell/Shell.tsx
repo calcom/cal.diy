@@ -12,6 +12,7 @@ import { AimBrandScope } from "@components/aim/AimBrandScope";
 import { useFormbricks } from "@calcom/web/modules/formbricks/hooks/useFormbricks";
 import { useRedirectToLoginIfUnauthenticated } from "@calcom/web/modules/auth/hooks/useRedirectToLoginIfUnauthenticated";
 import { useRedirectToOnboardingIfNeeded } from "@calcom/web/modules/auth/hooks/useRedirectToOnboardingIfNeeded";
+import { useReloadOnSessionIdentityChange } from "@calcom/web/modules/auth/hooks/useReloadOnSessionIdentityChange";
 
 import TimezoneChangeDialog from "@calcom/web/modules/settings/components/TimezoneChangeDialog";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
@@ -115,6 +116,8 @@ export default function Shell(props: LayoutProps) {
   // if a page is unauthed and isPublic is true, the redirect does not happen.
   useRedirectToLoginIfUnauthenticated(props.isPublic);
   useRedirectToOnboardingIfNeeded();
+  // AIM: keep a tab from showing two identities after an impersonation switch in another tab.
+  useReloadOnSessionIdentityChange();
   useAppTheme();
 
   return !props.isPublic ? (
