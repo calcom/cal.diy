@@ -1,6 +1,10 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import type { Session } from "next-auth";
 
+import {
+  AIM_IMPERSONATION_CONNECT_BLOCKED_MESSAGE,
+  isImpersonatedSessionUser,
+} from "@calcom/app-store/_utils/aimImpersonation";
 import { throwIfNotHaveAdminAccessToTeam } from "@calcom/app-store/_utils/throwIfNotHaveAdminAccessToTeam";
 import { getServerSession } from "@calcom/features/auth/lib/getServerSession";
 import { deriveAppDictKeyFromType } from "@calcom/lib/deriveAppDictKeyFromType";
@@ -60,6 +64,15 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     return res.status(401).json({ message: "You must be logged in to do this" });
   }
 
+  // AIM: no installing or connecting apps while an admin impersonates an advisor. `add` starts every
+  // install (OAuth redirect or password/URL credential) and `callback` is where OAuth installs
+  // write the Credential, so both are refused; other endpoints (webhooks, settings) are untouched.
+  // See packages/app-store/_utils/aimImpersonation.ts for why.
+  const isConnectEndpoint = apiEndpoint === "add" || apiEndpoint === "callback";
+  if (isConnectEndpoint && isImpersonatedSessionUser(req.session?.user)) {
+    return res.status(403).json({ message: AIM_IMPERSONATION_CONNECT_BLOCKED_MESSAGE });
+  }
+
   try {
     /* Absolute path didn't work */
     const handlerMap = (await import("@calcom/app-store/apps.server.generated")).apiHandlers;
@@ -69,6 +82,17 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     const handler = handlers[apiEndpoint as keyof typeof handlers] as AppHandler;
     if (typeof handler === "undefined")
       throw new HttpError({ statusCode: 404, message: `API handler not found` });
+
+    // AIM: only enabled apps can be installed (allowlist in scripts/seed-app-store.ts). The UI already
+    // hides disabled apps; this stops a hand-typed /api/integrations/<app>/add from installing one.
+    // handlerKey is the app directory name, which is what App.dirName stores.
+    if (apiEndpoint === "add") {
+      const appInDb = await prisma.app.findUnique({
+        where: { dirName: handlerKey },
+        select: { enabled: true },
+      });
+      if (!appInDb?.enabled) throw new HttpError({ statusCode: 403, message: "This app is not available" });
+    }
 
     if (typeof handler === "function") {
       await handler(req, res);
