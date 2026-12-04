@@ -1,3 +1,4 @@
+import { WEBAPP_URL } from "@calcom/lib/constants";
 import { getOGImageVersion } from "@calcom/lib/OgImages";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -58,7 +59,7 @@ describe("GET /api/social/og/image", () => {
       const errorData = await response.json();
       expect(errorData.error).toBe("Invalid parameters for meeting image");
       expect(errorData.message).toBe(
-        "Required parameters: title, meetingProfileName. Optional: names, usernames, meetingImage"
+        "Required parameters: title, meetingProfileName. Optional: names, usernames, meetingImage, description, duration, url"
       );
     });
 
@@ -177,7 +178,7 @@ describe("GET /api/social/og/image", () => {
       expect(config?.fonts?.some((f) => f.name === "newsreader")).toBe(true);
     });
 
-    test("succeeds when optional description, duration, and url are omitted", async () => {
+    test("treats empty duration= as absent instead of returning 400", async () => {
       const { ImageResponse } = await import("next/og");
       vi.mocked(ImageResponse).mockImplementation(function () {
         return {
@@ -191,10 +192,76 @@ describe("GET /api/social/og/image", () => {
       });
 
       const request = createNextRequest(
-        "http://example.com/api/social/og/image?type=meeting&title=Test&meetingProfileName=John"
+        "http://example.com/api/social/og/image?type=meeting&title=Test&meetingProfileName=John&duration="
       );
       const response = await GET(request);
       expect(response.status).toBe(200);
+      const [element] = vi.mocked(ImageResponse).mock.calls[0];
+      expect(element.props.duration).toBeUndefined();
+    });
+  });
+
+  describe("Meeting input validation & SSRF protection", () => {
+    test.each([
+      ["external URL", "https://evil.com/big.png"],
+      ["metadata IP", "http://169.254.169.254/latest/meta-data"],
+      ["data URI", "data:image/png;base64,AAAA"],
+    ])("drops unsafe meetingImage (%s) and renders without avatar", async (_label, unsafeUrl) => {
+      const { ImageResponse } = await import("next/og");
+      vi.mocked(ImageResponse).mockImplementation(function () {
+        return {
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array([1, 2, 3, 4]));
+              controller.close();
+            },
+          }),
+        } as any;
+      });
+
+      const request = createNextRequest(
+        `http://example.com/api/social/og/image?type=meeting&title=Test&meetingProfileName=John&meetingImage=${encodeURIComponent(unsafeUrl)}`
+      );
+      const response = await GET(request);
+      expect(response.status).toBe(200);
+      const [element] = vi.mocked(ImageResponse).mock.calls[0];
+      expect(element.props.profile.image).toBeNull();
+    });
+
+    test("preserves same-origin meetingImage under WEBAPP_URL", async () => {
+      const { ImageResponse } = await import("next/og");
+      vi.mocked(ImageResponse).mockImplementation(function () {
+        return {
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array([1, 2, 3, 4]));
+              controller.close();
+            },
+          }),
+        } as any;
+      });
+
+      const request = createNextRequest(
+        "http://example.com/api/social/og/image?type=meeting&title=Test&meetingProfileName=John&meetingImage=%2Fapi%2Favatar%2F41008cc9.png"
+      );
+      const response = await GET(request);
+      expect(response.status).toBe(200);
+      const [element] = vi.mocked(ImageResponse).mock.calls[0];
+      expect(element.props.profile.image).toBe(`${WEBAPP_URL}/api/avatar/41008cc9.png`);
+    });
+
+    test.each([
+      ["over-long title", `title=${"a".repeat(600)}`],
+      ["over-long description", `title=Test&description=${"a".repeat(1200)}`],
+      ["over-long url", `title=Test&url=${encodeURIComponent(`https://cal.kwill.io/${"a".repeat(600)}`)}`],
+      ["over-long name", `title=Test&names=${"a".repeat(200)}&usernames=josh`],
+      ["over-long username", `title=Test&names=Josh&usernames=${"a".repeat(200)}`],
+    ])("rejects %s with 400", async (_label, querySuffix) => {
+      const request = createNextRequest(
+        `http://example.com/api/social/og/image?type=meeting&meetingProfileName=John&${querySuffix}`
+      );
+      const response = await GET(request);
+      expect(response.status).toBe(400);
     });
   });
 });

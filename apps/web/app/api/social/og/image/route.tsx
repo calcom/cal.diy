@@ -1,5 +1,5 @@
 import { WEBAPP_URL } from "@calcom/lib/constants";
-import { App, Generic, getOGImageVersion, Meeting } from "@calcom/lib/OgImages";
+import { App, Generic, getOGImageVersion, Meeting, sanitizeSameOriginImageUrl } from "@calcom/lib/OgImages";
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 import type { SatoriOptions } from "satori";
@@ -9,14 +9,14 @@ export const runtime = "edge";
 
 const meetingSchema = z.object({
   imageType: z.literal("meeting"),
-  title: z.string(),
-  names: z.string().array(),
-  usernames: z.string().array(),
-  meetingProfileName: z.string(),
-  meetingImage: z.string().nullable().optional(),
-  description: z.string().nullable().optional(),
+  title: z.string().max(300),
+  names: z.string().max(120).array().max(20),
+  usernames: z.string().max(120).array().max(20),
+  meetingProfileName: z.string().max(200),
+  meetingImage: z.string().max(500).nullable().optional(),
+  description: z.string().max(500).nullable().optional(),
   duration: z.coerce.number().int().positive().optional(),
-  url: z.string().nullable().optional(),
+  url: z.string().max(500).nullable().optional(),
 });
 
 const appSchema = z.object({
@@ -81,16 +81,17 @@ async function handler(req: NextRequest) {
               meetingProfileName: searchParams.get("meetingProfileName"),
               meetingImage: searchParams.get("meetingImage"),
               description: searchParams.get("description"),
-              duration: searchParams.get("duration") ?? undefined,
+              duration: searchParams.get("duration") || undefined,
               url: searchParams.get("url"),
               imageType,
             });
 
+          const safeMeetingImage = sanitizeSameOriginImageUrl(meetingImage);
           const etag = await getOGImageVersion("meeting");
           const img = new ImageResponse(
             <Meeting
               title={title}
-              profile={{ name: meetingProfileName, image: meetingImage }}
+              profile={{ name: meetingProfileName, image: safeMeetingImage }}
               users={names.map((name, index) => ({ name, username: usernames[index] }))}
               description={description}
               duration={duration}
@@ -115,7 +116,7 @@ async function handler(req: NextRequest) {
               JSON.stringify({
                 error: "Invalid parameters for meeting image",
                 message:
-                  "Required parameters: title, meetingProfileName. Optional: names, usernames, meetingImage",
+                  "Required parameters: title, meetingProfileName. Optional: names, usernames, meetingImage, description, duration, url",
               }),
               {
                 status: 400,

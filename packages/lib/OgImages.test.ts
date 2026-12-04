@@ -3,7 +3,7 @@ import path from "node:path";
 import { ImageResponse } from "@vercel/og";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OG_BRAND_NAME, OG_MEETING_LOGO } from "./constants";
+import { LOGO_DARK, OG_BRAND_NAME, OG_MEETING_LOGO, WEBAPP_URL } from "./constants";
 import {
   App,
   constructAppImage,
@@ -17,6 +17,7 @@ import {
   getOGImageVersion,
   joinUrl,
   Meeting,
+  sanitizeSameOriginImageUrl,
 } from "./OgImages";
 
 type ReactNodeLike = {
@@ -212,7 +213,7 @@ describe("OgImages", () => {
       const trees = [
         Meeting({
           title: "Kwill.io intro call",
-          profile: { name: "Joshua Huckabee", image: "https://cal.kwill.io/api/avatar/test.png" },
+          profile: { name: "Joshua Huckabee", image: `${WEBAPP_URL}/api/avatar/test.png` },
           users: [{ name: "Joshua Huckabee", username: "josh" }],
           description: "<p>Thirty minutes.</p>",
           duration: 30,
@@ -240,49 +241,90 @@ describe("OgImages", () => {
       }
     });
 
-    it("Meeting, App, and Generic pass numeric width/height on img elements for Satori", () => {
-      const trees = [
-        Meeting({
-          title: "Kwill.io intro call",
-          profile: { name: "Joshua Huckabee", image: "https://cal.kwill.io/api/avatar/test.png" },
-          users: [{ name: "Joshua Huckabee", username: "josh" }],
-        }),
-        App({
-          name: "Zoom",
-          description: "Video conferencing",
-          slug: "zoom",
-          logoUrl: "/api/app-store/zoom/icon.svg",
-        }),
-        Generic({
-          title: "Login",
-          description: "Sign in",
-        }),
-      ];
+    it("Meeting, App, and Generic pass numeric dimensions on img elements for Satori unconditionally", () => {
+      const meetingTree = Meeting({
+        title: "Kwill.io intro call",
+        profile: { name: "Joshua Huckabee", image: `${WEBAPP_URL}/api/avatar/test.png` },
+        users: [{ name: "Joshua Huckabee", username: "josh" }],
+      });
+      const meetingAvatarImgs = collectElements(
+        meetingTree,
+        (el) => el.type === "img" && el.props?.alt === "Profile"
+      );
+      expect(meetingAvatarImgs.length).toBe(1);
+      expect(typeof meetingAvatarImgs[0].props?.width).toBe("number");
+      expect(typeof meetingAvatarImgs[0].props?.height).toBe("number");
 
-      for (const tree of trees) {
-        const imgs = collectElements(tree, (el) => el.type === "img");
-        for (const img of imgs) {
-          if (img.props?.width !== undefined) {
-            expect(typeof img.props.width).toBe("number");
-          }
-          if (img.props?.height !== undefined) {
-            expect(typeof img.props.height).toBe("number");
-          }
-        }
-      }
+      const meetingLogoImgs = collectElements(
+        meetingTree,
+        (el) => el.type === "img" && el.props?.alt === "Logo"
+      );
+      expect(meetingLogoImgs.length).toBe(1);
+      expect(typeof meetingLogoImgs[0].props?.height).toBe("number");
+
+      const appTree = App({
+        name: "Zoom",
+        description: "Video conferencing",
+        slug: "zoom",
+        logoUrl: "/api/app-store/zoom/icon.svg",
+      });
+      const appIconImgs = collectElements(appTree, (el) => el.type === "img" && el.props?.alt === "App icon");
+      expect(appIconImgs.length).toBe(1);
+      expect(typeof appIconImgs[0].props?.width).toBe("number");
+      expect(typeof appIconImgs[0].props?.height).toBe("number");
+
+      const genericTree = Generic({ title: "Login", description: "Sign in" });
+      const genericLogoImgs = collectElements(
+        genericTree,
+        (el) => el.type === "img" && el.props?.alt === "Logo"
+      );
+      expect(genericLogoImgs.length).toBe(1);
+      expect(typeof genericLogoImgs[0].props?.width).toBe("number");
     });
   });
 
   describe("Meeting card branding, layout rules, and avatar rendering", () => {
     afterEach(() => {
       vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+      vi.resetModules();
     });
 
-    it("uses configurable OG_MEETING_LOGO and OG_BRAND_NAME constants and bumps meeting version from v1", async () => {
-      expect(OG_MEETING_LOGO).toBeTruthy();
-      expect(OG_BRAND_NAME).toBeDefined();
-      const v = await getOGImageVersion("meeting");
-      expect(v).not.toBe("0825c61c");
+    it("defaults OG_MEETING_LOGO to LOGO_DARK and OG_BRAND_NAME to empty, and changes version hash when asset config changes", async () => {
+      expect(OG_MEETING_LOGO).toBe(LOGO_DARK);
+      expect(OG_BRAND_NAME).toBe("");
+
+      const defaultVersion = await getOGImageVersion("meeting");
+      vi.stubEnv("NEXT_PUBLIC_OG_MEETING_LOGO", "/kwill-logo.svg");
+      vi.stubEnv("NEXT_PUBLIC_OG_BRAND_NAME", "Kwill.io");
+      vi.resetModules();
+      const customOg = await import("./OgImages");
+      const customVersion = await customOg.getOGImageVersion("meeting");
+      expect(customVersion).not.toBe(defaultVersion);
+    });
+
+    it("drops non-same-origin, metadata-IP, and data: avatar URLs in sanitizeSameOriginImageUrl and Meeting", () => {
+      expect(sanitizeSameOriginImageUrl("/api/avatar/41008cc9.png")).toBe(
+        `${WEBAPP_URL}/api/avatar/41008cc9.png`
+      );
+      expect(sanitizeSameOriginImageUrl(`${WEBAPP_URL}/api/avatar/41008cc9.png`)).toBe(
+        `${WEBAPP_URL}/api/avatar/41008cc9.png`
+      );
+      expect(sanitizeSameOriginImageUrl("https://evil.com/api/avatar/41008cc9.png")).toBeNull();
+      expect(sanitizeSameOriginImageUrl("http://169.254.169.254/latest/meta-data")).toBeNull();
+      expect(sanitizeSameOriginImageUrl("data:image/png;base64,AAAA")).toBeNull();
+      expect(sanitizeSameOriginImageUrl("//evil.com/avatar.png")).toBeNull();
+
+      const blockedTree = Meeting({
+        title: "Intro",
+        profile: { name: "Joshua Huckabee", image: "http://169.254.169.254/latest/meta-data" },
+        users: [{ name: "Joshua Huckabee", username: "josh" }],
+      });
+      const avatarImgs = collectElements(
+        blockedTree,
+        (el) => el.type === "img" && el.props?.alt === "Profile"
+      );
+      expect(avatarImgs).toHaveLength(0);
     });
 
     it("replaces '-' with U+2011 in titles and steps long titles to 80% before word-boundary ellipsis", () => {
@@ -312,10 +354,17 @@ describe("OgImages", () => {
       expect(longTitleDesc.length).toBeLessThan(shortTitleDesc.length);
     });
 
+    it("truncates over-long footer URLs so they cannot overflow the footer line", () => {
+      const longUrl = `https://cal.kwill.io/josh/${"very-long-event-slug-".repeat(6)}`;
+      const formatted = formatDisplayUrl(longUrl);
+      expect(formatted.length).toBeLessThanOrEqual(68);
+      expect(formatted.endsWith("…")).toBe(true);
+    });
+
     it("plumbs description, duration, and url through constructMeetingImage and renders them in Meeting", async () => {
       const encoded = await constructMeetingImage({
         title: "Kwill.io intro call",
-        profile: { name: "Joshua Huckabee", image: "https://cal.kwill.io/api/avatar/test.png" },
+        profile: { name: "Joshua Huckabee", image: `${WEBAPP_URL}/api/avatar/test.png` },
         users: [{ name: "Joshua Huckabee", username: "josh" }],
         description: "<p>Thirty minutes to talk through <strong>Kwill</strong> &amp; setup.</p>",
         duration: 30,
@@ -331,7 +380,7 @@ describe("OgImages", () => {
 
       const tree = Meeting({
         title: "Kwill.io intro call",
-        profile: { name: "Joshua Huckabee", image: "https://cal.kwill.io/api/avatar/test.png" },
+        profile: { name: "Joshua Huckabee", image: `${WEBAPP_URL}/api/avatar/test.png` },
         users: [{ name: "Joshua Huckabee", username: "josh" }],
         description: params.get("description"),
         duration: 30,
@@ -386,8 +435,8 @@ describe("OgImages", () => {
 
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-      const originalFetch = globalThis.fetch;
-      const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const avatarUrl = `${WEBAPP_URL}/api/avatar/test.png`;
+      const fetchMock = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
         const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
           return Promise.reject(new TypeError(`Unsupported URL scheme: ${url}`));
@@ -401,7 +450,7 @@ describe("OgImages", () => {
 
       const element = Meeting({
         title: "Kwill.io intro call",
-        profile: { name: "Joshua Huckabee", image: "https://cal.kwill.io/api/avatar/test.png" },
+        profile: { name: "Joshua Huckabee", image: avatarUrl },
         users: [{ name: "Joshua Huckabee", username: "josh" }],
         description: "Thirty minutes to talk.",
         duration: 30,
@@ -424,7 +473,7 @@ describe("OgImages", () => {
       expect(pngBuffer.readUInt32BE(20)).toBe(1260);
       expect(errorSpy).not.toHaveBeenCalled();
       expect(warnSpy).not.toHaveBeenCalled();
-      expect(fetchMock).toHaveBeenCalledWith("https://cal.kwill.io/api/avatar/test.png");
+      expect(fetchMock).toHaveBeenCalledWith(avatarUrl);
 
       // Parse PNG IDAT chunks and verify green pixels from the avatar PNG were actually drawn
       const { inflateSync } = await import("node:zlib");

@@ -49,6 +49,8 @@ const SHORT_TITLE_MAX_CHARS = 32;
 const LONG_TITLE_MAX_CHARS = 72;
 const SHORT_TITLE_DESC_MAX_CHARS = 125;
 const LONG_TITLE_DESC_MAX_CHARS = 68;
+const FOOTER_URL_MAX_CHARS = 68;
+const SAFE_STATIC_IMAGE_PATH_RE = /^\/[a-zA-Z0-9_.-]+\.(png|jpg|jpeg|webp|svg)$/i;
 
 const joinMultipleNames = (names: string[] = []) => {
   if (names.length === 0) return "";
@@ -66,6 +68,54 @@ export const joinUrl = (base: string, path: string): string => {
   const normalizedBase = base.replace(/\/+$/, "");
   const normalizedPath = path.replace(/^\/+/, "");
   return normalizedPath ? `${normalizedBase}/${normalizedPath}` : normalizedBase;
+};
+
+/**
+ * Allow only same-origin avatar/image URLs under WEBAPP_URL (or CAL_URL) to prevent SSRF
+ * and oversized arbitrary external fetches during OG rendering.
+ */
+export const sanitizeSameOriginImageUrl = (
+  image: string | null | undefined,
+  allowedOrigins: string[] = [WEBAPP_URL, CAL_URL]
+): string | null => {
+  if (!image || typeof image !== "string") return null;
+  const trimmed = image.trim();
+  if (!trimmed || /^data:/i.test(trimmed) || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return null;
+  }
+
+  let baseOrigin: string;
+  try {
+    baseOrigin = new URL(WEBAPP_URL).origin;
+  } catch {
+    return null;
+  }
+
+  const normalizedOrigins = new Set<string>();
+  for (const candidate of allowedOrigins) {
+    try {
+      normalizedOrigins.add(new URL(candidate).origin);
+    } catch {
+      // Ignore invalid origin entries
+    }
+  }
+
+  let parsed: URL;
+  try {
+    parsed = trimmed.startsWith("/") ? new URL(trimmed, baseOrigin) : new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  if (parsed.username || parsed.password) return null;
+  if (!normalizedOrigins.has(parsed.origin)) return null;
+
+  const isAllowedPath =
+    parsed.pathname.startsWith("/api/avatar/") || SAFE_STATIC_IMAGE_PATH_RE.test(parsed.pathname);
+  if (!isAllowedPath) return null;
+
+  return parsed.toString();
 };
 
 const makeAbsoluteUrl = (url: string) => joinUrl(CAL_URL, url);
@@ -115,10 +165,12 @@ export const formatMeetingDescription = (
 
 export const formatDisplayUrl = (url: string | null | undefined): string => {
   if (!url) return "";
-  return url
+  const stripped = url
     .trim()
     .replace(/^https?:\/\//i, "")
     .replace(/\/+$/, "");
+  if (stripped.length <= FOOTER_URL_MAX_CHARS) return stripped;
+  return `${stripped.slice(0, FOOTER_URL_MAX_CHARS - 1)}…`;
 };
 
 const OG_ASSETS = {
@@ -291,14 +343,15 @@ export const Meeting = ({
   // Users ALWAYS have an image (albeit a gray empty person avatar), so this mainly filters out
   // any non existing images for dynamic collectives, while at the same time removing them from
   // the names list, because the profile name of that event is a concatenation of all names.
-  const attendees = (profile.image ? [profile, ...users] : users).filter(
+  const safeProfileImage = sanitizeSameOriginImageUrl(profile.image);
+  const attendees = (safeProfileImage ? [{ ...profile, image: safeProfileImage }, ...users] : users).filter(
     (value, index, self) => self.findIndex((v) => v.name === value.name) === index
   );
 
-  // Construct list of avatar urls, removes duplicates and empty profile images
+  // Construct list of avatar urls, removes duplicates and empty/unsafe profile images
   const avatars = attendees
     .map((user) => {
-      if ("image" in user && user?.image) return joinUrl(WEBAPP_URL, user.image);
+      if ("image" in user && user?.image) return sanitizeSameOriginImageUrl(user.image);
       return null;
     })
     .filter(Boolean) as string[];
