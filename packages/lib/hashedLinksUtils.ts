@@ -54,6 +54,19 @@ export function extractHostTimezone(eventType: EventTypeForTimezone): string {
 }
 
 /**
+ * Returns the instant of 23:59:59.999 on the given calendar date in the provided timezone.
+ * The input date's calendar day is read in the local timezone, matching the date picker.
+ * @param date - The selected date
+ * @param timezone - Timezone the end of day is computed in; defaults to the guessed local timezone
+ * @returns End-of-day instant as a Date
+ */
+export function getEndOfDayInTimezone(date: Date, timezone?: string | null): Date {
+  const tz = timezone || dayjs.tz.guess();
+  const dateString = dayjs(date).format("YYYY-MM-DD");
+  return dayjs.tz(`${dateString}T23:59:59.999`, tz).toDate();
+}
+
+/**
  * Core time-based expiration logic
  * @param expiresAt - The expiration date
  * @param timezone - Optional timezone for comparison

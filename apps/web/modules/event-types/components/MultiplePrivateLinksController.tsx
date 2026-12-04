@@ -6,7 +6,7 @@ import dayjs from "@calcom/dayjs";
 import type { EventTypeSetupProps } from "@calcom/features/eventtypes/lib/types";
 import type { FormValues, PrivateLinkWithOptions } from "@calcom/features/eventtypes/lib/types";
 import { generateHashedLink } from "@calcom/lib/generateHashedLink";
-import { isLinkExpired as utilsIsLinkExpired } from "@calcom/lib/hashedLinksUtils";
+import { getEndOfDayInTimezone, isLinkExpired as utilsIsLinkExpired } from "@calcom/lib/hashedLinksUtils";
 import { useCopy } from "@calcom/lib/hooks/useCopy";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
@@ -57,13 +57,11 @@ export const MultiplePrivateLinksController = ({
 
     if (type === "time") {
       const selectedDate = date || expiryDate;
-
-      const dateString = dayjs(selectedDate).format("YYYY-MM-DD");
-      const endOfDayInUTC = dayjs.utc(`${dateString}T23:59:59.999Z`).toDate();
+      const endOfDay = getEndOfDayInTimezone(selectedDate, userTimeZone);
 
       convertedValue[index] = {
         ...convertedValue[index],
-        expiresAt: endOfDayInUTC,
+        expiresAt: endOfDay,
         maxUsageCount: null,
       };
     } else if (type === "usage") {
@@ -87,7 +85,8 @@ export const MultiplePrivateLinksController = ({
     setCurrentLinkIndex(index);
     if (currentLink.expiresAt) {
       setSelectedType("time");
-      const expiryDate = dayjs.utc(currentLink.expiresAt).format("YYYY-MM-DD");
+      const linkTimeZone = userTimeZone || dayjs.tz.guess();
+      const expiryDate = dayjs(currentLink.expiresAt).tz(linkTimeZone).format("YYYY-MM-DD");
       setExpiryDate(dayjs(expiryDate).toDate());
     } else {
       setSelectedType("usage");
@@ -175,7 +174,8 @@ export const MultiplePrivateLinksController = ({
             const usageCount = latestUsageCount ?? (link.usageCount || 0);
 
             if (link.expiresAt) {
-              const expiryDate = dayjs.utc(link.expiresAt).format("MMM DD, YYYY");
+              const linkTimeZone = userTimeZone || dayjs.tz.guess();
+              const expiryDate = dayjs(link.expiresAt).tz(linkTimeZone).format("MMM DD, YYYY");
               return isExpired
                 ? t("link_expired_on_date", { date: expiryDate })
                 : t("expires_on_date", { date: expiryDate });
