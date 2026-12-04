@@ -1,8 +1,6 @@
-import { NextRequest } from "next/server";
-import { describe, expect, test, vi, beforeEach } from "vitest";
-
 import { getOGImageVersion } from "@calcom/lib/OgImages";
-
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { GET } from "../route";
 
 vi.mock("next/og", () => ({
@@ -146,6 +144,57 @@ describe("GET /api/social/og/image", () => {
       expect(etagHash1).toBeTruthy();
       expect(etagHash2).toBeTruthy();
       expect(etagHash1).not.toBe(etagHash2);
+    });
+  });
+
+  describe("Meeting params plumbing and 2x render config", () => {
+    test("passes description, duration, and url into Meeting and loads newsreader font at 2400x1260", async () => {
+      const { ImageResponse } = await import("next/og");
+      vi.mocked(ImageResponse).mockImplementation(function () {
+        return {
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array([1, 2, 3, 4]));
+              controller.close();
+            },
+          }),
+        } as any;
+      });
+
+      const request = createNextRequest(
+        "http://example.com/api/social/og/image?type=meeting&title=Kwill.io+intro+call&meetingProfileName=Joshua+Huckabee&description=Short+call&duration=30&url=https%3A%2F%2Fcal.kwill.io%2Fjosh%2Fkwill-intro"
+      );
+      const response = await GET(request);
+      expect(response.status).toBe(200);
+
+      const [element, config] = vi.mocked(ImageResponse).mock.calls[0];
+      expect(element.props.description).toBe("Short call");
+      expect(element.props.duration).toBe(30);
+      expect(element.props.url).toBe("https://cal.kwill.io/josh/kwill-intro");
+      expect(element.props.scale).toBe(2);
+      expect(config?.width).toBe(2400);
+      expect(config?.height).toBe(1260);
+      expect(config?.fonts?.some((f) => f.name === "newsreader")).toBe(true);
+    });
+
+    test("succeeds when optional description, duration, and url are omitted", async () => {
+      const { ImageResponse } = await import("next/og");
+      vi.mocked(ImageResponse).mockImplementation(function () {
+        return {
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array([1, 2, 3, 4]));
+              controller.close();
+            },
+          }),
+        } as any;
+      });
+
+      const request = createNextRequest(
+        "http://example.com/api/social/og/image?type=meeting&title=Test&meetingProfileName=John"
+      );
+      const response = await GET(request);
+      expect(response.status).toBe(200);
     });
   });
 });

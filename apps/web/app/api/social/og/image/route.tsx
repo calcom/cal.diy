@@ -1,10 +1,9 @@
+import { WEBAPP_URL } from "@calcom/lib/constants";
+import { App, Generic, getOGImageVersion, Meeting } from "@calcom/lib/OgImages";
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 import type { SatoriOptions } from "satori";
-import { z, ZodError } from "zod";
-
-import { Meeting, App, Generic, getOGImageVersion } from "@calcom/lib/OgImages";
-import { WEBAPP_URL } from "@calcom/lib/constants";
+import { ZodError, z } from "zod";
 
 export const runtime = "edge";
 
@@ -15,6 +14,9 @@ const meetingSchema = z.object({
   usernames: z.string().array(),
   meetingProfileName: z.string(),
   meetingImage: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  duration: z.coerce.number().int().positive().optional(),
+  url: z.string().nullable().optional(),
 });
 
 const appSchema = z.object({
@@ -40,6 +42,7 @@ async function handler(req: NextRequest) {
       fetch(new URL("/fonts/cal.ttf", WEBAPP_URL)).then((res) => res.arrayBuffer()),
       fetch(new URL("/fonts/Inter-Regular.ttf", WEBAPP_URL)).then((res) => res.arrayBuffer()),
       fetch(new URL("/fonts/Inter-Medium.ttf", WEBAPP_URL)).then((res) => res.arrayBuffer()),
+      fetch(new URL("/fonts/Newsreader-Medium.ttf", WEBAPP_URL)).then((res) => res.arrayBuffer()),
     ]);
 
     const fonts: SatoriOptions["fonts"] = [];
@@ -57,6 +60,10 @@ async function handler(req: NextRequest) {
       fonts.push({ name: "cal", data: fontResults[0].value, weight: 600 });
     }
 
+    if (fontResults[3].status === "fulfilled") {
+      fonts.push({ name: "newsreader", data: fontResults[3].value, weight: 500 });
+    }
+
     const ogConfig = {
       width: 1200,
       height: 630,
@@ -66,14 +73,18 @@ async function handler(req: NextRequest) {
     switch (imageType) {
       case "meeting": {
         try {
-          const { names, usernames, title, meetingProfileName, meetingImage } = meetingSchema.parse({
-            names: searchParams.getAll("names"),
-            usernames: searchParams.getAll("usernames"),
-            title: searchParams.get("title"),
-            meetingProfileName: searchParams.get("meetingProfileName"),
-            meetingImage: searchParams.get("meetingImage"),
-            imageType,
-          });
+          const { names, usernames, title, meetingProfileName, meetingImage, description, duration, url } =
+            meetingSchema.parse({
+              names: searchParams.getAll("names"),
+              usernames: searchParams.getAll("usernames"),
+              title: searchParams.get("title"),
+              meetingProfileName: searchParams.get("meetingProfileName"),
+              meetingImage: searchParams.get("meetingImage"),
+              description: searchParams.get("description"),
+              duration: searchParams.get("duration") ?? undefined,
+              url: searchParams.get("url"),
+              imageType,
+            });
 
           const etag = await getOGImageVersion("meeting");
           const img = new ImageResponse(
@@ -81,8 +92,12 @@ async function handler(req: NextRequest) {
               title={title}
               profile={{ name: meetingProfileName, image: meetingImage }}
               users={names.map((name, index) => ({ name, username: usernames[index] }))}
+              description={description}
+              duration={duration}
+              url={url}
+              scale={2}
             />,
-            ogConfig
+            { ...ogConfig, width: 2400, height: 1260 }
           );
 
           return new Response(img.body, {

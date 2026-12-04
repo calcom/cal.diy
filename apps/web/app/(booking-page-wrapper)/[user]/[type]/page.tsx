@@ -1,5 +1,5 @@
-import { WEBAPP_URL } from "@calcom/lib/constants";
 import { loadTranslations } from "@calcom/i18n/server";
+import { WEBAPP_URL } from "@calcom/lib/constants";
 import { buildLegacyCtx, decodeParams } from "@lib/buildLegacyCtx";
 import { getServerSideProps } from "@server/lib/[user]/[type]/getServerSideProps";
 import type { PageProps } from "app/_types";
@@ -41,6 +41,8 @@ export const generateMetadata = async ({ params, searchParams }: PageProps): Pro
   const rescheduleUid = booking?.uid;
   const profileName = eventData?.profile?.name ?? "";
   const title = eventData?.title ?? "";
+  const decodedParams = decodeParams(await params);
+  const pathname = `/${decodedParams.user}/${decodedParams.type}`;
   const meeting = {
     title,
     profile: { name: profileName, image: eventData?.profile.image },
@@ -49,15 +51,16 @@ export const generateMetadata = async ({ params, searchParams }: PageProps): Pro
         name: `${user.name}`,
         username: `${user.username}`,
       })) || [],
+    description: eventData?.description,
+    duration: eventData?.length,
   };
-  const decodedParams = decodeParams(await params);
   const metadata = await generateMeetingMetadata(
     meeting,
     (t) => `${rescheduleUid && !!booking ? t("reschedule") : ""} ${title} | ${profileName}`,
     (t) => `${rescheduleUid ? t("reschedule") : ""} ${title}`,
     isBrandingHidden,
     WEBAPP_URL,
-    `/${decodedParams.user}/${decodedParams.type}`
+    pathname
   );
 
   return {

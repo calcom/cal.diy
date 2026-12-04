@@ -1,6 +1,5 @@
 import type React from "react";
-
-import { CAL_URL, LOGO, LOGO_DARK, WEBAPP_URL } from "./constants";
+import { CAL_URL, LOGO, LOGO_DARK, OG_BRAND_NAME, OG_MEETING_LOGO, WEBAPP_URL } from "./constants";
 
 // Ensures tw prop is typed.
 declare module "react" {
@@ -14,6 +13,10 @@ export interface MeetingImageProps {
   title: string;
   profile: { name: string; image?: string | null };
   users?: { name: string; username: string }[];
+  description?: string | null;
+  duration?: number | null;
+  url?: string | null;
+  scale?: 1 | 2;
 }
 
 export interface AppImageProps {
@@ -42,32 +45,101 @@ interface WrapperProps {
   rotateBackground?: boolean;
 }
 
+const SHORT_TITLE_MAX_CHARS = 32;
+const LONG_TITLE_MAX_CHARS = 72;
+const SHORT_TITLE_DESC_MAX_CHARS = 125;
+const LONG_TITLE_DESC_MAX_CHARS = 68;
+
 const joinMultipleNames = (names: string[] = []) => {
-  const lastName = names.pop();
-  return `${names.length > 0 ? `${names.join(", ")} & ${lastName}` : lastName}`;
+  if (names.length === 0) return "";
+  const copy = [...names];
+  const lastName = copy.pop();
+  return `${copy.length > 0 ? `${copy.join(", ")} & ${lastName}` : lastName}`;
 };
 
-const makeAbsoluteUrl = (url: string) => (/^https?:\/\//.test(url) ? url : `${CAL_URL}${url}`);
+/**
+ * Join a base URL and relative path with a single slash, preserving absolute or data URLs.
+ */
+export const joinUrl = (base: string, path: string): string => {
+  if (!path) return base;
+  if (/^https?:\/\/|^data:/i.test(path)) return path;
+  const normalizedBase = base.replace(/\/+$/, "");
+  const normalizedPath = path.replace(/^\/+/, "");
+  return normalizedPath ? `${normalizedBase}/${normalizedPath}` : normalizedBase;
+};
+
+const makeAbsoluteUrl = (url: string) => joinUrl(CAL_URL, url);
+
+export const stripHtmlAndNormalize = (input: string): string =>
+  input
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+
+export const truncateWords = (text: string, maxLength: number): string => {
+  if (text.length <= maxLength) return text;
+  const slice = text.slice(0, maxLength - 1);
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace > maxLength * 0.5 ? slice.slice(0, lastSpace) : slice;
+  return `${cut.replace(/[.,;:!?-]+$/, "")}…`;
+};
+
+/**
+ * Format event title for Satori: replace ASCII hyphens with U+2011 so lines never break
+ * after a hyphen, and step long titles down before applying word-boundary ellipsis.
+ */
+export const formatMeetingTitle = (title: string): { text: string; isLong: boolean } => {
+  const normalized = stripHtmlAndNormalize(title).replace(/-/g, "\u2011");
+  const isLong = normalized.length > SHORT_TITLE_MAX_CHARS;
+  return {
+    text: isLong ? truncateWords(normalized, LONG_TITLE_MAX_CHARS) : normalized,
+    isLong,
+  };
+};
+
+export const formatMeetingDescription = (
+  description: string | null | undefined,
+  isLongTitle: boolean
+): string => {
+  if (!description) return "";
+  const normalized = stripHtmlAndNormalize(description);
+  if (!normalized) return "";
+  return truncateWords(normalized, isLongTitle ? LONG_TITLE_DESC_MAX_CHARS : SHORT_TITLE_DESC_MAX_CHARS);
+};
+
+export const formatDisplayUrl = (url: string | null | undefined): string => {
+  if (!url) return "";
+  return url
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/+$/, "");
+};
 
 const OG_ASSETS = {
   meeting: {
-    id: "meeting-og-image-v1", // Bump version when changing Meeting component structure/styling
-    logo: LOGO,
-    logoWidth: "350",
-    avatarSize: "160",
-    variant: "dark" as const,
+    id: "meeting-og-image-v2", // Bump version when changing Meeting component structure/styling
+    logo: OG_MEETING_LOGO,
+    brandName: OG_BRAND_NAME,
+    logoHeight: 60,
+    avatarSize: 96,
   },
   app: {
     id: "app-og-image-v1", // Bump version when changing App component structure/styling
     logo: LOGO,
-    logoWidth: "150",
-    iconSize: "172",
+    logoWidth: 150,
+    iconSize: 172,
     variant: "light" as const,
   },
   generic: {
     id: "generic-og-image-v1", // Bump version when changing Generic component structure/styling
     logo: LOGO_DARK,
-    logoWidth: "350",
+    logoWidth: 350,
     variant: "light" as const,
   },
 };
@@ -99,7 +171,7 @@ export const getOGImageVersion = async (
  * served and an optimizer URL 404s.
  */
 export const getOGImageUrl = (encodedPath: string, baseUrl: string = CAL_URL): string =>
-  `${baseUrl}${decodeURIComponent(encodedPath)}`;
+  joinUrl(baseUrl, decodeURIComponent(encodedPath));
 
 /**
  * Test urls:
@@ -113,6 +185,9 @@ export const constructMeetingImage = async ({
   title,
   users = [],
   profile,
+  description,
+  duration,
+  url,
 }: MeetingImageProps): Promise<string> => {
   const params = new URLSearchParams({
     type: "meeting",
@@ -122,6 +197,19 @@ export const constructMeetingImage = async ({
 
   if (profile.image) {
     params.set("meetingImage", makeAbsoluteUrl(profile.image));
+  }
+
+  const cleanDescription = description ? stripHtmlAndNormalize(description) : "";
+  if (cleanDescription) {
+    params.set("description", truncateWords(cleanDescription, 160));
+  }
+
+  if (typeof duration === "number" && Number.isFinite(duration) && duration > 0) {
+    params.set("duration", String(Math.round(duration)));
+  }
+
+  if (url) {
+    params.set("url", url);
   }
 
   users.forEach((user) => {
@@ -174,10 +262,10 @@ const Wrapper = ({ children, variant = "light", rotateBackground }: WrapperProps
     <img
       tw="flex absolute left-0 top-0 w-full h-[110%]"
       style={rotateBackground ? { transform: "rotate(180deg)" } : undefined}
-      src={`${WEBAPP_URL}/social-bg-${variant}-lines.jpg`}
+      src={joinUrl(WEBAPP_URL, `/social-bg-${variant}-lines.jpg`)}
       alt="background"
-      width="1200"
-      height="600"
+      width={1200}
+      height={600}
     />
     <div tw="flex flex-col w-full h-full px-[80px] py-[70px] items-start justify-center">{children}</div>
   </div>
@@ -185,10 +273,18 @@ const Wrapper = ({ children, variant = "light", rotateBackground }: WrapperProps
 
 /**
  * ⚠️ IMPORTANT: When modifying this component's structure, styling, or visual output,
- * remember to bump the version in OG_ASSETS.meeting.id (e.g., "meeting-og-image-v1" → "meeting-og-image-v2")
+ * remember to bump the version in OG_ASSETS.meeting.id (e.g., "meeting-og-image-v2" → "meeting-og-image-v3")
  * to ensure proper cache invalidation.
  */
-export const Meeting = ({ title, users = [], profile }: MeetingImageProps) => {
+export const Meeting = ({
+  title,
+  users = [],
+  profile,
+  description,
+  duration,
+  url,
+  scale = 2,
+}: MeetingImageProps) => {
   const config = OG_ASSETS.meeting;
 
   // We filter attendees here based on whether they have an image and filter duplicates.
@@ -202,7 +298,7 @@ export const Meeting = ({ title, users = [], profile }: MeetingImageProps) => {
   // Construct list of avatar urls, removes duplicates and empty profile images
   const avatars = attendees
     .map((user) => {
-      if ("image" in user && user?.image) return user.image;
+      if ("image" in user && user?.image) return joinUrl(WEBAPP_URL, user.image);
       return null;
     })
     .filter(Boolean) as string[];
@@ -211,57 +307,116 @@ export const Meeting = ({ title, users = [], profile }: MeetingImageProps) => {
   // that name back in here, since the event probably is a round robin event.
   const names = attendees.length > 0 ? attendees.map((user) => user.name) : [profile.name];
 
+  const { text: formattedTitle, isLong: isLongTitle } = formatMeetingTitle(title);
+  const formattedDescription = formatMeetingDescription(description, isLongTitle);
+  const displayUrl = formatDisplayUrl(url);
+  const avatarSize = config.avatarSize * scale;
+  const logoHeight = config.logoHeight * scale;
+  const titleFontSize = (isLongTitle ? 56 : 70) * scale;
+  const hasFooter = Boolean(displayUrl || duration);
+
   return (
-    <Wrapper variant={config.variant}>
-      <div tw="h-full flex flex-col justify-start">
-        <div tw="flex items-center justify-center" style={{ fontFamily: "cal", fontWeight: 300 }}>
-          <img src={`${WEBAPP_URL}/${config.logo}`} width={config.logoWidth} alt="Logo" />
+    <div
+      tw={`flex flex-col w-full h-full px-[${72 * scale}px] py-[${52 * scale}px] justify-between`}
+      style={{ backgroundColor: "#FAF8F5" }}>
+      <div tw="flex w-full items-center">
+        <img src={joinUrl(WEBAPP_URL, config.logo)} height={logoHeight} alt="Logo" />
+        {config.brandName ? (
+          <div
+            tw={`flex ml-[${14 * scale}px] text-[${34 * scale}px]`}
+            style={{ fontFamily: "cal", fontWeight: 600, color: "#171717", letterSpacing: "-0.02em" }}>
+            {config.brandName}
+          </div>
+        ) : null}
+      </div>
+
+      <div tw={`flex flex-col w-full my-auto pt-[${48 * scale}px] pb-[${32 * scale}px]`}>
+        <div tw={`flex items-center mb-[${18 * scale}px]`}>
           {avatars.length > 0 && (
-            <div style={{ color: "#111827" }} tw="font-bold text-[92px] mx-8 bottom-2">
-              /
+            <div tw={`flex flex-row items-center mr-[${18 * scale}px]`}>
+              {avatars.slice(0, 3).map((avatar, index) => (
+                <img
+                  key={avatar}
+                  src={avatar}
+                  alt="Profile"
+                  width={avatarSize}
+                  height={avatarSize}
+                  tw={`rounded-full ${index < Math.min(avatars.length, 3) - 1 || avatars.length > 3 ? `mr-[-${14 * scale}px]` : ""}`}
+                  style={{
+                    border: `${3 * scale}px solid #E7E2DA`,
+                    boxShadow: `0 ${3 * scale}px ${10 * scale}px rgba(23, 23, 23, 0.08)`,
+                    objectFit: "cover",
+                  }}
+                />
+              ))}
+              {avatars.length > 3 && (
+                <div
+                  tw={`flex items-center justify-center w-[${avatarSize}px] h-[${avatarSize}px] rounded-full text-[${28 * scale}px]`}
+                  style={{
+                    backgroundColor: "#171717",
+                    color: "#FAF8F5",
+                    fontFamily: "inter",
+                    fontWeight: 500,
+                    border: `${3 * scale}px solid #E7E2DA`,
+                  }}>
+                  +{avatars.length - 3}
+                </div>
+              )}
             </div>
           )}
-          <div tw="flex flex-row">
-            {avatars.slice(0, 3).map((avatar) => (
-              <img
-                tw="rounded-full mr-[-36px] border-[6px] border-[#CDCED2]"
-                key={avatar}
-                src={avatar}
-                alt="Profile"
-                width={config.avatarSize}
-                height={config.avatarSize}
-              />
-            ))}
-            {avatars.length > 3 && (
-              <div
-                tw={`flex items-center justify-center w-[${config.avatarSize}px] h-[${config.avatarSize}px] rounded-full bg-black text-inverted text-[54px] font-bold`}>
-                <span tw="flex top-[-5px] left-[-5px]">+{avatars.length - 3}</span>
-              </div>
-            )}
+          <div
+            tw={`flex text-[${32 * scale}px]`}
+            style={{ fontFamily: "inter", fontWeight: 500, color: "#262626" }}>
+            {joinMultipleNames(names)}
           </div>
         </div>
-        <div style={{ color: "#111827" }} tw="relative flex text-[54px] w-full flex-col mt-auto">
+
+        <div
+          tw="flex w-full"
+          style={{
+            fontFamily: "newsreader, inter",
+            fontWeight: 500,
+            fontSize: titleFontSize,
+            color: "#171717",
+            lineHeight: 1.1,
+            letterSpacing: "-0.025em",
+          }}>
+          {formattedTitle}
+        </div>
+
+        {formattedDescription ? (
           <div
-            tw="flex w-[1040px] overflow-hidden"
+            tw={`flex text-[${28 * scale}px] mt-[${14 * scale}px] w-full`}
             style={{
-              whiteSpace: "nowrap",
-              fontFamily: "cal",
-              textOverflow: "ellipsis",
-            }}>
-            Meet {joinMultipleNames(names)}
-          </div>
-          <div
-            tw="flex mt-3 w-[1040px] overflow-hidden"
-            style={{
-              whiteSpace: "nowrap",
               fontFamily: "inter",
-              textOverflow: "ellipsis",
+              fontWeight: 400,
+              color: "#525252",
+              lineHeight: 1.38,
             }}>
-            {title}
+            {formattedDescription}
           </div>
-        </div>
+        ) : null}
       </div>
-    </Wrapper>
+
+      {hasFooter ? (
+        <div
+          tw={`flex w-full items-center justify-between pt-[${18 * scale}px]`}
+          style={{ borderTop: `${1.5 * scale}px solid #E7E2DA` }}>
+          <div
+            tw={`flex text-[${25 * scale}px]`}
+            style={{ fontFamily: "inter", fontWeight: 500, color: "#404040" }}>
+            {displayUrl}
+          </div>
+          {duration ? (
+            <div
+              tw={`flex text-[${25 * scale}px]`}
+              style={{ fontFamily: "inter", fontWeight: 500, color: "#525252" }}>
+              {`${Math.round(duration)} min`}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 };
 
@@ -278,7 +433,7 @@ const VisualBlur = ({ logoUrl }: { logoUrl: string }) => {
         style={{
           filter: "blur(98px)",
           backgroundColor: "rgba(255, 255, 255, 0.7)",
-          backgroundImage: `url(${WEBAPP_URL}${logoUrl})`,
+          backgroundImage: `url(${joinUrl(WEBAPP_URL, logoUrl)})`,
           backgroundSize: "400px 400px",
         }}
       />
@@ -289,7 +444,7 @@ const VisualBlur = ({ logoUrl }: { logoUrl: string }) => {
         style={{
           filter: "blur(150px)",
           backgroundColor: "rgba(255, 255, 255, 0.7)",
-          backgroundImage: `url(${WEBAPP_URL}${logoUrl})`,
+          backgroundImage: `url(${joinUrl(WEBAPP_URL, logoUrl)})`,
           backgroundSize: "630px 630px",
         }}
       />
@@ -308,7 +463,7 @@ export const App = ({ name, description, logoUrl }: AppImageProps) => {
   return (
     <Wrapper variant={config.variant}>
       <img
-        src={`${WEBAPP_URL}/${config.logo}`}
+        src={joinUrl(WEBAPP_URL, config.logo)}
         width={config.logoWidth}
         alt="Logo"
         tw="absolute right-[48px] top-[48px]"
@@ -319,7 +474,7 @@ export const App = ({ name, description, logoUrl }: AppImageProps) => {
       <div tw="flex items-center w-full">
         <div tw="flex">
           <img
-            src={`${WEBAPP_URL}${logoUrl}`}
+            src={joinUrl(WEBAPP_URL, logoUrl)}
             alt="App icon"
             width={config.iconSize}
             height={config.iconSize}
@@ -350,7 +505,7 @@ export const Generic = ({ title, description }: GenericImageProps) => {
     <Wrapper variant={config.variant}>
       <div tw="h-full flex flex-col justify-start">
         <div tw="flex items-center justify-center" style={{ fontFamily: "cal", fontWeight: 300 }}>
-          <img src={`${WEBAPP_URL}/${config.logo}`} width={config.logoWidth} alt="Logo" />
+          <img src={joinUrl(WEBAPP_URL, config.logo)} width={config.logoWidth} alt="Logo" />
         </div>
 
         <div style={{ color: "#111827" }} tw="relative flex text-[54px] w-full flex-col mt-auto">

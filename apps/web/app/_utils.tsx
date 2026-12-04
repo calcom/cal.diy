@@ -1,21 +1,20 @@
-import { type TFunction } from "i18next";
-import { cookies, headers } from "next/headers";
-
 import { getLocale } from "@calcom/features/auth/lib/getLocale";
+import { getTranslation } from "@calcom/i18n/server";
+import { APP_NAME, CAL_URL, IS_CALCOM, WEBAPP_URL } from "@calcom/lib/constants";
+import { getCalcomUrl } from "@calcom/lib/getCalcomUrl";
+import { buildCanonical } from "@calcom/lib/next-seo.config";
 import type { AppImageProps, MeetingImageProps } from "@calcom/lib/OgImages";
 import {
   constructAppImage,
   constructGenericImage,
   constructMeetingImage,
   getOGImageUrl,
+  joinUrl,
 } from "@calcom/lib/OgImages";
-import { IS_CALCOM, WEBAPP_URL, APP_NAME, CAL_URL } from "@calcom/lib/constants";
-import { getCalcomUrl } from "@calcom/lib/getCalcomUrl";
-import { buildCanonical } from "@calcom/lib/next-seo.config";
-import { getTranslation } from "@calcom/i18n/server";
 import { truncateOnWord } from "@calcom/lib/text";
-
 import { buildLegacyRequest } from "@lib/buildLegacyCtx";
+import type { TFunction } from "i18next";
+import { cookies, headers } from "next/headers";
 
 export const getTranslate = async () => {
   const locale = await getLocale(buildLegacyRequest(await headers(), await cookies()));
@@ -142,7 +141,13 @@ export const generateMeetingMetadata = async (
     origin,
     pathname
   );
-  const image = getOGImageUrl(await constructMeetingImage(meeting));
+  const resolvedUrl = meeting.url ?? (pathname ? joinUrl(origin ?? CAL_URL, pathname) : undefined);
+  const image = getOGImageUrl(
+    await constructMeetingImage({
+      ...meeting,
+      ...(resolvedUrl ? { url: resolvedUrl } : {}),
+    })
+  );
 
   return {
     ...metadata,
