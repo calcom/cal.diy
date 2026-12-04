@@ -1,0 +1,28 @@
+# Ephemeral harness output — safe to delete
+logs/
+runs/
+validations/
+line-gates/
+commit-bindings/
+work-units/
+work-attempts/
+validation-bindings/
+session-bindings/
+artifacts/
+state/
+maintain/
+ADAPT-PROMPT.md
+migrate/
+MIGRATE-PROMPT.md
+AGENTS.md.proposed
+AGENTS.md.proposed.meta.json
+AGENT.md.proposed
+AGENT.md.proposed.meta.json
+slots/
+
+# Generated at launch (also listed in repo-root .gitignore)
+.env.agent.*
+ecosystem.agent.*.config.cjs
+
+# Personal factory lines and their stage scripts (har line … --personal)
+local/

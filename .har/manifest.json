@@ -1,0 +1,46 @@
+{
+  "version": "1",
+  "runtimeVersion": "1.0.0",
+  "cliVersion": "2.0.0-next.23",
+  "outputDir": ".har",
+  "createdAt": "2026-12-04T13:18:21.972Z",
+  "updatedAt": "2026-12-04T13:18:21.972Z",
+  "adaptationSummary": "Adapted for Cal.diy: primary app apps/web (Next.js dev via PM2, UI+API on one per-slot port, FE=API base 3000); shared db (template migrated + fully seeded) + mailpit; yarn install reusing main .yarn/cache; migrate per slot via prisma db-deploy; post-launch warm-up hook; quick verify = api-health, prisma validate, biome on changed files; full = type-check:ci, vitest (NODE_ENV=test), yarn lint, login/session/mailpit readiness smoke; slots max 2; README + AGENTS.md updated",
+  "profile": "default",
+  "fileChecksums": {
+    ".gitignore": "3c00f0a1e56e2b15",
+    "README.md": "cc56c61135962d51",
+    "STAGES.md": "26c7517c5d52b212",
+    "docker-compose.agent.yml": "b4f3c273427c26ff",
+    "ecosystem.agent.template.cjs": "75575224f7785ed9",
+    "env.template": "4e67120623acf3e3",
+    "gitignore.template": "3c00f0a1e56e2b15",
+    "harness.env": "1fec5b7bf894114f",
+    "justfile": "4031b427c60cd8c0",
+    "stages.json": "b5efc3d34c2e01c5",
+    "stages/README.sh": "23b2e858dd2dc27a",
+    "stages/agent-smoke.sh": "433a9fb924f7526f",
+    "stages/api-health.sh": "935bdde7cf0f7cab",
+    "stages/changed-files-lint.sh": "ce821f8b7a8151b4",
+    "stages/readiness.sh": "8c8d7574d52d54b4"
+  },
+  "templateChecksums": {
+    "STAGES.md": "26c7517c5d52b212",
+    "stages/README.sh": "23b2e858dd2dc27a",
+    "stages/readiness.sh": "8c8d7574d52d54b4",
+    "ecosystem.agent.template.cjs": "bdb3d0ade5c3f22d",
+    "env.template": "f2ff9aecd40e2c2d",
+    "stages/api-health.sh": "935bdde7cf0f7cab",
+    "docker-compose.agent.yml": "673cb44119f28c9f",
+    ".gitignore": "3c00f0a1e56e2b15",
+    "harness.env": "a0975b6b54805e01",
+    "justfile": "4031b427c60cd8c0",
+    "stages.json": "ac87f0db5339e6a6",
+    "README.md": "7c1ea84e60c4a489"
+  },
+  "agentsAnswered": [
+    "claude",
+    "cursor",
+    "codex"
+  ]
+}

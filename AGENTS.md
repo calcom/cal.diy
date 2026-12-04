@@ -242,3 +242,56 @@ For detailed information, see the `agents/` directory:
 - **[agents/rules/](agents/rules/)** - Modular engineering rules
 - **[agents/commands.md](agents/commands.md)** - Complete command reference
 - **[agents/knowledge-base.md](agents/knowledge-base.md)** - Domain knowledge and business rules
+
+<!-- har:agent-environment:start -->
+
+## HAR / agent environment
+
+This repository uses a `.har/` harness. It is **how you run and verify this
+project** — launch a slot for live apps, browsers and screenshots; never
+hand-roll docker or dev-server startup. If a harness command fails, fix the
+harness or report it; do not fall back to ad-hoc commands.
+
+1. **Launch first** — `har_launch_environment` / `har env launch <id>`. Make ALL
+   edits under the returned **work dir**, never the main checkout. Bind tracker
+   work with `--work-id` / `--work-url` when the task names an issue.
+2. **Verify before done** — `har_run_verification` (`full: true`) /
+   `har env verify <id> --full`. Commit in the session worktree.
+3. **Stop at handoff** — report summary, session branch and preview URLs, then
+   wait. Never autonomously `complete`, `teardown`, push, or open a PR.
+4. **All slots taken?** Occupied slots always block a launch, and you never free
+   one yourself. Run `har env status`, then show the user every slot — branch,
+   work unit, what it achieves, last verify, and whether its commits are merged,
+   pushed or unpushed — and recommend which to close: merged or abandoned work
+   with nothing left to do first; never one with unpushed commits. On approval:
+   `complete` / `teardown <id>`, then launch.
+
+Customize the harness only through `harness.env`, `stages.json` + `.har/stages/`,
+`.har/hooks/` and `.har/plugins/` — there is no generated `.har/*.sh` entry-point
+surface.
+
+Full detail — slot environment, readiness, definition of done, project commands,
+commit gate: [`.har/README.md`](.har/README.md) and [`.har/stages.json`](.har/stages.json).
+
+<!-- har:agent-environment:end -->
+
+### HAR project notes (Cal.diy)
+
+- **Rules:** never hardcode ports (ask `har env agent <id> url`, or read
+  `.env.agent.<id>` / `.har/state/infra.env`); use `har env agent <id> …` for
+  logs, psql, restart and exec; never touch another slot's worktree, database or
+  PM2 process.
+- **Per slot:** only `apps/web` (Next.js dev server, UI + tRPC + `/api/*` on one
+  port). **Shared:** Postgres (template `template_caldiy_bench` → `agent_<id>`)
+  and Mailpit. API v2, the website and other apps are not run.
+- **Data:** the template carries the full upstream seed. Log in as
+  `pro@example.com` / `pro` (also `free`/`free`, `teampro`/`teampro`,
+  `admin@example.com` / `ADMINadmin2022!`).
+- **Verify:** quick = `/api/version` health, `prisma validate`, Biome on changed
+  files. `--full` adds `yarn type-check:ci --force`, `yarn test`, `yarn lint` and
+  a login smoke. Full is monorepo-wide, so run it before handoff.
+- **Done:** full verify passes, conventional commit in the worktree, then hand
+  off and wait. PRs are opened as drafts only after the user approves.
+- **Run history:** every entry point (CLI or MCP) writes the same records to the
+  main checkout's `.har/runs/YYYY-MM-DD/HH-mm-ss_<stageId>_agent-<id>.json`,
+  even though code runs in the slot worktree.

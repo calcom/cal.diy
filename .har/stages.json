@@ -1,0 +1,152 @@
+{
+  "version": "1",
+  "artifactsDir": "artifacts",
+  "logsDir": "logs",
+  "agentSlots": {
+    "min": 1,
+    "max": 2
+  },
+  "verificationStages": [
+    "api-health",
+    "prisma-validate",
+    "changed-files-lint",
+    "typecheck",
+    "unit-tests",
+    "lint",
+    "readiness"
+  ],
+  "stages": [
+    {
+      "id": "setup-infra",
+      "kind": "setup",
+      "description": "Shared infrastructure (Docker, template DB)",
+      "artifacts": []
+    },
+    {
+      "id": "launch",
+      "kind": "launch",
+      "description": "Launch an isolated agent environment slot",
+      "artifacts": [
+        {
+          "path": ".env.agent.{agentId}",
+          "kind": "file",
+          "description": "Generated per-agent environment file in the session work dir"
+        }
+      ]
+    },
+    {
+      "id": "verify",
+      "kind": "verify",
+      "description": "Verification pipeline: runs stages.json verificationStages in order (tier \"quick\" by default; --full runs the whole list)",
+      "artifacts": [
+        {
+          "path": ".har/artifacts",
+          "kind": "directory",
+          "description": "Optional verification outputs such as reports, traces, screenshots, and logs"
+        }
+      ],
+      "acceptsArgs": [
+        "--full"
+      ]
+    },
+    {
+      "id": "status",
+      "kind": "inspect",
+      "description": "Inspect a running agent environment slot",
+      "artifacts": [
+        {
+          "path": ".har/logs",
+          "kind": "directory",
+          "description": "Optional harness logs"
+        }
+      ]
+    },
+    {
+      "id": "logs",
+      "kind": "inspect",
+      "description": "Read recent logs for an agent slot",
+      "artifacts": []
+    },
+    {
+      "id": "teardown",
+      "kind": "teardown",
+      "description": "Stop processes and release agent slot resources",
+      "artifacts": []
+    },
+    {
+      "id": "api-health",
+      "kind": "test",
+      "description": "apps/web answers HARNESS_HEALTH_CHECK_PATH (/api/version) on the slot port",
+      "script": "stages/api-health.sh",
+      "artifacts": [],
+      "requiresAgentId": true,
+      "tier": "quick"
+    },
+    {
+      "id": "prisma-validate",
+      "kind": "test",
+      "description": "Prisma schema is valid (packages/prisma/schema.prisma)",
+      "command": "${NPM_BIN:-npm} run prisma validate",
+      "artifacts": [],
+      "requiresAgentId": true,
+      "tier": "quick",
+      "timeoutMs": 300000
+    },
+    {
+      "id": "changed-files-lint",
+      "kind": "test",
+      "description": "Biome lint + format check on files changed since the session base commit",
+      "script": "stages/changed-files-lint.sh",
+      "artifacts": [],
+      "requiresAgentId": true,
+      "tier": "quick",
+      "timeoutMs": 600000
+    },
+    {
+      "id": "typecheck",
+      "kind": "test",
+      "description": "Monorepo type check (yarn type-check:ci --force, as required by AGENTS.md)",
+      "command": "${NPM_BIN:-npm} run type-check:ci --force",
+      "artifacts": [],
+      "requiresAgentId": true,
+      "tier": "full",
+      "timeoutMs": 3600000
+    },
+    {
+      "id": "unit-tests",
+      "kind": "test",
+      "description": "Vitest unit suite (yarn test = TZ=UTC vitest run), as in CI unit-tests.yml; NODE_ENV=test overrides the slot dev value",
+      "command": "NODE_ENV=test ${NPM_BIN:-npm} run test -- --no-isolate",
+      "artifacts": [],
+      "requiresAgentId": true,
+      "tier": "full",
+      "timeoutMs": 3600000
+    },
+    {
+      "id": "lint",
+      "kind": "test",
+      "description": "Repo-wide lint (yarn lint \u2192 turbo lint \u2192 biome), as in CI lint.yml",
+      "command": "${NPM_BIN:-npm} run lint",
+      "artifacts": [],
+      "requiresAgentId": true,
+      "tier": "full",
+      "timeoutMs": 1800000
+    },
+    {
+      "id": "readiness",
+      "kind": "test",
+      "description": "Agent-usable smoke: seeded login, session, authenticated page, Mailpit (HARNESS_READINESS_CMD)",
+      "script": "stages/readiness.sh",
+      "artifacts": [],
+      "requiresAgentId": true,
+      "tier": "full",
+      "timeoutMs": 900000
+    }
+  ],
+  "commitGate": {
+    "enabled": true,
+    "mode": "block",
+    "scope": "worktrees",
+    "recordedBy": "onboard"
+  }
+}
