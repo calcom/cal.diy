@@ -6,7 +6,10 @@ import dayjs from "@calcom/dayjs";
 import type { EventTypeSetupProps } from "@calcom/features/eventtypes/lib/types";
 import type { FormValues, PrivateLinkWithOptions } from "@calcom/features/eventtypes/lib/types";
 import { generateHashedLink } from "@calcom/lib/generateHashedLink";
-import { isLinkExpired as utilsIsLinkExpired } from "@calcom/lib/hashedLinksUtils";
+import {
+  hasUnsavedPrivateLinkChanges,
+  isLinkExpired as utilsIsLinkExpired,
+} from "@calcom/lib/hashedLinksUtils";
 import { useCopy } from "@calcom/lib/hooks/useCopy";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
@@ -112,13 +115,14 @@ export const MultiplePrivateLinksController = ({
           );
 
           // Query all links at once instead of individually
-          const { data: allLinksData } = trpc.viewer.eventTypes.getHashedLinks.useQuery(
-            { linkIds: convertedValue.map((val) => val.link) },
-            {
-              enabled: convertedValue.length > 0,
-              refetchOnMount: true,
-            }
-          );
+          const { data: allLinksData, isSuccess: hasLoadedPersistedLinks } =
+            trpc.viewer.eventTypes.getHashedLinks.useQuery(
+              { linkIds: convertedValue.map((val) => val.link) },
+              {
+                enabled: convertedValue.length > 0,
+                refetchOnMount: true,
+              }
+            );
 
           type HashedLinkData = {
             id: number | string;
@@ -260,6 +264,8 @@ export const MultiplePrivateLinksController = ({
 
                 const isExpired = isLinkExpired(val);
                 const linkDescription = getLinkDescription(val, latestUsageCount);
+                const hasUnsavedChanges =
+                  hasLoadedPersistedLinks && hasUnsavedPrivateLinkChanges(val, latestLinkData);
 
                 return (
                   <li data-testid="add-single-use-link" className="mb-4 flex flex-col" key={val.link}>
@@ -281,7 +287,14 @@ export const MultiplePrivateLinksController = ({
                                 StartIcon="copy"
                                 onClick={() => {
                                   copyToClipboard(singleUseURL);
-                                  showToast(t("link_copied"), "success");
+                                  showToast(
+                                    t(
+                                      hasUnsavedChanges
+                                        ? "private_link_copied_unsaved_warning"
+                                        : "link_copied"
+                                    ),
+                                    hasUnsavedChanges ? "warning" : "success"
+                                  );
                                 }}
                               />
                             </Tooltip>
@@ -328,8 +341,15 @@ export const MultiplePrivateLinksController = ({
                         />
                       </div>
                     </div>
-                    <div data-testid="private-link-description" className="mt-1 text-sm text-gray-500">
-                      {linkDescription}
+                    <div
+                      data-testid="private-link-description"
+                      className="mt-1 flex flex-wrap items-center gap-2 text-sm text-gray-500">
+                      <span>{linkDescription}</span>
+                      {hasUnsavedChanges && (
+                        <Badge data-testid="private-link-unsaved" variant="orange">
+                          {t("private_link_unsaved_changes")}
+                        </Badge>
+                      )}
                     </div>
                   </li>
                 );
@@ -424,7 +444,7 @@ export const MultiplePrivateLinksController = ({
                 }
                 setIsDialogOpen(false);
               }}>
-              {t("save")}
+              {t("apply")}
             </Button>
           </div>
         </DialogContent>
