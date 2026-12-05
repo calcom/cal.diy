@@ -160,6 +160,21 @@ export const handleSeatsEventTypeOnBooking = async (
   seatReferenceUid?: string,
   isHost?: boolean
 ) => {
+  // Bookings created before seats were enabled have no BookingSeat rows.
+  // Skip seated transforms that clear responses so hosts can still confirm them,
+  // but still honor seatsShowAttendees privacy for non-host viewers.
+  const hasSeatRecords = (bookingInfo.seatsReferences?.length ?? 0) > 0;
+  if (!hasSeatRecords && !seatReferenceUid) {
+    if (!eventType.seatsShowAttendees && !isHost) {
+      bookingInfo.attendees = [];
+      if (bookingInfo.responses && typeof bookingInfo.responses === "object" && !Array.isArray(bookingInfo.responses)) {
+        const { guests: _guests, ...responsesWithoutGuests } = bookingInfo.responses as Prisma.JsonObject;
+        bookingInfo.responses = responsesWithoutGuests;
+      }
+    }
+    return bookingInfo;
+  }
+
   bookingInfo.responses = {};
   type seatAttendee = {
     attendee: {
