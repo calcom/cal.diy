@@ -41,7 +41,15 @@ async function createEventType(
   });
 }
 
-async function createPendingBooking({ eventTypeId, userId }: { eventTypeId: number; userId: number }) {
+async function createPendingBooking({
+  eventTypeId,
+  userId,
+  attendeeEmail,
+}: {
+  eventTypeId: number;
+  userId: number;
+  attendeeEmail?: string;
+}) {
   bookingCounter += 1;
   const booking = await prisma.booking.create({
     data: {
@@ -52,6 +60,9 @@ async function createPendingBooking({ eventTypeId, userId }: { eventTypeId: numb
       status: BookingStatus.PENDING,
       startTime,
       endTime,
+      ...(attendeeEmail && {
+        attendees: { create: { email: attendeeEmail, name: attendeeEmail, timeZone: "UTC" } },
+      }),
     },
     select: { id: true },
   });
@@ -90,8 +101,10 @@ describe("BookingRepository.findAllExistingBookingsForEventTypeBetween (Integrat
   });
 
   afterAll(async () => {
+    // If setup failed, an undefined id would drop the filter and delete rows this test doesn't own.
+    if (!hostId) return;
     await prisma.eventType.deleteMany({ where: { userId: hostId } });
-    await prisma.user.deleteMany({ where: { id: { in: [hostId, otherHostId] } } });
+    await prisma.user.deleteMany({ where: { id: { in: [hostId, otherHostId].filter(Boolean) } } });
   });
 
   const findBookings = (eventTypeId: number) =>
@@ -114,6 +127,18 @@ describe("BookingRepository.findAllExistingBookingsForEventTypeBetween (Integrat
     const pending = await createPendingBooking({ eventTypeId: blockingEventTypeId, userId: otherHostId });
 
     const bookings = await findBookings(blockingEventTypeId);
+
+    expect(bookings.map((booking) => booking.id)).toEqual([pending.id]);
+  });
+
+  it("returns a blocking pending booking where the host is a co-host attendee when a different event type is being booked", async () => {
+    const pending = await createPendingBooking({
+      eventTypeId: blockingEventTypeId,
+      userId: otherHostId,
+      attendeeEmail: hostEmail,
+    });
+
+    const bookings = await findBookings(otherEventTypeId);
 
     expect(bookings.map((booking) => booking.id)).toEqual([pending.id]);
   });

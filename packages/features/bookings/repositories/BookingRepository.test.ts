@@ -82,13 +82,20 @@ describe("BookingRepository", () => {
         requiresConfirmation: true,
         requiresConfirmationWillBlockSlot: true,
       });
-      expect(where.OR).toEqual([{ userId: { in: [7] } }, { eventTypeId: 1 }]);
+      expect(where.OR).toEqual([
+        { userId: { in: [7] } },
+        { attendees: { some: { email: { in: ["host@example.com"] } } } },
+        { eventTypeId: 1 },
+      ]);
     });
 
     it("still checks pending bookings by host when no event type is given", async () => {
       await repository.findAllExistingBookingsForEventTypeBetween(params);
 
-      expect(getPendingQueryWhere().OR).toEqual([{ userId: { in: [7] } }]);
+      expect(getPendingQueryWhere().OR).toEqual([
+        { userId: { in: [7] } },
+        { attendees: { some: { email: { in: ["host@example.com"] } } } },
+      ]);
     });
   });
 });

@@ -773,6 +773,8 @@ export class BookingRepository implements IBookingRepository {
         },
         OR: [
           { userId: { in: Array.from(userIdAndEmailMap.keys()) } },
+          // Collective co-hosts are recorded as attendees, not as the booking's userId.
+          { attendees: { some: { email: { in: Array.from(userIdAndEmailMap.values()) } } } },
           ...(eventTypeId ? [{ eventTypeId }] : []),
         ],
       },
