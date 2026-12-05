@@ -925,6 +925,8 @@
   "multiple_duration_mins": "{{count}} $t(minute_timeUnit)",
   "multiple_duration_timeUnit": "{{count}} $t({{unit}}_timeUnit)",
   "multiple_duration_timeUnit_short": "{{count}}$t({{unit}}_short)",
+  "scroll_durations_left": "Scroll durations left",
+  "scroll_durations_right": "Scroll durations right",
   "minutes": "Minutes",
   "use_cal_ai_to_make_call_description": "Use Cal.ai to get an AI powered phone number or make calls to guests.",
   "termination_uri": "Termination URI",
