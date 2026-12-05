@@ -109,9 +109,9 @@ export const MultiplePrivateLinksController = ({
             value = [];
           }
 
-          // Convert any string values to PrivateLinkWithOptions
+          // Convert any string values to PrivateLinkWithOptions (matching the DB default maxUsageCount: 1)
           const convertedValue = value.map((val: string | PrivateLinkWithOptions) =>
-            typeof val === "string" ? { link: val, expiresAt: null, maxUsageCount: null, usageCount: 0 } : val
+            typeof val === "string" ? { link: val, expiresAt: null, maxUsageCount: 1, usageCount: 0 } : val
           );
 
           // Query all links at once instead of individually
@@ -266,6 +266,7 @@ export const MultiplePrivateLinksController = ({
                 const linkDescription = getLinkDescription(val, latestUsageCount);
                 const hasUnsavedChanges =
                   hasLoadedPersistedLinks && hasUnsavedPrivateLinkChanges(val, latestLinkData);
+                const isConfirmedPersisted = hasLoadedPersistedLinks && !hasUnsavedChanges;
 
                 return (
                   <li data-testid="add-single-use-link" className="mb-4 flex flex-col" key={val.link}>
@@ -289,11 +290,11 @@ export const MultiplePrivateLinksController = ({
                                   copyToClipboard(singleUseURL);
                                   showToast(
                                     t(
-                                      hasUnsavedChanges
-                                        ? "private_link_copied_unsaved_warning"
-                                        : "link_copied"
+                                      isConfirmedPersisted
+                                        ? "link_copied"
+                                        : "private_link_copied_unsaved_warning"
                                     ),
-                                    hasUnsavedChanges ? "warning" : "success"
+                                    isConfirmedPersisted ? "success" : "warning"
                                   );
                                 }}
                               />

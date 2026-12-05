@@ -1,6 +1,47 @@
 import { describe, expect, it } from "vitest";
 
-import { hasUnsavedPrivateLinkChanges } from "./hashedLinksUtils";
+import { ErrorCode } from "./errorCodes";
+import { hasUnsavedPrivateLinkChanges, validateHashedLinkData } from "./hashedLinksUtils";
+
+describe("validateHashedLinkData", () => {
+  it("allows unlimited bookings before expiresAt even if maxUsageCount is 1", () => {
+    const futureExpiry = new Date(Date.now() + 86_400_000);
+    expect(() =>
+      validateHashedLinkData({
+        id: 1,
+        expiresAt: futureExpiry,
+        maxUsageCount: 1,
+        usageCount: 5,
+        eventType: { userId: 1, owner: { timeZone: "UTC" } },
+      })
+    ).not.toThrow();
+  });
+
+  it("throws PrivateLinkExpired when expiresAt is in the past", () => {
+    const pastExpiry = new Date(Date.now() - 86_400_000);
+    expect(() =>
+      validateHashedLinkData({
+        id: 1,
+        expiresAt: pastExpiry,
+        maxUsageCount: null,
+        usageCount: 0,
+        eventType: { userId: 1, owner: { timeZone: "UTC" } },
+      })
+    ).toThrow(ErrorCode.PrivateLinkExpired);
+  });
+
+  it("enforces maxUsageCount when expiresAt is null", () => {
+    expect(() =>
+      validateHashedLinkData({
+        id: 1,
+        expiresAt: null,
+        maxUsageCount: 1,
+        usageCount: 1,
+        eventType: { userId: 1, owner: { timeZone: "UTC" } },
+      })
+    ).toThrow(ErrorCode.PrivateLinkExpired);
+  });
+});
 
 describe("hasUnsavedPrivateLinkChanges", () => {
   it("returns true when the link has no persisted server record yet", () => {

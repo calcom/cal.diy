@@ -101,8 +101,11 @@ export function isUsageBasedExpired(usageCount: number, maxUsageCount?: number |
  * @throws Error with ErrorCode.PrivateLinkExpired if link is expired
  */
 export function validateHashedLinkData(linkData: HashedLinkData): void {
-  if (isTimeBasedExpired(linkData.expiresAt, linkData.eventType)) {
-    throw new Error(ErrorCode.PrivateLinkExpired);
+  if (linkData.expiresAt) {
+    if (isTimeBasedExpired(linkData.expiresAt, linkData.eventType)) {
+      throw new Error(ErrorCode.PrivateLinkExpired);
+    }
+    return;
   }
 
   if (isUsageBasedExpired(linkData.usageCount, linkData.maxUsageCount)) {
