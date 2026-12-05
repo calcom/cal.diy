@@ -88,6 +88,14 @@ describe("hasUnsavedPrivateLinkChanges", () => {
       )
     ).toBe(false);
 
+    // Date-based links ignore retained DB maxUsageCount once expiresAt matches
+    expect(
+      hasUnsavedPrivateLinkChanges(
+        { expiresAt: new Date(iso), maxUsageCount: null },
+        { expiresAt: iso, maxUsageCount: 1 }
+      )
+    ).toBe(false);
+
     expect(
       hasUnsavedPrivateLinkChanges(
         { expiresAt: null, maxUsageCount: 1 },

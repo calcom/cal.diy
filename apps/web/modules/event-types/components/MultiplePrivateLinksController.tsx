@@ -42,6 +42,16 @@ export const MultiplePrivateLinksController = ({
   const [selectedType, setSelectedType] = useState<"time" | "usage">("usage");
   const [expiryDate, setExpiryDate] = useState<Date>(new Date());
   const [maxUsageCount, setMaxUsageCount] = useState<number | null>(1);
+  const [locallyModifiedLinks, setLocallyModifiedLinks] = useState<Set<string>>(() => new Set());
+
+  const markLinkLocallyModified = (linkId: string) => {
+    setLocallyModifiedLinks((prev) => {
+      if (prev.has(linkId)) return prev;
+      const next = new Set(prev);
+      next.add(linkId);
+      return next;
+    });
+  };
 
   // Updates the form data directly when settings change
   const updateLinkSettings = (
@@ -79,6 +89,9 @@ export const MultiplePrivateLinksController = ({
 
     // Update the form value and trigger form change
     // Store the full objects so the UI can display updated settings immediately
+    if (convertedValue[index]?.link) {
+      markLinkLocallyModified(convertedValue[index].link);
+    }
     formMethods.setValue("multiplePrivateLinks", convertedValue, {
       shouldDirty: true,
       shouldTouch: true,
@@ -145,6 +158,7 @@ export const MultiplePrivateLinksController = ({
               usageCount: 0,
             };
 
+            markLinkLocallyModified(newPrivateLink.link);
             const newValue = [...convertedValue, newPrivateLink];
             onChange(newValue);
           };
@@ -264,9 +278,11 @@ export const MultiplePrivateLinksController = ({
 
                 const isExpired = isLinkExpired(val);
                 const linkDescription = getLinkDescription(val, latestUsageCount);
-                const hasUnsavedChanges =
+                const hasServerMismatch =
                   hasLoadedPersistedLinks && hasUnsavedPrivateLinkChanges(val, latestLinkData);
-                const isConfirmedPersisted = hasLoadedPersistedLinks && !hasUnsavedChanges;
+                const hasUnsavedChanges =
+                  hasServerMismatch || (!hasLoadedPersistedLinks && locallyModifiedLinks.has(val.link));
+                const isConfirmedPersisted = hasLoadedPersistedLinks && !hasServerMismatch;
 
                 return (
                   <li data-testid="add-single-use-link" className="mb-4 flex flex-col" key={val.link}>

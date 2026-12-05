@@ -173,6 +173,9 @@ export function hasUnsavedPrivateLinkChanges(
   const persistedExpiry = normalizeExpiryTimestamp(persistedLink.expiresAt);
   if (localExpiry !== persistedExpiry) return true;
 
+  // Date-based links ignore inactive usage limits (the DB may retain a prior/default maxUsageCount).
+  if (localExpiry !== null) return false;
+
   const localMaxUsage = link.maxUsageCount ?? null;
   const persistedMaxUsage = persistedLink.maxUsageCount ?? null;
   return localMaxUsage !== persistedMaxUsage;
