@@ -59,11 +59,15 @@ export const MultiplePrivateLinksController = ({
       const selectedDate = date || expiryDate;
 
       const dateString = dayjs(selectedDate).format("YYYY-MM-DD");
-      const endOfDayInUTC = dayjs.utc(`${dateString}T23:59:59.999Z`).toDate();
+      // The link should stop working at the end of the selected day in the host's
+      // timezone, not at midnight UTC (see #30661), so anchor the instant there.
+      const endOfDay = userTimeZone
+        ? dayjs.tz(`${dateString} 23:59:59.999`, userTimeZone).toDate()
+        : dayjs(`${dateString}T23:59:59.999`).toDate();
 
       convertedValue[index] = {
         ...convertedValue[index],
-        expiresAt: endOfDayInUTC,
+        expiresAt: endOfDay,
         maxUsageCount: null,
       };
     } else if (type === "usage") {
@@ -87,7 +91,9 @@ export const MultiplePrivateLinksController = ({
     setCurrentLinkIndex(index);
     if (currentLink.expiresAt) {
       setSelectedType("time");
-      const expiryDate = dayjs.utc(currentLink.expiresAt).format("YYYY-MM-DD");
+      const expiryDate = userTimeZone
+        ? dayjs(currentLink.expiresAt).tz(userTimeZone).format("YYYY-MM-DD")
+        : dayjs(currentLink.expiresAt).format("YYYY-MM-DD");
       setExpiryDate(dayjs(expiryDate).toDate());
     } else {
       setSelectedType("usage");
@@ -175,7 +181,9 @@ export const MultiplePrivateLinksController = ({
             const usageCount = latestUsageCount ?? (link.usageCount || 0);
 
             if (link.expiresAt) {
-              const expiryDate = dayjs.utc(link.expiresAt).format("MMM DD, YYYY");
+              const expiryDate = userTimeZone
+                ? dayjs(link.expiresAt).tz(userTimeZone).format("MMM DD, YYYY")
+                : dayjs(link.expiresAt).format("MMM DD, YYYY");
               return isExpired
                 ? t("link_expired_on_date", { date: expiryDate })
                 : t("expires_on_date", { date: expiryDate });
