@@ -101,8 +101,11 @@ export function isUsageBasedExpired(usageCount: number, maxUsageCount?: number |
  * @throws Error with ErrorCode.PrivateLinkExpired if link is expired
  */
 export function validateHashedLinkData(linkData: HashedLinkData): void {
-  if (isTimeBasedExpired(linkData.expiresAt, linkData.eventType)) {
-    throw new Error(ErrorCode.PrivateLinkExpired);
+  if (linkData.expiresAt) {
+    if (isTimeBasedExpired(linkData.expiresAt, linkData.eventType)) {
+      throw new Error(ErrorCode.PrivateLinkExpired);
+    }
+    return;
   }
 
   if (isUsageBasedExpired(linkData.usageCount, linkData.maxUsageCount)) {
@@ -142,4 +145,38 @@ export function filterActiveLinks<
   },
 >(links: T[], timezone?: string | null): T[] {
   return links.filter((link) => !isLinkExpired(link, timezone));
+}
+
+function normalizeExpiryTimestamp(expiresAt?: Date | string | null): number | null {
+  if (!expiresAt) return null;
+  const timestamp = expiresAt instanceof Date ? expiresAt.getTime() : new Date(expiresAt).getTime();
+  return Number.isNaN(timestamp) ? null : timestamp;
+}
+
+/**
+ * Reports whether a private link's local form configuration differs from its
+ * persisted server record (including newly generated links not yet saved).
+ */
+export function hasUnsavedPrivateLinkChanges(
+  link: {
+    expiresAt?: Date | string | null;
+    maxUsageCount?: number | null;
+  },
+  persistedLink?: {
+    expiresAt?: Date | string | null;
+    maxUsageCount?: number | null;
+  } | null
+): boolean {
+  if (!persistedLink) return true;
+
+  const localExpiry = normalizeExpiryTimestamp(link.expiresAt);
+  const persistedExpiry = normalizeExpiryTimestamp(persistedLink.expiresAt);
+  if (localExpiry !== persistedExpiry) return true;
+
+  // Date-based links ignore inactive usage limits (the DB may retain a prior/default maxUsageCount).
+  if (localExpiry !== null) return false;
+
+  const localMaxUsage = link.maxUsageCount ?? null;
+  const persistedMaxUsage = persistedLink.maxUsageCount ?? null;
+  return localMaxUsage !== persistedMaxUsage;
 }
