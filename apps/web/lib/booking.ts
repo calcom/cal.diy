@@ -161,10 +161,20 @@ export const handleSeatsEventTypeOnBooking = async (
   isHost?: boolean
 ) => {
   // Bookings created before seats were enabled have no BookingSeat rows.
-  // Skip seated transforms (which clear responses / attendees) so hosts can
-  // still view and confirm those legacy pending bookings.
+  // Skip seated transforms that clear responses so hosts can still confirm them,
+  // but still honor seatsShowAttendees privacy for non-host viewers.
   const hasSeatRecords = (bookingInfo.seatsReferences?.length ?? 0) > 0;
   if (!hasSeatRecords && !seatReferenceUid) {
+    if (!eventType.seatsShowAttendees && !isHost) {
+      bookingInfo.attendees = [];
+      if (bookingInfo.responses && typeof bookingInfo.responses === "object" && !Array.isArray(bookingInfo.responses)) {
+        const { guests: _guests, ...responsesWithoutGuests } = bookingInfo.responses as Record<
+          string,
+          unknown
+        > & { guests?: unknown };
+        bookingInfo.responses = responsesWithoutGuests;
+      }
+    }
     return bookingInfo;
   }
 
