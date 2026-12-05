@@ -168,10 +168,7 @@ export const handleSeatsEventTypeOnBooking = async (
     if (!eventType.seatsShowAttendees && !isHost) {
       bookingInfo.attendees = [];
       if (bookingInfo.responses && typeof bookingInfo.responses === "object" && !Array.isArray(bookingInfo.responses)) {
-        const { guests: _guests, ...responsesWithoutGuests } = bookingInfo.responses as Record<
-          string,
-          unknown
-        > & { guests?: unknown };
+        const { guests: _guests, ...responsesWithoutGuests } = bookingInfo.responses as Prisma.JsonObject;
         bookingInfo.responses = responsesWithoutGuests;
       }
     }
