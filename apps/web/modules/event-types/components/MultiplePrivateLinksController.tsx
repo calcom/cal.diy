@@ -1,5 +1,5 @@
 import { useAutoAnimate } from "@formkit/auto-animate/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Controller, useFormContext } from "react-hook-form";
 
 import dayjs from "@calcom/dayjs";
@@ -42,15 +42,12 @@ export const MultiplePrivateLinksController = ({
   const [selectedType, setSelectedType] = useState<"time" | "usage">("usage");
   const [expiryDate, setExpiryDate] = useState<Date>(new Date());
   const [maxUsageCount, setMaxUsageCount] = useState<number | null>(1);
-  const [locallyModifiedLinks, setLocallyModifiedLinks] = useState<Set<string>>(() => new Set());
+  const locallyModifiedLinksRef = useRef<Set<string>>(new Set());
+  const confirmedPersistedLinksRef = useRef<Set<string>>(new Set());
 
   const markLinkLocallyModified = (linkId: string) => {
-    setLocallyModifiedLinks((prev) => {
-      if (prev.has(linkId)) return prev;
-      const next = new Set(prev);
-      next.add(linkId);
-      return next;
-    });
+    locallyModifiedLinksRef.current.add(linkId);
+    confirmedPersistedLinksRef.current.delete(linkId);
   };
 
   // Updates the form data directly when settings change
@@ -280,9 +277,21 @@ export const MultiplePrivateLinksController = ({
                 const linkDescription = getLinkDescription(val, latestUsageCount);
                 const hasServerMismatch =
                   hasLoadedPersistedLinks && hasUnsavedPrivateLinkChanges(val, latestLinkData);
+                if (hasLoadedPersistedLinks) {
+                  if (hasServerMismatch) {
+                    confirmedPersistedLinksRef.current.delete(val.link);
+                  } else {
+                    locallyModifiedLinksRef.current.delete(val.link);
+                    confirmedPersistedLinksRef.current.add(val.link);
+                  }
+                }
                 const hasUnsavedChanges =
-                  hasServerMismatch || (!hasLoadedPersistedLinks && locallyModifiedLinks.has(val.link));
-                const isConfirmedPersisted = hasLoadedPersistedLinks && !hasServerMismatch;
+                  hasServerMismatch ||
+                  (!hasLoadedPersistedLinks && locallyModifiedLinksRef.current.has(val.link));
+                const isConfirmedPersisted = hasLoadedPersistedLinks
+                  ? !hasServerMismatch
+                  : confirmedPersistedLinksRef.current.has(val.link) &&
+                    !locallyModifiedLinksRef.current.has(val.link);
 
                 return (
                   <li data-testid="add-single-use-link" className="mb-4 flex flex-col" key={val.link}>
