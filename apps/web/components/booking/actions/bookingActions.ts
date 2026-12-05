@@ -207,6 +207,8 @@ export function getAfterEventActions(context: BookingActionContext): ActionType[
 
 export function shouldShowPendingActions(context: BookingActionContext): boolean {
   const { isPending, isUpcoming, isCancelled } = context;
+  // Pending status alone drives Confirm/Reject. Event types may gain seats later;
+  // legacy pending bookings without BookingSeat rows must stay confirmable.
   return isPending && isUpcoming && !isCancelled;
 }
 
