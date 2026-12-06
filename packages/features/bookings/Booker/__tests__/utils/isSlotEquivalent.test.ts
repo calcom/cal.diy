@@ -44,4 +44,13 @@ describe("isSlotEquivalent", () => {
     const slotToCheckInIso = "invalid-date-2";
     expect(isSlotEquivalent({ slotTimeInIso, slotToCheckInIso })).toBe(true);
   });
+
+  it.each([
+    { available: "2026-11-01T01:30:00-04:00", selected: "2026-11-01T01:30:00-05:00", expected: false },
+    { available: "2026-12-06T16:00:00+05:30", selected: "2026-12-06T10:30:45Z", expected: true },
+    { available: "2026-12-31T23:30:00Z", selected: "2027-01-01T05:00:00+05:30", expected: true },
+    { available: "2026-12-06T10:30:59Z", selected: "2026-12-06T10:31:00Z", expected: false },
+  ])("compares elapsed minutes ($available, $selected)", ({ available, selected, expected }) => {
+    expect(isSlotEquivalent({ slotTimeInIso: available, slotToCheckInIso: selected })).toBe(expected);
+  });
 });

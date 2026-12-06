@@ -220,4 +220,21 @@ describe("isTimeSlotAvailable", () => {
 
     expect(result).toBe(true);
   });
+
+  it("searches the schedule around the UTC date rather than the selected timestamp's local date", () => {
+    const selected = "2027-01-01T00:30:00+14:00";
+    const available = "2026-12-31T10:30:00.000Z";
+
+    expect(
+      isTimeSlotAvailable({
+        scheduleData: {
+          slots: {
+            "2026-12-30": [{ time: available }],
+          },
+        },
+        slotToCheckInIso: selected,
+        quickAvailabilityChecks: [],
+      })
+    ).toBe(true);
+  });
 });

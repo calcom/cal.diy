@@ -91,7 +91,11 @@ export const isTimeSlotAvailable = ({
     return true;
   }
 
-  const dateInGMT = isValidISOFormat(slotToCheckInIso) ? slotToCheckInIso.split("T")[0] : null;
+  const slotTimestamp = Date.parse(slotToCheckInIso);
+  const dateInGMT =
+    isValidISOFormat(slotToCheckInIso) && Number.isFinite(slotTimestamp)
+      ? new Date(slotTimestamp).toISOString().slice(0, 10)
+      : null;
   // If the date is not in ISO format, we could erroneously consider the slot unavailable, so be on the safe side and consider it available
   // Though this could be a false positive, it's better to consider the slot available than unavailable
   if (!dateInGMT) return true;
