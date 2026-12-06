@@ -220,4 +220,28 @@ describe("isTimeSlotAvailable", () => {
 
     expect(result).toBe(true);
   });
+
+  it.each([
+    { selected: "2026-12-06T16:00:00+05:30", expected: false },
+    { selected: "2026-12-06T10:30:00Z", expected: false },
+    { selected: "2026-12-06T10:30:00.000Z", expected: false },
+    { selected: "2026-12-06T10:30:30.000Z", expected: true },
+    { selected: "2026-12-06T10:30:00+01:00", expected: true },
+  ])("matches quick availability by instant ($selected)", ({ selected, expected }) => {
+    const quickAvailabilityChecks: QuickAvailabilityCheck[] = [
+      {
+        utcStartIso: "2026-12-06T10:30:00.000Z",
+        utcEndIso: "2026-12-06T11:00:00.000Z",
+        status: "reserved",
+      },
+    ];
+
+    expect(
+      isTimeSlotAvailable({
+        scheduleData: null,
+        slotToCheckInIso: selected,
+        quickAvailabilityChecks,
+      })
+    ).toBe(expected);
+  });
 });
