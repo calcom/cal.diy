@@ -132,7 +132,40 @@ describe("getCalendarLinks", () => {
     expect(googleLink?.link).toContain(`location=${encodeURIComponent(videoCallUrl)}`);
     expect(microsoftOfficeLink?.link).toContain(`location=${encodeURIComponent(videoCallUrl)}`);
     expect(microsoftOutlookLink?.link).toContain(`location=${encodeURIComponent(videoCallUrl)}`);
+    expect(createEvent).toHaveBeenCalledWith(expect.objectContaining({ location: videoCallUrl }));
   });
+
+  it.each(["123 Main Street, Suite 4", "https://example.com/meeting?id=123&room=4"])(
+    "exports the stored booking location when video metadata is absent (%s)",
+    (location) => {
+      const result = getCalendarLinks({
+        booking: { ...baseMockBooking, location },
+        eventType: baseMockEventType,
+        t: mockT,
+      });
+
+      for (const link of result.filter((link) => link.id !== CalendarLinkType.ICS)) {
+        expect(new URL(link.link).searchParams.get("location")).toBe(location);
+      }
+      expect(createEvent).toHaveBeenCalledWith(expect.objectContaining({ location }));
+    }
+  );
+
+  it.each(["integrations:daily", "inPerson", null])(
+    "does not export unresolved locations (%s)",
+    (location) => {
+      const result = getCalendarLinks({
+        booking: { ...baseMockBooking, location },
+        eventType: baseMockEventType,
+        t: mockT,
+      });
+
+      for (const link of result.filter((link) => link.id !== CalendarLinkType.ICS)) {
+        expect(new URL(link.link).searchParams.has("location")).toBe(false);
+      }
+      expect(createEvent).toHaveBeenCalledWith(expect.not.objectContaining({ location: expect.anything() }));
+    }
+  );
 
   it("should handle custom title from dynamic event", async () => {
     const customTitle = "Custom Dynamic Title";

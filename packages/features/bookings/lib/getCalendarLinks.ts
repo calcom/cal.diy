@@ -3,6 +3,7 @@ import { createEvent } from "ics";
 import { RRule } from "rrule";
 import type { z } from "zod";
 
+import { getLocationByType } from "@calcom/app-store/locations";
 import type { Dayjs } from "@calcom/dayjs";
 import dayjs from "@calcom/dayjs";
 import type { Prisma } from "@calcom/prisma/client";
@@ -166,6 +167,12 @@ export const getCalendarLinks = ({
 }) => {
   let evtName = eventType.eventName;
   const videoCallUrl = bookingMetadataSchema.parse(booking?.metadata || {})?.videoCallUrl ?? null;
+  const storedLocation = booking.location;
+  const bookingLocation =
+    videoCallUrl ||
+    (storedLocation && !storedLocation.startsWith("integrations:") && !getLocationByType(storedLocation)
+      ? storedLocation
+      : null);
 
   if (eventType.isDynamic && booking.responses.title) {
     evtName = booking.responses.title as string;
@@ -195,7 +202,7 @@ export const getCalendarLinks = ({
     endTime,
     eventName,
     eventDescription,
-    bookingLocation: videoCallUrl ?? null,
+    bookingLocation,
     recurringEvent,
   });
 
@@ -204,7 +211,7 @@ export const getCalendarLinks = ({
     endTime,
     eventName,
     eventDescription,
-    bookingLocation: videoCallUrl,
+    bookingLocation,
   });
 
   const microsoftOutlookLink = buildMicrosoftOutlookLink({
@@ -212,7 +219,7 @@ export const getCalendarLinks = ({
     endTime,
     eventName,
     eventDescription,
-    bookingLocation: videoCallUrl,
+    bookingLocation,
   });
 
   // Generate ICS file link
@@ -223,7 +230,7 @@ export const getCalendarLinks = ({
       endTime,
       title: eventName,
       description: eventDescription ?? null,
-      location: videoCallUrl ?? null,
+      location: bookingLocation,
     });
   } catch (error) {
     console.error("Error generating ICS file", error);
