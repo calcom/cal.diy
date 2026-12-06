@@ -129,8 +129,10 @@ function buildSlotsWithDateRanges({
       ? range.start
       : startTimeWithMinNotice;
 
-    // For current day bookings, normalizing the seconds to zero to avoid issues with time calculations
-    slotStartTime = slotStartTime.set("second", 0).set("millisecond", 0);
+    // Never round below the availability start or the minimum booking notice cutoff.
+    if (slotStartTime.second() !== 0 || slotStartTime.millisecond() !== 0) {
+      slotStartTime = slotStartTime.add(1, "minute").startOf("minute");
+    }
 
     // Convert to target timezone BEFORE checking if rounding is needed
     // This ensures we check minute alignment in the local timezone, not UTC
