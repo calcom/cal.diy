@@ -10,7 +10,8 @@ concurrency:
 jobs:
   i18n:
     name: Run i18n
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    if: ${{ secrets.CI_LINGO_DOT_DEV_API_KEY != '' }}
+    runs-on: ubuntu-latest
     permissions:
       actions: write
       contents: write
@@ -27,9 +28,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
-      - uses: lingodotdev/lingo.dev@main
+      - uses: lingodotdev/lingo.dev@cee3eb86550ca4905fc99fe90786fb7523288a61 # main
         env:
           GH_TOKEN: ${{ steps.generate-token.outputs.token }}
         with:

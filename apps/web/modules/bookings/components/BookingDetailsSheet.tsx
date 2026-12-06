@@ -1,13 +1,10 @@
 "use client";
 
-import Link from "next/link";
-import { useMemo } from "react";
-import { z } from "zod";
-
 import dayjs from "@calcom/dayjs";
 import { useBookingLocation } from "@calcom/features/bookings/hooks";
 import { shouldShowFieldInCustomResponses } from "@calcom/lib/bookings/SystemField";
 import { formatPrice } from "@calcom/lib/currencyConversions";
+import { formatToLocalizedTimezone } from "@calcom/lib/dayjs";
 import { getPlaceholderAvatar } from "@calcom/lib/defaultAvatarImage";
 import { getUserAvatarUrl } from "@calcom/lib/getAvatarUrl";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
@@ -15,8 +12,8 @@ import { getEveryFreqFor } from "@calcom/lib/recurringStrings";
 import { BookingStatus } from "@calcom/prisma/enums";
 import {
   bookingMetadataSchema,
-  eventTypeBookingFields,
   EventTypeMetaDataSchema,
+  eventTypeBookingFields,
 } from "@calcom/prisma/zod-utils";
 import { trpc } from "@calcom/trpc/react";
 import type { RecurringEvent } from "@calcom/types/Calendar";
@@ -24,29 +21,35 @@ import classNames from "@calcom/ui/classNames";
 import { Avatar } from "@calcom/ui/components/avatar";
 import { Badge } from "@calcom/ui/components/badge";
 import { Button } from "@calcom/ui/components/button";
-import { Icon } from "@calcom/ui/components/icon";
+import { SegmentedControl } from "@calcom/ui/components/segmented-control";
 import {
   Sheet,
-  SheetContent,
   SheetBody,
-  SheetHeader,
+  SheetContent,
   SheetFooter,
+  SheetHeader,
   SheetTitle,
 } from "@calcom/ui/components/sheet";
-
+import { Tooltip } from "@calcom/ui/components/tooltip";
+import { ExternalLinkIcon, RepeatIcon } from "@coss/ui/icons";
 import assignmentReasonBadgeTitleMap from "@lib/booking/assignmentReasonBadgeTitleMap";
-
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import type { z } from "zod";
 import { AcceptBookingButton } from "../../../components/booking/AcceptBookingButton";
-import { RejectBookingButton } from "../../../components/booking/RejectBookingButton";
 import { BookingActionsDropdown } from "../../../components/booking/actions/BookingActionsDropdown";
 import { BookingActionsStoreProvider } from "../../../components/booking/actions/BookingActionsStoreProvider";
+import { RejectBookingButton } from "../../../components/booking/RejectBookingButton";
 import type { BookingListingStatus } from "../../../components/booking/types";
 import { usePaymentStatus } from "../hooks/usePaymentStatus";
 import { useBookingDetailsSheetStore } from "../store/bookingDetailsSheetStore";
 import type { BookingOutput } from "../types";
+import {
+  checkSheetActive,
+  createBookingSheetKeydownHandler,
+} from "../lib/bookingSheetKeyboardHandler";
 import { JoinMeetingButton } from "./JoinMeetingButton";
-import { BookingHistory } from "@calcom/web/modules/booking-audit/components/BookingHistory";
-import { SegmentedControl } from "@calcom/ui/components/segmented-control";
+
 type BookingMetaData = z.infer<typeof bookingMetadataSchema>;
 
 interface BookingDetailsSheetProps {
@@ -65,14 +68,25 @@ export function BookingDetailsSheet({
   bookingAuditEnabled = false,
 }: BookingDetailsSheetProps) {
   const booking = useBookingDetailsSheetStore((state) => state.getSelectedBooking());
+  const selectedBookingUid = useBookingDetailsSheetStore((state) => state.selectedBookingUid);
+  const lastBookingRef = useRef<BookingOutput | null>(null);
 
-  // Return null if no booking is selected (sheet is closed)
-  if (!booking) return null;
+  if (booking) {
+    lastBookingRef.current = booking;
+  }
+
+  if (!selectedBookingUid) {
+    lastBookingRef.current = null;
+  }
+
+  const displayBooking = booking ?? lastBookingRef.current;
+
+  if (!displayBooking) return null;
 
   return (
     <BookingActionsStoreProvider>
       <BookingDetailsSheetInner
-        booking={booking}
+        booking={displayBooking}
         userTimeZone={userTimeZone}
         userTimeFormat={userTimeFormat}
         userId={userId}
@@ -93,19 +107,32 @@ interface BookingDetailsSheetInnerProps {
 }
 
 function useActiveSegment(bookingAuditEnabled: boolean) {
-  const [activeSegment, setActiveSegmentInStore] = useBookingDetailsSheetStore((state) => [state.activeSegment, state.setActiveSegment]);
+  const [activeSegment, setActiveSegmentInStore] = useBookingDetailsSheetStore(
+    (state) => [state.activeSegment, state.setActiveSegment]
+  );
 
-  const getDerivedActiveSegment = ({ activeSegment, bookingAuditEnabled }: { activeSegment: "info" | "history" | null, bookingAuditEnabled: boolean }) => {
+  const getDerivedActiveSegment = ({
+    activeSegment,
+    bookingAuditEnabled,
+  }: {
+    activeSegment: "info" | "history" | null;
+    bookingAuditEnabled: boolean;
+  }) => {
     if (!bookingAuditEnabled && activeSegment === "history") {
       return "info";
     }
     return activeSegment ?? "info";
-  }
+  };
 
-  const derivedActiveSegment = getDerivedActiveSegment({ activeSegment, bookingAuditEnabled });
+  const derivedActiveSegment = getDerivedActiveSegment({
+    activeSegment,
+    bookingAuditEnabled,
+  });
 
   const setDerivedActiveSegment = (segment: "info" | "history") => {
-    setActiveSegmentInStore(getDerivedActiveSegment({ activeSegment: segment, bookingAuditEnabled }));
+    setActiveSegmentInStore(
+      getDerivedActiveSegment({ activeSegment: segment, bookingAuditEnabled })
+    );
   };
 
   return [derivedActiveSegment, setDerivedActiveSegment] as const;
@@ -120,16 +147,18 @@ function BookingDetailsSheetInner({
   bookingAuditEnabled = false,
 }: BookingDetailsSheetInnerProps) {
   const { t } = useLocale();
-  const [activeSegment, setActiveSegment] = useActiveSegment(bookingAuditEnabled);
+  const [activeSegment, setActiveSegment] =
+    useActiveSegment(bookingAuditEnabled);
 
   // Fetch additional booking details for reschedule information
-  const { data: bookingDetails } = trpc.viewer.bookings.getBookingDetails.useQuery(
-    { uid: booking.uid },
-    {
-      // Keep data fresh but don't refetch too aggressively
-      staleTime: 5 * 60 * 1000, // 5 minutes
-    }
-  );
+  const { data: bookingDetails } =
+    trpc.viewer.bookings.getBookingDetails.useQuery(
+      { uid: booking.uid },
+      {
+        // Keep data fresh but don't refetch too aggressively
+        staleTime: 5 * 60 * 1000, // 5 minutes
+      }
+    );
 
   // Get navigation state from the store in a single selector
   const navigation = useBookingDetailsSheetStore((state) => {
@@ -144,23 +173,57 @@ function BookingDetailsSheetInner({
       isTransitioning: state.isTransitioning,
       setSelectedBookingUid: state.setSelectedBookingUid,
       setActiveSegment: state.setActiveSegment,
-      canGoNext: hasNextInArray || (isLastInArray && state.capabilities?.canNavigateToNextPeriod()),
-      canGoPrev: hasPreviousInArray || (isFirstInArray && state.capabilities?.canNavigateToPreviousPeriod()),
+      canGoNext:
+        hasNextInArray ||
+        (isLastInArray && state.capabilities?.canNavigateToNextPeriod()),
+      canGoPrev:
+        hasPreviousInArray ||
+        (isFirstInArray && state.capabilities?.canNavigateToPreviousPeriod()),
     };
   });
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     navigation.setSelectedBookingUid(null);
     navigation.setActiveSegment(null);
-  };
+  }, [navigation.setSelectedBookingUid, navigation.setActiveSegment]);
 
-  const handleNext = () => {
+  const handleNext = useCallback(() => {
     navigation.navigateNext();
-  };
+  }, [navigation.navigateNext]);
 
-  const handlePrevious = () => {
+  const handlePrevious = useCallback(() => {
     navigation.navigatePrevious();
-  };
+  }, [navigation.navigatePrevious]);
+
+  const joinButtonWrapperRef = useRef<HTMLDivElement>(null);
+  const sheetContentRef = useRef<HTMLDivElement>(null);
+
+  const isSheetActive = useCallback(
+    () => checkSheetActive(sheetContentRef.current, document.activeElement),
+    []
+  );
+
+  useEffect(() => {
+    const handleKeyDown = createBookingSheetKeydownHandler({
+      isSheetActive,
+      canGoPrev: navigation.canGoPrev,
+      canGoNext: navigation.canGoNext,
+      isTransitioning: navigation.isTransitioning,
+      handlePrevious,
+      handleNext,
+      getJoinLink: () => joinButtonWrapperRef.current?.querySelector("a"),
+    });
+
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => document.removeEventListener("keydown", handleKeyDown, true);
+  }, [
+    navigation.canGoPrev,
+    navigation.canGoNext,
+    navigation.isTransitioning,
+    handleNext,
+    handlePrevious,
+    isSheetActive,
+  ]);
 
   const startTime = dayjs(booking.startTime).tz(userTimeZone);
   const endTime = dayjs(booking.endTime).tz(userTimeZone);
@@ -189,42 +252,39 @@ function BookingDetailsSheetInner({
 
   const isPending = booking.status === BookingStatus.PENDING;
 
-  const parsedMetadata = bookingMetadataSchema.safeParse(booking.metadata ?? null);
+  const parsedMetadata = bookingMetadataSchema.safeParse(
+    booking.metadata ?? null
+  );
   const bookingMetadata = parsedMetadata.success ? parsedMetadata.data : null;
 
   const recurringInfo =
     booking.recurringEventId && booking.eventType?.recurringEvent
       ? {
-        count: booking.eventType.recurringEvent.count,
-        recurringEvent: booking.eventType.recurringEvent,
-      }
+          count: booking.eventType.recurringEvent.count,
+          recurringEvent: booking.eventType.recurringEvent,
+        }
       : null;
 
-  const customResponses = booking.responses
-    ? Object.entries(booking.responses as Record<string, unknown>)
-      .filter(([fieldName]) => shouldShowFieldInCustomResponses(fieldName))
-      .map(([question, answer]) => [question, answer] as [string, unknown])
-    : [];
+  const responses = (booking.responses ?? {}) as Record<string, unknown>;
 
-  const reason = booking.assignmentReason?.[0];
+  const reason =
+    booking.assignmentReasonSortedByCreatedAt?.[booking.assignmentReasonSortedByCreatedAt.length - 1];
   const reasonTitle = reason && assignmentReasonBadgeTitleMap(reason.reasonEnum);
 
   return (
     <Sheet open={true} onOpenChange={handleClose} modal={false}>
       <SheetContent
-        className="overflow-y-auto"
+        ref={sheetContentRef}
+        className="overflow-y-auto pb-0 sm:pb-0"
         hideOverlay
         onInteractOutside={(e) => {
-          // Check if the click is on a booking list item
           const target = e.target as HTMLElement;
-          const isBookingListItem = target.closest("[data-booking-list-item]");
+          const isBookingItem =
+            target.closest("[data-booking-list-item]") || target.closest("[data-booking-calendar-event]");
 
-          if (isBookingListItem) {
-            // Prevent closing when clicking a booking list item
-            // The item's onClick will handle opening the sheet with the new booking
+          if (isBookingItem) {
             e.preventDefault();
           }
-          // If clicking elsewhere, allow the default behavior (close the sheet)
         }}>
         <SheetHeader showCloseButton={false} className="mt-0 w-full">
           <div className="flex items-center justify-between gap-x-4">
@@ -237,38 +297,65 @@ function BookingDetailsSheetInner({
               />
             </div>
             <div className="flex gap-2">
-              <Button
-                variant="icon"
-                size="sm"
-                color="secondary"
-                StartIcon="chevron-up"
-                disabled={!navigation.canGoPrev || navigation.isTransitioning}
-                onClick={(e) => {
-                  e.preventDefault();
-                  handlePrevious();
-                }}
-              />
-              <Button
-                variant="icon"
-                size="sm"
-                color="secondary"
-                StartIcon="chevron-down"
-                disabled={!navigation.canGoNext || navigation.isTransitioning}
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleNext();
-                }}
-              />
-              <Button
-                variant="icon"
-                size="sm"
-                color="secondary"
-                StartIcon="x"
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleClose();
-                }}
-              />
+              <Tooltip
+                content={
+                  <div className="flex items-center gap-1.5">
+                    <span>{t("previous_shortcut")}</span>
+                  </div>
+                }
+              >
+                <Button
+                  variant="icon"
+                  size="sm"
+                  color="secondary"
+                  StartIcon="chevron-up"
+                  tabIndex={-1}
+                  disabled={!navigation.canGoPrev || navigation.isTransitioning}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handlePrevious();
+                  }}
+                />
+              </Tooltip>
+              <Tooltip
+                content={
+                  <div className="flex items-center gap-1.5">
+                    <span>{t("next_shortcut")}</span>
+                  </div>
+                }
+              >
+                <Button
+                  variant="icon"
+                  size="sm"
+                  color="secondary"
+                  StartIcon="chevron-down"
+                  tabIndex={-1}
+                  disabled={!navigation.canGoNext || navigation.isTransitioning}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleNext();
+                  }}
+                />
+              </Tooltip>
+              <Tooltip
+                content={
+                  <div className="flex items-center gap-1.5">
+                    <span>{t("close_shortcut")}</span>
+                  </div>
+                }
+              >
+                <Button
+                  variant="icon"
+                  size="sm"
+                  color="secondary"
+                  StartIcon="x"
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleClose();
+                  }}
+                />
+              </Tooltip>
             </div>
           </div>
         </SheetHeader>
@@ -276,15 +363,18 @@ function BookingDetailsSheetInner({
         <SheetBody className="-mt-3">
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-1">
-              <SheetTitle className="text-emphasis flex items-center gap-3 text-xl font-semibold">
-                <div className="bg-emphasis w-0.5 shrink-0 self-stretch rounded-lg"></div>
-                <span>{booking.title}</span>
+              <SheetTitle className="flex items-center gap-3 font-semibold text-emphasis text-xl">
+                <div className="w-0.5 shrink-0 self-stretch rounded-lg bg-emphasis"></div>
+                <span data-testid="booking-sheet-title">{booking.title}</span>
               </SheetTitle>
             </div>
 
             {bookingAuditEnabled && (
               <SegmentedControl
-                data={[{ value: "info", label: t("info") }, { value: "history", label: t("history") }]}
+                data={[
+                  { value: "info", label: t("info") },
+                  { value: "history", label: t("history") },
+                ]}
                 value={activeSegment}
                 onChange={(value) => setActiveSegment(value)}
               />
@@ -317,14 +407,19 @@ function BookingDetailsSheetInner({
 
                 <AssignmentReasonSection booking={booking} />
 
-                {booking.payment?.[0] && <PaymentSection booking={booking} payment={booking.payment[0]} />}
+                {booking.payment?.[0] && (
+                  <PaymentSection
+                    booking={booking}
+                    payment={booking.payment[0]}
+                  />
+                )}
 
                 <SlotsSection booking={booking} />
 
                 <AdditionalNotesSection booking={booking} />
 
                 <CustomQuestionsSection
-                  customResponses={customResponses}
+                  responses={responses}
                   bookingFields={booking.eventType?.bookingFields}
                 />
 
@@ -332,13 +427,11 @@ function BookingDetailsSheetInner({
               </>
             )}
 
-            {bookingAuditEnabled && activeSegment === "history" && (
-              <BookingHistory bookingUid={booking.uid} />
-            )}
+            {/* Booking history removed (enterprise) */}
           </div>
         </SheetBody>
 
-        <SheetFooter className="bg-muted border-subtle -mx-4 -mb-4 border-t pt-0 sm:-mx-6 sm:-my-6">
+        <SheetFooter className="bg-muted border-subtle -mx-4 border-t pt-0 sm:-mx-6">
           <div className="flex w-full min-w-0 flex-row flex-wrap items-center justify-end gap-2 px-4 pb-4 pt-4">
             {isPending ? (
               <>
@@ -357,18 +450,29 @@ function BookingDetailsSheetInner({
               </>
             ) : (
               !booking.rescheduled && (
-                <JoinMeetingButton
-                  location={booking.location}
-                  metadata={booking.metadata}
-                  bookingStatus={booking.status}
-                />
+                <Tooltip
+                  content={
+                    <div className="flex items-center gap-1.5">
+                      <span>{t("join_shortcut")}</span>
+                    </div>
+                  }
+                >
+                  <div ref={joinButtonWrapperRef}>
+                    <JoinMeetingButton
+                      location={booking.location}
+                      metadata={booking.metadata}
+                      bookingStatus={booking.status}
+                    />
+                  </div>
+                </Tooltip>
               )
             )}
 
             <BookingActionsDropdown
               booking={{
                 ...booking,
-                listingStatus: booking.status.toLowerCase() as BookingListingStatus,
+                listingStatus:
+                  booking.status.toLowerCase() as BookingListingStatus,
                 recurringInfo: undefined,
                 loggedInUser: {
                   userId,
@@ -406,7 +510,7 @@ function WhenSection({
   return (
     <Section title={t("when")}>
       {previousBooking?.startTime && previousBooking?.endTime && (
-        <div className="text-default flex flex-col text-sm line-through opacity-60">
+        <div className="flex flex-col text-default text-sm line-through opacity-60">
           <DisplayTimestamp
             startTime={previousBooking.startTime}
             endTime={previousBooking.endTime}
@@ -416,10 +520,15 @@ function WhenSection({
       )}
       <div
         className={classNames(
-          "text-emphasis flex flex-col text-sm font-medium",
+          "flex flex-col font-medium text-emphasis text-sm",
           rescheduled && "line-through"
-        )}>
-        <DisplayTimestamp startTime={startTime} endTime={endTime} timeZone={timeZone} />
+        )}
+      >
+        <DisplayTimestamp
+          startTime={startTime}
+          endTime={endTime}
+          timeZone={timeZone}
+        />
       </div>
     </Section>
   );
@@ -434,14 +543,20 @@ function DisplayTimestamp({
   endTime: Date | dayjs.Dayjs;
   timeZone?: string;
 }) {
+  const {
+    i18n: { language },
+  } = useLocale();
   const start = startTime instanceof Date ? dayjs(startTime).tz(timeZone) : startTime;
   const end = endTime instanceof Date ? dayjs(endTime).tz(timeZone) : endTime;
+  const localizedTimezone = timeZone
+    ? (formatToLocalizedTimezone(start, language, timeZone) ?? timeZone)
+    : start.format("Z");
 
   return (
     <>
       <span>{start.format("dddd, MMMM D, YYYY")}</span>
       <span>
-        {start.format("h:mma")} - {end.format("h:mma")} ({timeZone || start.format("Z")})
+        {start.format("h:mma")} - {end.format("h:mma")} ({localizedTimezone})
       </span>
     </>
   );
@@ -459,13 +574,16 @@ function WhoSection({ booking }: { booking: BookingOutput }) {
               imageSrc={
                 booking.user.avatarUrl
                   ? getUserAvatarUrl(booking.user)
-                  : getPlaceholderAvatar(null, booking.user.name || booking.user.email)
+                  : getPlaceholderAvatar(
+                      null,
+                      booking.user.name || booking.user.email
+                    )
               }
               alt={booking.user.name || booking.user.email || ""}
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <p className="text-emphasis truncate text-sm leading-[1.2]">
+                <p className="truncate text-emphasis text-sm leading-[1.2]">
                   {booking.eventType?.hideOrganizerEmail
                     ? booking.user.name || t("organizer")
                     : booking.user.name || booking.user.email}
@@ -475,14 +593,20 @@ function WhoSection({ booking }: { booking: BookingOutput }) {
                 </Badge>
               </div>
               {!booking.eventType?.hideOrganizerEmail && (
-                <p className="text-default truncate text-sm leading-[1.2]">{booking.user.email}</p>
+                <p className="truncate text-default text-sm leading-[1.2]">
+                  {booking.user.email}
+                </p>
               )}
             </div>
           </div>
         )}
 
         {booking.attendees.map((attendee, idx) => {
-          const name = attendee.user?.name || attendee.name || attendee.user?.email || attendee.email;
+          const name =
+            attendee.user?.name ||
+            attendee.name ||
+            attendee.user?.email ||
+            attendee.email;
           return (
             <div key={idx} className="flex items-center gap-4">
               <Avatar
@@ -496,6 +620,9 @@ function WhoSection({ booking }: { booking: BookingOutput }) {
               />
               <div className="min-w-0 flex-1">
                 <p className="text-emphasis truncate text-sm leading-[1.2]">{name}</p>
+                {attendee.phoneNumber && (
+                  <p className="text-default truncate text-sm leading-[1.2]">{attendee.phoneNumber}</p>
+                )}
                 <p className="text-default truncate text-sm leading-[1.2]">{attendee.email}</p>
               </div>
             </div>
@@ -506,7 +633,13 @@ function WhoSection({ booking }: { booking: BookingOutput }) {
   );
 }
 
-function WhereSection({ booking, meta }: { booking: BookingOutput; meta: BookingMetaData | null }) {
+function WhereSection({
+  booking,
+  meta,
+}: {
+  booking: BookingOutput;
+  meta: BookingMetaData | null;
+}) {
   const { t } = useLocale();
 
   const { locationToDisplay, provider, isLocationURL } = useBookingLocation({
@@ -544,12 +677,15 @@ function WhereSection({ booking, meta }: { booking: BookingOutput; meta: Booking
           />
         )}
         <div className="flex min-w-0 items-baseline gap-1">
-          <span className="text-emphasis shrink-0 font-medium">{provider?.label}:</span>
+          <span className="shrink-0 font-medium text-emphasis">
+            {provider?.label}:
+          </span>
           <a
             href={locationToDisplay}
             target="_blank"
             rel="noopener noreferrer"
-            className="truncate text-blue-600 hover:underline">
+            className="truncate text-blue-600 hover:underline"
+          >
             {locationToDisplay}
           </a>
         </div>
@@ -571,7 +707,7 @@ function RecurringInfoSection({
 
   return (
     <Section title={t("recurring_event")}>
-      <p className="text-emphasis text-sm font-medium">
+      <p className="font-medium text-emphasis text-sm">
         {getEveryFreqFor({
           t,
           recurringEvent: recurringInfo.recurringEvent,
@@ -585,19 +721,26 @@ function RecurringInfoSection({
 function AssignmentReasonSection({ booking }: { booking: BookingOutput }) {
   const { t } = useLocale();
 
-  if (!booking.assignmentReason || booking.assignmentReason.length === 0) {
+  if (
+    !booking.assignmentReasonSortedByCreatedAt ||
+    booking.assignmentReasonSortedByCreatedAt.length === 0
+  ) {
     return null;
   }
 
-  // we fetch only one assignment reason.
-  const reason = booking.assignmentReason[0];
+  const reason =
+    booking.assignmentReasonSortedByCreatedAt[
+      booking.assignmentReasonSortedByCreatedAt.length - 1
+    ];
   if (!reason.reasonString) {
     return null;
   }
 
   return (
     <Section title={t("assignment_reason")}>
-      <div className="text-emphasis text-sm font-medium">{reason.reasonString}</div>
+      <div className="font-medium text-emphasis text-sm">
+        {reason.reasonString}
+      </div>
     </Section>
   );
 }
@@ -615,7 +758,9 @@ function PaymentSection({
   const parsedEventTypeMetadata = booking.eventType?.metadata
     ? EventTypeMetaDataSchema.safeParse(booking.eventType.metadata)
     : null;
-  const eventTypeMetadata = parsedEventTypeMetadata?.success ? parsedEventTypeMetadata.data : null;
+  const eventTypeMetadata = parsedEventTypeMetadata?.success
+    ? parsedEventTypeMetadata.data
+    : null;
 
   const refundPolicy = eventTypeMetadata?.apps?.stripe?.refundPolicy;
   const refundDaysCount = eventTypeMetadata?.apps?.stripe?.refundDaysCount;
@@ -634,8 +779,10 @@ function PaymentSection({
 
   return (
     <Section title={t("payment")}>
-      <p className="text-emphasis text-sm font-medium">{formattedPrice}</p>
-      {paymentStatusMessage && <p className="text-subtle text-xs">{paymentStatusMessage}</p>}
+      <p className="font-medium text-emphasis text-sm">{formattedPrice}</p>
+      {paymentStatusMessage && (
+        <p className="text-subtle text-xs">{paymentStatusMessage}</p>
+      )}
     </Section>
   );
 }
@@ -656,61 +803,49 @@ function SlotsSection({ booking }: { booking: BookingOutput }) {
 
   return (
     <Section title={t("slots")}>
-      <p className="text-emphasis text-sm font-medium">{t("slots_taken", { takenSeats, totalSeats })}</p>
+      <p className="font-medium text-emphasis text-sm">
+        {t("slots_taken", { takenSeats, totalSeats })}
+      </p>
     </Section>
   );
 }
 
 function CustomQuestionsSection({
-  customResponses,
+  responses,
   bookingFields: rawBookingFields,
 }: {
-  customResponses: [string, unknown][];
+  responses: Record<string, unknown>;
   bookingFields?: unknown;
 }) {
   const { t } = useLocale();
 
-  // Parse and memoize booking fields
   const bookingFields = useMemo(() => {
     if (!rawBookingFields) return undefined;
     const parsed = eventTypeBookingFields.safeParse(rawBookingFields);
     return parsed.success ? parsed.data : undefined;
   }, [rawBookingFields]);
 
-  // Filter out responses with falsy answers or empty arrays
-  const validResponses = useMemo(
-    (): [string, unknown][] =>
-      customResponses.filter(([, answer]) => {
-        if (!answer) return false;
-        if (Array.isArray(answer) && answer.length === 0) return false;
-        return true;
-      }),
-    [customResponses]
-  );
-
-  // Memoize field label lookups
-  const fieldLabels = useMemo(() => {
-    if (!bookingFields) return new Map<string, string>();
-
-    return new Map<string, string>(
-      bookingFields.map(
-        (field) => [field.name, field.label || t(field.defaultLabel || field.name)] as [string, string]
-      )
-    );
-  }, [bookingFields, t]);
-
-  if (validResponses.length === 0) {
+  if (!bookingFields) {
     return null;
   }
 
   return (
     <>
-      {validResponses.map(([fieldName, answer], idx) => {
-        const fieldNameStr = String(fieldName);
-        const title: string = fieldLabels.get(fieldNameStr) ?? fieldNameStr;
+      {bookingFields.map((field) => {
+        if (!field) return null;
+        if (!shouldShowFieldInCustomResponses(field.name)) return null;
+
+        const answer = responses[field.name];
+        if (!answer) return null;
+        if (Array.isArray(answer) && answer.length === 0) return null;
+
+        const label = field.label || t(field.defaultLabel || field.name);
+
         return (
-          <Section key={idx} title={title}>
-            <p className="text-emphasis text-sm font-medium">{String(answer)}</p>
+          <Section key={field.name} title={label}>
+            <p className="font-medium text-emphasis text-sm">
+              {field.type === "boolean" ? (answer ? t("yes") : t("no")) : String(answer)}
+            </p>
           </Section>
         );
       })}
@@ -733,7 +868,8 @@ function OldRescheduledBookingInfo({
     return null;
   }
 
-  const cancellationReason = booking.cancellationReason || booking.rejectionReason;
+  const cancellationReason =
+    booking.cancellationReason || booking.rejectionReason;
   const rescheduledBy = booking.rescheduledBy;
   const cancelledBy = booking.cancelledBy;
 
@@ -742,26 +878,28 @@ function OldRescheduledBookingInfo({
       {rescheduledToBooking?.uid && (
         <Section title={t("rescheduled")}>
           <Link href={`/booking/${rescheduledToBooking.uid}`}>
-            <div className="text-default flex items-center gap-1 text-sm underline">
+            <div className="flex items-center gap-1 text-default text-sm underline">
               {t("view_booking")}
-              <Icon name="external-link" className="h-4 w-4" />
+              <ExternalLinkIcon className="h-4 w-4" />
             </div>
           </Link>
         </Section>
       )}
       {rescheduledBy && (
         <Section title={t("rescheduled_by")}>
-          <p className="text-emphasis text-sm font-medium">{rescheduledBy}</p>
+          <p className="font-medium text-emphasis text-sm">{rescheduledBy}</p>
         </Section>
       )}
       {cancellationReason && (
         <Section title={t("reason")}>
-          <p className="text-emphasis whitespace-pre-wrap text-sm font-medium">{cancellationReason}</p>
+          <p className="whitespace-pre-wrap font-medium text-emphasis text-sm">
+            {cancellationReason}
+          </p>
         </Section>
       )}
       {cancelledBy && (
         <Section title={t("cancelled_by")}>
-          <p className="text-emphasis text-sm font-medium">{cancelledBy}</p>
+          <p className="font-medium text-emphasis text-sm">{cancelledBy}</p>
         </Section>
       )}
     </>
@@ -777,23 +915,28 @@ function NewRescheduledBookingInfo({ booking }: { booking: BookingOutput }) {
     return null;
   }
 
-  const cancellationReason = booking.cancellationReason || booking.rejectionReason;
+  const cancellationReason =
+    booking.cancellationReason || booking.rejectionReason;
   const rescheduledBy = booking.rescheduler;
 
   return (
     <>
       <Section title={t("rescheduled_by")}>
-        {rescheduledBy && <p className="text-emphasis text-sm font-medium">{rescheduledBy}</p>}
+        {rescheduledBy && (
+          <p className="font-medium text-emphasis text-sm">{rescheduledBy}</p>
+        )}
         <Link href={`/booking/${booking.fromReschedule}`}>
-          <div className="text-default flex items-center gap-1 text-sm underline">
+          <div className="flex items-center gap-1 text-default text-sm underline">
             {t("original_booking")}
-            <Icon name="external-link" className="h-4 w-4" />
+            <ExternalLinkIcon className="h-4 w-4" />
           </div>
         </Link>
       </Section>
       {cancellationReason && (
         <Section title={t("reschedule_reason")}>
-          <p className="text-emphasis whitespace-pre-wrap text-sm font-medium">{cancellationReason}</p>
+          <p className="whitespace-pre-wrap font-medium text-emphasis text-sm">
+            {cancellationReason}
+          </p>
         </Section>
       )}
     </>
@@ -805,14 +948,17 @@ function CancelledBookingInfo({ booking }: { booking: BookingOutput }) {
   const { t } = useLocale();
 
   // Only show for cancelled/rejected bookings that were NOT rescheduled
-  const isCancelled = booking.status === BookingStatus.CANCELLED || booking.status === BookingStatus.REJECTED;
+  const isCancelled =
+    booking.status === BookingStatus.CANCELLED ||
+    booking.status === BookingStatus.REJECTED;
   const wasRescheduled = booking.rescheduled === true;
 
   if (!isCancelled || wasRescheduled) {
     return null;
   }
 
-  const cancellationReason = booking.cancellationReason || booking.rejectionReason;
+  const cancellationReason =
+    booking.cancellationReason || booking.rejectionReason;
   const cancelledBy = booking.cancelledBy;
 
   if (!cancellationReason && !cancelledBy) {
@@ -823,12 +969,14 @@ function CancelledBookingInfo({ booking }: { booking: BookingOutput }) {
     <>
       {cancelledBy && (
         <Section title={t("cancelled_by")}>
-          <p className="text-emphasis text-sm font-medium">{cancelledBy}</p>
+          <p className="font-medium text-emphasis text-sm">{cancelledBy}</p>
         </Section>
       )}
       {cancellationReason && (
         <Section title={t("reason")}>
-          <p className="text-emphasis whitespace-pre-wrap text-sm font-medium">{cancellationReason}</p>
+          <p className="whitespace-pre-wrap font-medium text-emphasis text-sm">
+            {cancellationReason}
+          </p>
         </Section>
       )}
     </>
@@ -844,7 +992,9 @@ function AdditionalNotesSection({ booking }: { booking: BookingOutput }) {
 
   return (
     <Section title={t("additional_notes")}>
-      <p className="text-emphasis whitespace-pre-wrap text-sm font-medium">{booking.description}</p>
+      <p className="whitespace-pre-wrap font-medium text-emphasis text-sm">
+        {booking.description}
+      </p>
     </Section>
   );
 }
@@ -873,7 +1023,9 @@ function BookingHeaderBadges({
           {reasonTitle}
         </Badge>
       )}
-      {booking.eventType.team && <Badge variant="gray">{booking.eventType.team.name}</Badge>}
+      {booking.eventType.team && (
+        <Badge variant="gray">{booking.eventType.team.name}</Badge>
+      )}
       {booking.paid && !payment ? (
         <Badge variant="orange">{t("error_collecting_card")}</Badge>
       ) : booking.paid ? (
@@ -883,7 +1035,7 @@ function BookingHeaderBadges({
       ) : null}
       {recurringInfo && (
         <Badge variant="gray">
-          <Icon name="repeat" className="mr-1 h-3 w-3" />
+          <RepeatIcon className="mr-1 h-3 w-3" />
           {recurringInfo.count}
         </Badge>
       )}
@@ -908,7 +1060,9 @@ function TrackingSection({
     return null;
   }
 
-  const utmEntries = Object.entries(tracking).filter(([_, value]) => Boolean(value));
+  const utmEntries = Object.entries(tracking).filter(([_, value]) =>
+    Boolean(value)
+  );
 
   if (utmEntries.length === 0) {
     return null;
@@ -920,7 +1074,9 @@ function TrackingSection({
         {utmEntries.map(([key, value]) => (
           <div key={key} className="mb-1 last:mb-0">
             <span className="font-medium">{key}</span>:{" "}
-            <code className="bg-subtle text-default rounded px-1 py-0.5 font-mono text-xs">{value}</code>
+            <code className="rounded bg-subtle px-1 py-0.5 font-mono text-default text-xs">
+              {value}
+            </code>
           </div>
         ))}
       </div>
@@ -939,7 +1095,7 @@ function Section({
 }) {
   return (
     <div className={classNames("flex flex-col gap-1", className)}>
-      <h3 className="text-subtle text-xs font-medium">{title}</h3>
+      <h3 className="font-medium text-subtle text-xs">{title}</h3>
       {children}
     </div>
   );

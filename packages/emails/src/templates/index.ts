@@ -1,4 +1,3 @@
-export * from "@calcom/app-store/routing-forms/emails/components";
 export { AdminOAuthClientNotificationEmail } from "./AdminOAuthClientNotificationEmail";
 export { AdminOrganizationNotificationEmail } from "./AdminOrganizationNotificationEmail";
 export { AttendeeAddGuestsEmail } from "./AttendeeAddGuestsEmail";
@@ -14,8 +13,6 @@ export { AttendeeUpdatedEmail } from "./AttendeeUpdatedEmail";
 export { AttendeeWasRequestedToRescheduleEmail } from "./AttendeeWasRequestedToRescheduleEmail";
 export { BookingRedirectEmailNotification } from "./BookingRedirectEmailNotification";
 export { BrokenIntegrationEmail } from "./BrokenIntegrationEmail";
-export { CreditBalanceLimitReachedEmail } from "./CreditBalanceLimitReachedEmail";
-export { CreditBalanceLowWarningEmail } from "./CreditBalanceLowWarningEmail";
 export { DailyVideoDownloadRecordingEmail } from "./DailyVideoDownloadRecordingEmail";
 export { DailyVideoDownloadTranscriptEmail } from "./DailyVideoDownloadTranscriptEmail";
 export { DisabledAppEmail } from "./DisabledAppEmail";
@@ -41,8 +38,6 @@ export { OrganizerRequestedToRescheduleEmail } from "./OrganizerRequestedToResch
 export { OrganizerRequestReminderEmail } from "./OrganizerRequestReminderEmail";
 export { OrganizerRescheduledEmail } from "./OrganizerRescheduledEmail";
 export { OrganizerScheduledEmail } from "./OrganizerScheduledEmail";
-export { ProrationInvoiceEmail } from "./ProrationInvoiceEmail";
-export { ProrationReminderEmail } from "./ProrationReminderEmail";
 export { SlugReplacementEmail } from "./SlugReplacementEmail";
 export { TeamInviteEmail } from "./TeamInviteEmail";
 export { VerifyAccountEmail } from "./VerifyAccountEmail";

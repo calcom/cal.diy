@@ -1,28 +1,26 @@
 // We do not need to worry about importing framer-motion here as it is lazy imported in Booker.
-import * as HoverCard from "@radix-ui/react-hover-card";
-import { AnimatePresence, m } from "framer-motion";
-import { useMemo } from "react";
 
 import { getPaymentAppData } from "@calcom/app-store/_utils/payments/getPaymentAppData";
 import { useIsPlatform } from "@calcom/atoms/hooks/useIsPlatform";
 import dayjs from "@calcom/dayjs";
 import type { IOutOfOfficeData } from "@calcom/features/availability/lib/getUserAvailability";
 import { useBookerStoreContext } from "@calcom/features/bookings/Booker/BookerStoreProvider";
-import { OutOfOfficeInSlots } from "./OutOfOfficeInSlots";
-import type { IUseBookingLoadingStates } from "../hooks/useBookings";
-import type { BookerEvent } from "@calcom/features/bookings/types";
-import type { Slot } from "@calcom/features/schedules/lib/use-schedule/types";
+import { useBookerTime } from "@calcom/features/bookings/Booker/hooks/useBookerTime";
+import { getQueryParam } from "@calcom/features/bookings/Booker/utils/query-param";
+import { useCheckOverlapWithOverlay } from "@calcom/features/bookings/lib/useCheckOverlapWithOverlay";
+import type { BookerEvent, Slots } from "@calcom/features/bookings/types";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { localStorage } from "@calcom/lib/webstorage";
 import classNames from "@calcom/ui/classNames";
 import { Button } from "@calcom/ui/components/button";
-import { Icon } from "@calcom/ui/components/icon";
 import { SkeletonText } from "@calcom/ui/components/skeleton";
-
-import { useBookerTime } from "@calcom/features/bookings/Booker/hooks/useBookerTime";
-import { getQueryParam } from "@calcom/features/bookings/Booker/utils/query-param";
-import { useCheckOverlapWithOverlay } from "@calcom/features/bookings/lib/useCheckOverlapWithOverlay";
-import type { Slots } from "@calcom/features/bookings/types";
+import { CalendarX2Icon } from "@coss/ui/icons";
+import * as HoverCard from "@radix-ui/react-hover-card";
+import { AnimatePresence, m } from "framer-motion";
+import { useMemo } from "react";
+import type { Slot } from "~/schedules/lib/types";
+import type { IUseBookingLoadingStates } from "../hooks/useBookings";
+import { OutOfOfficeInSlots } from "./OutOfOfficeInSlots";
 import { SeatsAvailabilityText } from "./SeatsAvailabilityText";
 
 type TOnTimeSelect = (
@@ -129,11 +127,12 @@ const SlotItem = ({
 
   const selectedTimeslot = useBookerStoreContext((state) => state.selectedTimeslot);
 
-  const { isOverlapping, overlappingTimeEnd, overlappingTimeStart } = useCheckOverlapWithOverlay({
-    start: computedDateWithUsersTimezone,
-    selectedDuration: eventData?.length ?? 0,
-    offset,
-  });
+  const { isOverlapping, overlappingTimeEnd, overlappingTimeStart, overlappingTitle } =
+    useCheckOverlapWithOverlay({
+      start: computedDateWithUsersTimezone,
+      selectedDuration: eventData?.length ?? 0,
+      offset,
+    });
 
   const onButtonClick = () => {
     if (handleSlotClick) {
@@ -160,7 +159,6 @@ const SlotItem = ({
             loadingStates?.creatingBooking ||
             loadingStates?.creatingRecurringBooking ||
             isVerificationCodeSending ||
-            loadingStates?.creatingInstantBooking ||
             (skipConfirmStep && !!shouldRenderCaptcha && !watchedCfToken) ||
             isTimeslotUnavailable
           }
@@ -220,15 +218,13 @@ const SlotItem = ({
                     loadingStates?.creatingBooking ||
                     loadingStates?.creatingRecurringBooking ||
                     isVerificationCodeSending ||
-                    loadingStates?.creatingInstantBooking ||
                     confirmButtonDisabled
                   }
                   color="primary"
                   loading={
                     (selectedTimeslot === slot.time && loadingStates?.creatingBooking) ||
                     loadingStates?.creatingRecurringBooking ||
-                    isVerificationCodeSending ||
-                    loadingStates?.creatingInstantBooking
+                    isVerificationCodeSending
                   }>
                   {(() => {
                     if (layout === "column_view") return "";
@@ -244,7 +240,7 @@ const SlotItem = ({
                 <HoverCard.Content side="top" align="end" sideOffset={2}>
                   <div className="text-emphasis bg-inverted w-(--booker-timeslots-width) rounded-md p-3">
                     <div className="flex items-center gap-2">
-                      <p>Busy</p>
+                      <p>{overlappingTitle || t("busy_time.busy")}</p>
                     </div>
                     <p className="text-muted">
                       {overlappingTimeStart} - {overlappingTimeEnd}
@@ -284,7 +280,7 @@ export const AvailableTimes = ({
           <div
             data-testId="no-slots-available"
             className="bg-subtle border-subtle flex h-full flex-col items-center rounded-md border p-6 dark:bg-transparent">
-            <Icon name="calendar-x-2" className="text-muted mb-2 h-4 w-4" />
+            <CalendarX2Icon className="text-muted mb-2 h-4 w-4" />
             <p className={classNames("text-muted", showTimeFormatToggle ? "-mt-1 text-lg" : "text-sm")}>
               {t("all_booked_today")}
             </p>

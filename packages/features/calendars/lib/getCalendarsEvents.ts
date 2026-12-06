@@ -59,7 +59,7 @@ export const getCalendarsEventsWithTimezones = async (
     if (!passedSelectedCalendars.length) {
       if (!isADelegationCredential) {
         // It was done to fix the secondary calendar connections from always checking the conflicts even if intentional no calendars are selected.
-        // https://github.com/calcom/cal.com/issues/8929
+        // https://github.com/calcom/cal.diy/issues/8929
         log.error(
           `No selected calendars for non DWD credential: Skipping getAvailability call for credential ${credential?.id}`
         );
@@ -159,7 +159,7 @@ const getCalendarsEvents = async (
     if (!passedSelectedCalendars.length) {
       if (!isADelegationCredential) {
         // It was done to fix the secondary calendar connections from always checking the conflicts even if intentional no calendars are selected.
-        // https://github.com/calcom/cal.com/issues/8929
+        // https://github.com/calcom/cal.diy/issues/8929
         log.error(
           `No selected calendars for non DWD credential: Skipping getAvailability call for credential ${credential?.id}`
         );
@@ -181,13 +181,25 @@ const getCalendarsEvents = async (
         selectedCalendars: passedSelectedCalendars.map(getPiiFreeSelectedCalendar),
       })
     );
-    const eventBusyDates = await calendarService.getAvailability({
+    const availabilityParams = {
       dateFrom,
       dateTo,
       selectedCalendars: passedSelectedCalendars,
       mode,
       fallbackToPrimary: allowFallbackToPrimary,
-    });
+    };
+    // "overlay" mode is only used when the calendar owner looks at their own calendars, so titles can be included.
+    // Titles are a nice-to-have, losing them must never cost the owner their busy times.
+    const eventBusyDates =
+      mode === "overlay" && calendarService.getAvailabilityWithTitles
+        ? await calendarService.getAvailabilityWithTitles(availabilityParams).catch((error) => {
+            log.warn(
+              "getAvailabilityWithTitles failed, falling back to getAvailability",
+              safeStringify({ credentialId: credential?.id, error })
+            );
+            return calendarService.getAvailability(availabilityParams);
+          })
+        : await calendarService.getAvailability(availabilityParams);
     performance.mark("eventBusyDatesEnd");
     performance.measure(
       `[getAvailability for ${selectedCalendarIds.join(", ")}][$1]'`,

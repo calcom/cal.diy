@@ -29,9 +29,7 @@
   "formatter": {
     "includes": [
       "**/*",
-      "!packages/ui/components/icon/dynamicIconImports.tsx",
-      "!apps/api/v1/tests",
-      "!apps/api/v1/templates"
+      "!packages/ui/components/icon/dynamicIconImports.tsx"
     ],
     "lineWidth": 110,
     "indentStyle": "space",
@@ -178,6 +176,20 @@
       }
     },
     {
+      "includes": ["packages/embeds/embed-core/**/*.{ts,tsx,js,jsx}"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useNodejsImportProtocol": "off",
+            "noProcessEnv": "off"
+          },
+          "correctness": {
+            "noProcessGlobal": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/api/v2/**/*.ts", "apps/api/v2/**/*.controller.ts"],
       "linter": {
         "rules": {
@@ -244,6 +256,27 @@
                     "message": "lib package should not import from @trpc/server to avoid circular dependencies."
                   }
                 ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/lib/**/*repository*.{ts,tsx,js,jsx}",
+        "packages/lib/**/*Repository*.{ts,tsx,js,jsx}",
+        "packages/lib/**/repository/**/*.{ts,tsx,js,jsx}",
+        "packages/lib/**/repositories/**/*.{ts,tsx,js,jsx}"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "useFilenamingConvention": {
+              "level": "error",
+              "options": {
+                "match": "REPOSITORY-FILES-NOT-ALLOWED-IN-PACKAGES-LIB[.](.+)",
+                "filenameCases": ["camelCase"]
               }
             }
           }

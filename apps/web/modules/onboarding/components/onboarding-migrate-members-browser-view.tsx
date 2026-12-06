@@ -1,13 +1,19 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
-import { usePathname } from "next/navigation";
-
-import { subdomainSuffix } from "@calcom/features/ee/organizations/lib/orgDomains";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { Avatar } from "@calcom/ui/components/avatar";
 import { Badge } from "@calcom/ui/components/badge";
-import { Icon } from "@calcom/ui/components/icon";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckIcon,
+  EllipsisVerticalIcon,
+  LockIcon,
+  RotateCwIcon,
+  UserPlusIcon,
+} from "@coss/ui/icons";
+import { AnimatePresence, motion } from "framer-motion";
+import { usePathname } from "next/navigation";
 
 type MigratedMember = {
   email: string;
@@ -34,7 +40,7 @@ export const OnboardingMigrateMembersBrowserView = ({
 }: OnboardingMigrateMembersBrowserViewProps) => {
   const pathname = usePathname();
   const { t } = useLocale();
-  const displayUrl = slug ? `${slug}.${subdomainSuffix()}` : subdomainSuffix();
+  const displayUrl = slug ? `${slug}.${""}` : "";
 
   const containerVariants = {
     initial: {
@@ -54,28 +60,28 @@ export const OnboardingMigrateMembersBrowserView = ({
   const hasMembers = members.length > 0;
 
   return (
-    <div className="bg-default border-subtle hidden h-full w-full flex-col overflow-hidden rounded-l-2xl border-y border-s xl:flex">
+    <div className="hidden h-full w-full flex-col overflow-hidden rounded-l-2xl border-subtle border-y border-s bg-default xl:flex">
       {/* Browser header */}
-      <div className="border-subtle bg-default flex min-w-0 shrink-0 items-center gap-3 rounded-t-2xl border-b p-3">
+      <div className="flex min-w-0 shrink-0 items-center gap-3 rounded-t-2xl border-subtle border-b bg-default p-3">
         {/* Navigation buttons */}
         <div className="flex shrink-0 items-center gap-4 opacity-50">
-          <Icon name="arrow-left" className="text-subtle h-4 w-4" />
-          <Icon name="arrow-right" className="text-subtle h-4 w-4" />
-          <Icon name="rotate-cw" className="text-subtle h-4 w-4" />
+          <ArrowLeftIcon className="h-4 w-4 text-subtle" />
+          <ArrowRightIcon className="h-4 w-4 text-subtle" />
+          <RotateCwIcon className="h-4 w-4 text-subtle" />
         </div>
-        <div className="bg-cal-muted flex w-full min-w-0 items-center gap-2 rounded-[32px] px-3 py-2">
-          <Icon name="lock" className="text-subtle h-4 w-4" />
-          <p className="text-default truncate text-sm font-medium leading-tight">{displayUrl}/members</p>
+        <div className="flex w-full min-w-0 items-center gap-2 rounded-[32px] bg-cal-muted px-3 py-2">
+          <LockIcon className="h-4 w-4 text-subtle" />
+          <p className="truncate font-medium text-default text-sm leading-tight">{displayUrl}/members</p>
         </div>
-        <Icon name="ellipsis-vertical" className="text-subtle h-4 w-4" />
+        <EllipsisVerticalIcon className="h-4 w-4 text-subtle" />
       </div>
 
       {/* Content */}
-      <div className="bg-cal-muted h-full pl-11 pt-11">
+      <div className="h-full bg-cal-muted pt-11 pl-11">
         <AnimatePresence mode="wait">
           <motion.div
             key={pathname}
-            className="bg-default border-muted flex h-full w-full flex-col overflow-hidden rounded-tl-xl border"
+            className="flex h-full w-full flex-col overflow-hidden rounded-tl-xl border border-muted bg-default"
             variants={containerVariants}
             initial="initial"
             animate="animate"
@@ -85,10 +91,10 @@ export const OnboardingMigrateMembersBrowserView = ({
               ease: "backOut",
             }}>
             {/* Members Header with Banner */}
-            <div className="border-subtle flex flex-col border-b">
+            <div className="flex flex-col border-subtle border-b">
               <div className="relative">
                 {/* Banner Image */}
-                <div className="border-subtle relative h-40 w-full overflow-hidden border-b">
+                <div className="relative h-40 w-full overflow-hidden border-subtle border-b">
                   {organizationBanner ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -97,7 +103,7 @@ export const OnboardingMigrateMembersBrowserView = ({
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <div className="bg-emphasis h-full w-full" />
+                    <div className="h-full w-full bg-emphasis" />
                   )}
                 </div>
 
@@ -115,10 +121,10 @@ export const OnboardingMigrateMembersBrowserView = ({
               </div>
 
               {/* Members Info */}
-              <div className="flex flex-col gap-2 px-4 pb-4 pt-12">
-                <h2 className="text-emphasis text-xl font-semibold leading-tight">{t("members")}</h2>
+              <div className="flex flex-col gap-2 px-4 pt-12 pb-4">
+                <h2 className="font-semibold text-emphasis text-xl leading-tight">{t("members")}</h2>
                 {hasMembers && (
-                  <p className="text-subtle text-sm font-medium leading-tight">
+                  <p className="font-medium text-sm text-subtle leading-tight">
                     {members.length === 1
                       ? t("migrating_members_count", { count: members.length })
                       : t("migrating_members_count_plural", { count: members.length })}
@@ -130,50 +136,48 @@ export const OnboardingMigrateMembersBrowserView = ({
             {/* Members List */}
             <div className="flex flex-col overflow-y-auto">
               {hasMembers ? (
-                <>
-                  {members.map((member, index) => (
-                    <div key={member.email}>
-                      {index > 0 && <div className="border-subtle h-px border-t" />}
-                      <div className="flex items-center gap-3 px-5 py-4">
-                        <Avatar
-                          size="md"
-                          alt={member.name || member.email}
-                          imageSrc={member.avatarUrl || undefined}
-                          className="border-2 border-white"
-                          fallback={
-                            <div className="bg-emphasis flex h-full w-full items-center justify-center text-white">
-                              <span className="text-sm font-semibold">
-                                {(member.name || member.email).charAt(0).toUpperCase()}
-                              </span>
-                            </div>
-                          }
-                        />
-                        <div className="flex min-w-0 flex-1 flex-col gap-1">
-                          <div className="flex items-center gap-2">
-                            <h3 className="text-subtle text-sm font-semibold leading-none">
-                              {member.name || member.email}
-                            </h3>
-                            <Badge variant="green" className="text-xs">
-                              {t("migrating")}
-                            </Badge>
+                members.map((member, index) => (
+                  <div key={member.email}>
+                    {index > 0 && <div className="h-px border-subtle border-t" />}
+                    <div className="flex items-center gap-3 px-5 py-4">
+                      <Avatar
+                        size="md"
+                        alt={member.name || member.email}
+                        imageSrc={member.avatarUrl || undefined}
+                        className="border-2 border-white"
+                        fallback={
+                          <div className="flex h-full w-full items-center justify-center bg-emphasis text-white">
+                            <span className="font-semibold text-sm">
+                              {(member.name || member.email).charAt(0).toUpperCase()}
+                            </span>
                           </div>
-                          <p className="text-muted text-xs font-medium leading-tight">{member.email}</p>
+                        }
+                      />
+                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-semibold text-sm text-subtle leading-none">
+                            {member.name || member.email}
+                          </h3>
+                          <Badge variant="green" className="text-xs">
+                            {t("migrating")}
+                          </Badge>
                         </div>
-                        <Icon name="check" className="text-emphasis h-5 w-5" />
+                        <p className="font-medium text-muted text-xs leading-tight">{member.email}</p>
                       </div>
+                      <CheckIcon className="h-5 w-5 text-emphasis" />
                     </div>
-                  ))}
-                </>
+                  </div>
+                ))
               ) : (
                 <div className="flex flex-col items-center justify-center gap-3 px-5 py-12">
-                  <div className="bg-cal-muted flex h-16 w-16 items-center justify-center rounded-full">
-                    <Icon name="user-plus" className="text-subtle h-8 w-8" />
+                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-cal-muted">
+                    <UserPlusIcon className="h-8 w-8 text-subtle" />
                   </div>
                   <div className="flex flex-col gap-1 text-center">
-                    <p className="text-default truncate text-sm font-semibold leading-tight">
+                    <p className="truncate font-semibold text-default text-sm leading-tight">
                       {t("no_members_to_migrate")}
                     </p>
-                    <p className="text-subtle truncate text-xs font-medium leading-tight">
+                    <p className="truncate font-medium text-subtle text-xs leading-tight">
                       {t("members_will_be_added_to_organization")}
                     </p>
                   </div>
@@ -186,4 +190,3 @@ export const OnboardingMigrateMembersBrowserView = ({
     </div>
   );
 };
-

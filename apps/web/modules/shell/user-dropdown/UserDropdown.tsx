@@ -1,12 +1,8 @@
 import { ROADMAP } from "@calcom/lib/constants";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
-import { useUserAgentData } from "@calcom/lib/hooks/useUserAgentData";
 import useMeQuery from "@calcom/trpc/react/hooks/useMeQuery";
 import classNames from "@calcom/ui/classNames";
 import { Avatar } from "@calcom/ui/components/avatar";
-import { Icon } from "@calcom/ui/components/icon";
-import { useGetUserAttributes } from "@calcom/web/components/settings/platform/hooks/useGetUserAttributes";
-import FreshChatProvider from "@calcom/web/modules/ee/support/lib/freshchat/FreshChatProvider";
 import {
   Menu,
   MenuItem,
@@ -17,22 +13,20 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "@coss/ui/components/menu";
+import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+  CircleHelpIcon,
+  LogOutIcon,
+  MapIcon,
+  MoonIcon,
+  SettingsIcon,
+  UserIcon,
+} from "@coss/ui/icons";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import type { MouseEvent } from "react";
 import { useEffect, useState } from "react";
-
-import {
-  AppleIcon,
-  ChromeIcon,
-  EdgeIcon,
-  FirefoxIcon,
-  LinuxIcon,
-  PlayStoreIcon,
-  SafariIcon,
-  WindowsIcon,
-} from "./DownloadIcons";
 
 declare global {
   interface Window {
@@ -54,25 +48,9 @@ interface UserDropdownProps {
   small?: boolean;
 }
 
-const DOWNLOAD_LINKS = {
-  ios: "https://go.cal.com/iOS",
-  android: "https://go.cal.com/android",
-  chrome: "https://go.cal.com/chrome",
-  safari: "https://go.cal.com/safari",
-  firefox: "https://go.cal.com/firefox",
-  edge: "https://go.cal.com/edge",
-  macos: "https://cal.com/download",
-  windows: "https://cal.com/download",
-  linux: "https://cal.com/download",
-} as const;
-
 export function UserDropdown({ small }: UserDropdownProps) {
-  const { isPlatformUser } = useGetUserAttributes();
   const { t } = useLocale();
   const { data: user, isPending } = useMeQuery();
-  const pathname = usePathname();
-  const isPlatformPages = pathname?.startsWith("/settings/platform");
-  const { os, browser, isMobile } = useUserAgentData();
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -166,124 +144,47 @@ export function UserDropdown({ small }: UserDropdownProps) {
                 {isPending ? "Loading..." : (user?.name ?? "Nameless User")}
               </span>
             </span>
-            <Icon
-              name={menuOpen ? "chevron-up" : "chevron-down"}
-              className="group-hover:text-subtle text-muted h-4 w-4 shrink-0 transition rtl:mr-4"
-              aria-hidden="true"
-            />
+            {menuOpen ? (
+              <ChevronUpIcon
+                className="group-hover:text-subtle text-muted h-4 w-4 shrink-0 transition rtl:mr-4"
+                aria-hidden="true"
+              />
+            ) : (
+              <ChevronDownIcon
+                className="group-hover:text-subtle text-muted h-4 w-4 shrink-0 transition rtl:mr-4"
+                aria-hidden="true"
+              />
+            )}
           </span>
         )}
       </MenuTrigger>
 
-      <FreshChatProvider>
+      <>
         <MenuPopup align="start">
-          {!isPlatformPages && (
-            <>
-              <MenuItem render={<Link href="/settings/my-account/profile" />}>
-                <Icon name="user" />
-                {t("my_profile")}
-              </MenuItem>
-              <MenuItem render={<Link href="/settings/my-account/general" />}>
-                <Icon name="settings" />
-                {t("my_settings")}
-              </MenuItem>
-              <MenuItem render={<Link href="/settings/my-account/out-of-office" />}>
-                <Icon name="moon" />
-                {t("out_of_office")}
-              </MenuItem>
-              <MenuSeparator />
-            </>
-          )}
+          <>
+            <MenuItem render={<Link href="/settings/my-account/profile" />}>
+              <UserIcon />
+              {t("my_profile")}
+            </MenuItem>
+            <MenuItem render={<Link href="/settings/my-account/general" />}>
+              <SettingsIcon />
+              {t("my_settings")}
+            </MenuItem>
+            <MenuItem render={<Link href="/settings/my-account/out-of-office" />}>
+              <MoonIcon />
+              {t("out_of_office")}
+            </MenuItem>
+            <MenuSeparator />
+          </>
 
           <MenuItem render={<a href={ROADMAP} target="_blank" rel="noreferrer" />}>
-            <Icon name="map" />
+            <MapIcon />
             {t("visit_roadmap")}
           </MenuItem>
           <MenuItem onClick={handleHelpClick}>
-            <Icon name="circle-help" />
+            <CircleHelpIcon />
             {t("help")}
           </MenuItem>
-          {!isPlatformPages && isMobile && os === "ios" && (
-            <MenuItem render={<a href={DOWNLOAD_LINKS.ios} target="_blank" rel="noreferrer" />}>
-              <Icon name="download" />
-              {t("download_app")}
-            </MenuItem>
-          )}
-          {!isPlatformPages && isMobile && os === "android" && (
-            <MenuItem render={<a href={DOWNLOAD_LINKS.android} target="_blank" rel="noreferrer" />}>
-              <Icon name="download" />
-              {t("download_app")}
-            </MenuItem>
-          )}
-          {!isPlatformPages && !isMobile && (
-            <MenuSub>
-              <MenuSubTrigger>
-                <Icon name="download" />
-                {t("download_app")}
-              </MenuSubTrigger>
-              <MenuSubPopup>
-                {os === "macos" && (
-                  <MenuItem render={<a href={DOWNLOAD_LINKS.macos} target="_blank" rel="noreferrer" />}>
-                    <AppleIcon className="size-4 fill-foreground" />
-                    {t("download_for_macos")}
-                  </MenuItem>
-                )}
-                {os === "windows" && (
-                  <MenuItem render={<a href={DOWNLOAD_LINKS.windows} target="_blank" rel="noreferrer" />}>
-                    <WindowsIcon className="size-4" />
-                    {t("download_for_windows")}
-                  </MenuItem>
-                )}
-                {os === "linux" && (
-                  <MenuItem render={<a href={DOWNLOAD_LINKS.linux} target="_blank" rel="noreferrer" />}>
-                    <LinuxIcon className="size-4" />
-                    {t("download_for_linux")}
-                  </MenuItem>
-                )}
-                {browser === "chrome" && (
-                  <MenuItem render={<a href={DOWNLOAD_LINKS.chrome} target="_blank" rel="noreferrer" />}>
-                    <ChromeIcon className="size-4" />
-                    {t("download_chrome_extension")}
-                  </MenuItem>
-                )}
-                {browser === "safari" && (
-                  <MenuItem render={<a href={DOWNLOAD_LINKS.safari} target="_blank" rel="noreferrer" />}>
-                    <SafariIcon className="size-4" />
-                    {t("download_safari_extension")}
-                  </MenuItem>
-                )}
-                {browser === "firefox" && (
-                  <MenuItem render={<a href={DOWNLOAD_LINKS.firefox} target="_blank" rel="noreferrer" />}>
-                    <FirefoxIcon className="size-4" />
-                    {t("download_firefox_extension")}
-                  </MenuItem>
-                )}
-                {browser === "edge" && (
-                  <MenuItem render={<a href={DOWNLOAD_LINKS.edge} target="_blank" rel="noreferrer" />}>
-                    <EdgeIcon className="size-4" />
-                    {t("download_edge_extension")}
-                  </MenuItem>
-                )}
-                <MenuItem render={<a href={DOWNLOAD_LINKS.ios} target="_blank" rel="noreferrer" />}>
-                  <AppleIcon className="size-4 fill-foreground" />
-                  {t("download_for_ios")}
-                </MenuItem>
-                <MenuItem render={<a href={DOWNLOAD_LINKS.android} target="_blank" rel="noreferrer" />}>
-                  <PlayStoreIcon className="size-4" />
-                  {t("download_for_android")}
-                </MenuItem>
-              </MenuSubPopup>
-            </MenuSub>
-          )}
-
-          {!isPlatformPages && isPlatformUser && (
-            <MenuItem
-              render={<Link href="/settings/platform" />}
-              className="todesktop:hidden hidden lg:flex">
-              <Icon name="blocks" />
-              {t("platform")}
-            </MenuItem>
-          )}
           <MenuSeparator />
 
           <MenuItem
@@ -291,11 +192,11 @@ export function UserDropdown({ small }: UserDropdownProps) {
             onClick={() => {
               signOut({ callbackUrl: "/auth/logout" });
             }}>
-            <Icon name="log-out" />
+            <LogOutIcon />
             {t("sign_out")}
           </MenuItem>
         </MenuPopup>
-      </FreshChatProvider>
+      </>
     </Menu>
   );
 }

@@ -31,7 +31,7 @@ const log = logger.getSubLogger({ prefix: ["CalendarManager"] });
 /**
  * Process the calendar event by generating description and removing attendees if needed
  */
-const processEvent = (calEvent: CalendarEvent): CalendarServiceEvent => {
+export const processEvent = (calEvent: CalendarEvent): CalendarServiceEvent => {
   if (calEvent.seatsPerTimeSlot) {
     calEvent.responses = null;
     calEvent.userFieldsResponses = null;
@@ -51,7 +51,11 @@ const processEvent = (calEvent: CalendarEvent): CalendarServiceEvent => {
     .filter((domain) => domain.trim() !== "")
     .some((domain) => calEvent.organizer.email.toLowerCase().endsWith(domain.toLowerCase()));
 
-  if (calEvent.hideOrganizerEmail && !isOrganizerExempt && !isMeetLocationType) {
+  // Zoho Calendar requires at least one attendee, so don't empty attendees array for Zoho Calendar
+  const hasZohoCalendar =
+    calEvent.destinationCalendar?.some((cal) => cal.integration === "zoho_calendar") ?? false;
+
+  if (calEvent.hideOrganizerEmail && !isOrganizerExempt && !isMeetLocationType && !hasZohoCalendar) {
     calendarEvent.attendees = [];
   }
 
@@ -406,7 +410,7 @@ export const createEvent = async (
             safeStringify({ calEvent: getPiiFreeCalendarEvent(calEvent) })
           );
           // @TODO: This code will be off till we can investigate an error with it
-          //https://github.com/calcom/cal.com/issues/3949
+          //https://github.com/calcom/cal.diy/issues/3949
           // await sendBrokenIntegrationEmail(calEvent, "calendar");
           return undefined;
         })
@@ -488,7 +492,7 @@ export const updateEvent = async (
           })
           .catch(async (e: { calError: string }) => {
             // @TODO: This code will be off till we can investigate an error with it
-            // @see https://github.com/calcom/cal.com/issues/3949
+            // @see https://github.com/calcom/cal.diy/issues/3949
             // await sendBrokenIntegrationEmail(calEvent, "calendar");
             log.error(
               "updateEvent failed",
@@ -543,6 +547,16 @@ export const deleteEvent = async ({
   event: CalendarEvent;
   externalCalendarId?: string | null;
 }): Promise<unknown> => {
+  if (!bookingRefUid) {
+    log.error(
+      "deleteEvent failed - bookingRefUid is empty, skipping calendar deletion to prevent malformed API request",
+      safeStringify({
+        credential: getPiiFreeCredential(credential),
+        event: getPiiFreeCalendarEvent(event),
+      })
+    );
+    return Promise.resolve({});
+  }
   const calendar = await getCalendar(credential, "booking");
   log.debug(
     "Deleting calendar event",

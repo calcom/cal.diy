@@ -1,8 +1,4 @@
-import type { useScheduleForEventReturnType } from "@calcom/features/bookings/Booker/utils/event";
-import type { BookerEventQuery } from "@calcom/features/bookings/types";
 import type { IntlSupportedTimeZones } from "@calcom/lib/timeZones";
-import type { EventBusyDate } from "@calcom/types/Calendar";
-import type { TIsAvailableOutputSchema } from "@calcom/trpc/server/routers/viewer/slots/isAvailable.schema";
 import type React from "react";
 import type { GetBookingType } from "../lib/get-booking";
 
@@ -88,13 +84,11 @@ export interface BookerProps {
    * Refers to the private link from event types page.
    */
   hashedLink?: string | null;
-  isInstantMeeting?: boolean;
   teamMemberEmail?: string | null;
   showNoAvailabilityDialog?: boolean;
   crmOwnerRecordType?: string | null;
   crmAppSlug?: string | null;
   crmRecordId?: string | null;
-  areInstantMeetingParametersSet?: boolean | null;
   userLocale?: string | null;
   hasValidLicense?: boolean;
   useApiV2?: boolean;

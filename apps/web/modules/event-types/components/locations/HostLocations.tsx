@@ -10,12 +10,12 @@ import { appStoreMetadata } from "@calcom/app-store/appStoreMetaData";
 import {
   defaultLocations,
   getAppSlugFromLocationType,
-  getEventLocationType,
+  getLocationByType,
   isCalVideoLocation,
   isStaticLocationType,
 } from "@calcom/app-store/locations";
 import { getAppFromSlug } from "@calcom/app-store/utils";
-import PhoneInput from "@calcom/features/components/phone-input";
+import PhoneInput from "@calcom/web/components/phone-input";
 import invertLogoOnDark from "@calcom/lib/invertLogoOnDark";
 import type { LocationOption } from "@calcom/features/form/components/LocationSelect";
 import LocationSelect from "@calcom/features/form/components/LocationSelect";
@@ -27,7 +27,7 @@ import { Badge } from "@calcom/ui/components/badge";
 import { Button } from "@calcom/ui/components/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from "@calcom/ui/components/dialog";
 import { Label, TextField, Select, SettingsToggle } from "@calcom/ui/components/form";
-import { Icon } from "@calcom/ui/components/icon";
+import { LoaderIcon, TriangleAlertIcon } from "@coss/ui/icons";
 import { Skeleton } from "@calcom/ui/components/skeleton";
 import { showToast } from "@calcom/ui/components/toast";
 
@@ -84,7 +84,7 @@ const filterOutBookerInputLocations = (options: TLocationOptions): TLocationOpti
     .map((group) => ({
       ...group,
       options: group.options.filter((opt) => {
-        const locationType = getEventLocationType(opt.value);
+        const locationType = getLocationByType(opt.value);
         return !locationType?.attendeeInputType;
       }),
     }))
@@ -111,7 +111,7 @@ const LocationInputDialog = ({
   initialValue = "",
 }: LocationInputDialogProps) => {
   const { t } = useLocale();
-  const eventLocationType = locationOption ? getEventLocationType(locationOption.value) : null;
+  const eventLocationType = locationOption ? getLocationByType(locationOption.value) : null;
   const [inputValue, setInputValue] = useState(initialValue);
 
   useEffect(() => {
@@ -171,15 +171,99 @@ const LocationInputDialog = ({
   );
 };
 
+const checkAppInstalledForHost = (locationValue: string, hostData?: HostWithLocationOptions): boolean => {
+  if (isStaticLocationType(locationValue)) return true;
+  if (isCalVideoLocation(locationValue)) return true;
+  if (!hostData) return true;
+
+  const appSlug = getAppSlugFromLocationType(locationValue);
+  if (!appSlug) return true;
+
+  return hostData.installedApps.some((app) => app.appId === appSlug || app.type === locationValue);
+};
+
+const annotateOptionsForHost = (
+  locationOptions: TLocationOptions,
+  hostData: HostWithLocationOptions | undefined,
+  notInstalledLabel: string
+): TLocationOptions => {
+  if (!hostData) return locationOptions;
+
+  return locationOptions.map((group) => ({
+    ...group,
+    options: group.options.map((opt) => {
+      if (checkAppInstalledForHost(opt.value, hostData)) return opt;
+      return { ...opt, label: `${opt.label} (${notInstalledLabel})` };
+    }),
+  }));
+};
+
+const findHostCredential = (hostData: HostWithLocationOptions | undefined, locationValue: string) => {
+  return hostData?.installedApps.find(
+    (app) => app.appId === getAppSlugFromLocationType(locationValue) || app.type === locationValue
+  );
+};
+
+const buildHostLocation = (
+  userId: number,
+  eventTypeId: number,
+  locationOption: LocationOption,
+  hostData: HostWithLocationOptions | undefined,
+  inputValue?: string
+): HostLocation => {
+  const eventLocationType = getLocationByType(locationOption.value);
+  const credential = findHostCredential(hostData, locationOption.value);
+
+  const location: HostLocation = {
+    userId,
+    eventTypeId,
+    type: locationOption.value,
+    credentialId: credential?.credentialId ?? null,
+  };
+
+  if (eventLocationType?.organizerInputType === "text") {
+    if (eventLocationType.defaultValueVariable === "link") {
+      location.link = inputValue;
+    } else if (eventLocationType.defaultValueVariable === "address") {
+      location.address = inputValue;
+    }
+  } else if (eventLocationType?.organizerInputType === "phone") {
+    location.phoneNumber = inputValue;
+  }
+
+  return location;
+};
+
+const getSelectedOption = (
+  currentLocation: HostLocation | null | undefined,
+  hostData: HostWithLocationOptions | undefined,
+  options: TLocationOptions
+): LocationOption | undefined => {
+  if (currentLocation) {
+    return getLocationFromOptions(currentLocation.type, options);
+  }
+
+  if (hostData?.defaultConferencingApp?.appSlug) {
+    const locationType = getAppFromSlug(hostData.defaultConferencingApp.appSlug)?.appData?.location?.type;
+    if (locationType) {
+      return getLocationFromOptions(locationType, options);
+    }
+  }
+
+  return getLocationFromOptions("integrations:daily", options);
+};
+
 const HostLocationRow = ({
   host,
   hostData,
   locationOptions,
+  eventTypeId,
   onLocationChange,
 }: {
   host: Host;
   hostData?: HostWithLocationOptions;
   locationOptions: TLocationOptions;
+  eventTypeId: number;
   onLocationChange: (userId: number, location: HostLocation | null) => void;
 }) => {
   const { t } = useLocale();
@@ -188,139 +272,69 @@ const HostLocationRow = ({
 
   const currentLocation = host.location;
 
-  const selectedOption = useMemo(() => {
-    if (currentLocation) {
-      return getLocationFromOptions(currentLocation.type, locationOptions);
-    }
-
-    if (hostData?.defaultConferencingApp?.appSlug) {
-      const locationType = getAppFromSlug(hostData.defaultConferencingApp.appSlug)?.appData?.location?.type;
-      if (locationType) {
-        return getLocationFromOptions(locationType, locationOptions);
-      }
-    }
-
-    return getLocationFromOptions("integrations:daily", locationOptions);
-  }, [currentLocation, hostData, locationOptions]);
-
   const hasAppInstalled = useMemo(() => {
     if (!currentLocation?.type) return true;
-    if (isStaticLocationType(currentLocation.type)) return true;
-    if (isCalVideoLocation(currentLocation.type)) return true;
-    if (!hostData) return true;
-
-    const appSlug = getAppSlugFromLocationType(currentLocation.type);
-    if (!appSlug) return true;
-
-    return hostData.installedApps.some((app) => app.appId === appSlug || app.type === currentLocation.type);
+    return checkAppInstalledForHost(currentLocation.type, hostData);
   }, [currentLocation, hostData]);
 
-  const displayName = hostData?.name || `${t("user")} ${host.userId}`;
-  const avatarUrl = hostData?.avatarUrl || undefined;
+  const hostAnnotatedOptions = useMemo(
+    () => annotateOptionsForHost(locationOptions, hostData, t("app_not_installed")),
+    [locationOptions, hostData, t]
+  );
 
-  const currentLocationEventType = currentLocation ? getEventLocationType(currentLocation.type) : null;
+  const selectedOption = useMemo(
+    () => getSelectedOption(currentLocation, hostData, locationOptions),
+    [currentLocation, hostData, locationOptions]
+  );
+
+  const currentLocationEventType = currentLocation ? getLocationByType(currentLocation.type) : null;
   const hasOrganizerInput = !!currentLocationEventType?.organizerInputType;
 
   const currentLocationValue = useMemo(() => {
     if (!currentLocation || !currentLocationEventType) return "";
-    if (currentLocationEventType.defaultValueVariable === "link") {
-      return currentLocation.link || "";
-    }
-    if (currentLocationEventType.defaultValueVariable === "address") {
-      return currentLocation.address || "";
-    }
-    if (currentLocationEventType.organizerInputType === "phone") {
-      return currentLocation.phoneNumber || "";
-    }
+    if (currentLocationEventType.defaultValueVariable === "link") return currentLocation.link || "";
+    if (currentLocationEventType.defaultValueVariable === "address") return currentLocation.address || "";
+    if (currentLocationEventType.organizerInputType === "phone") return currentLocation.phoneNumber || "";
     return "";
   }, [currentLocation, currentLocationEventType]);
-
-  const handleEditClick = () => {
-    if (selectedOption) {
-      setPendingLocationOption(selectedOption);
-      setIsDialogOpen(true);
-    }
-  };
 
   const handleLocationSelect = (option: LocationOption | null) => {
     if (!option) {
       onLocationChange(host.userId, null);
       return;
     }
-
-    const eventLocationType = getEventLocationType(option.value);
-
-    if (eventLocationType?.organizerInputType) {
+    if (getLocationByType(option.value)?.organizerInputType) {
       setPendingLocationOption(option);
       setIsDialogOpen(true);
       return;
     }
-
-    const credential = hostData?.installedApps.find(
-      (app) => app.appId === getAppSlugFromLocationType(option.value) || app.type === option.value
-    );
-    onLocationChange(host.userId, {
-      userId: host.userId,
-      eventTypeId: 0,
-      type: option.value,
-      credentialId: credential?.credentialId ?? null,
-    });
-  };
-
-  const handleDialogSave = (inputValue: string) => {
-    if (!pendingLocationOption) return;
-
-    const eventLocationType = getEventLocationType(pendingLocationOption.value);
-    const credential = hostData?.installedApps.find(
-      (app) =>
-        app.appId === getAppSlugFromLocationType(pendingLocationOption.value) ||
-        app.type === pendingLocationOption.value
-    );
-
-    const location: HostLocation = {
-      userId: host.userId,
-      eventTypeId: 0,
-      type: pendingLocationOption.value,
-      credentialId: credential?.credentialId ?? null,
-    };
-
-    if (eventLocationType?.organizerInputType === "text") {
-      if (eventLocationType.defaultValueVariable === "link") {
-        location.link = inputValue;
-      } else if (eventLocationType.defaultValueVariable === "address") {
-        location.address = inputValue;
-      }
-    } else if (eventLocationType?.organizerInputType === "phone") {
-      location.phoneNumber = inputValue;
-    }
-
-    onLocationChange(host.userId, location);
-    setPendingLocationOption(null);
-  };
-
-  const handleDialogClose = () => {
-    setIsDialogOpen(false);
-    setPendingLocationOption(null);
+    onLocationChange(host.userId, buildHostLocation(host.userId, eventTypeId, option, hostData));
   };
 
   return (
     <>
       <div className="border-subtle flex items-center gap-3 border-b px-3 py-3 last:border-b-0">
-        <Avatar size="sm" imageSrc={avatarUrl} alt={displayName} />
+        <Avatar
+          size="sm"
+          imageSrc={hostData?.avatarUrl || undefined}
+          alt={hostData?.name || `${t("user")} ${host.userId}`}
+        />
         <div className="min-w-0 flex-1">
-          <div className="text-emphasis truncate text-sm font-medium">{displayName}</div>
+          <div className="text-emphasis truncate text-sm font-medium">
+            {hostData?.name || `${t("user")} ${host.userId}`}
+          </div>
           {hostData?.email && <div className="text-subtle truncate text-xs">{hostData.email}</div>}
         </div>
         <div className="flex items-center gap-2">
           {currentLocation && !hasAppInstalled && (
             <Badge variant="orange" className="whitespace-nowrap">
-              <Icon name="triangle-alert" className="mr-1 h-3 w-3" />
+              <TriangleAlertIcon className="mr-1 h-3 w-3" />
               {t("app_not_installed")}
             </Badge>
           )}
           <LocationSelect
             placeholder={t("select_location")}
-            options={locationOptions}
+            options={hostAnnotatedOptions}
             value={selectedOption}
             isSearchable={false}
             className="w-72 text-sm"
@@ -332,15 +346,35 @@ const HostLocationRow = ({
             onChange={handleLocationSelect}
           />
           {hasOrganizerInput && currentLocation && (
-            <Button color="minimal" type="button" StartIcon="pencil" onClick={handleEditClick} />
+            <Button
+              color="minimal"
+              type="button"
+              StartIcon="pencil"
+              onClick={() => {
+                if (selectedOption) {
+                  setPendingLocationOption(selectedOption);
+                  setIsDialogOpen(true);
+                }
+              }}
+            />
           )}
         </div>
       </div>
       <LocationInputDialog
         isOpen={isDialogOpen}
-        onClose={handleDialogClose}
+        onClose={() => {
+          setIsDialogOpen(false);
+          setPendingLocationOption(null);
+        }}
         locationOption={pendingLocationOption}
-        onSave={handleDialogSave}
+        onSave={(inputValue) => {
+          if (!pendingLocationOption) return;
+          onLocationChange(
+            host.userId,
+            buildHostLocation(host.userId, eventTypeId, pendingLocationOption, hostData, inputValue)
+          );
+          setPendingLocationOption(null);
+        }}
         title="set_location"
         saveButtonText="save"
         initialValue={
@@ -420,13 +454,13 @@ const MassApplyLocationDialog = ({ isOpen, onClose, onApply, isApplying }: MassA
   const { selectedType, setSelectedType, inputValue, setInputValue, reset } = useMassApplyDialogState(isOpen);
   const allLocationOptions = useMemo(() => {
     return getAllLocationOptions().filter((opt) => {
-      const locationType = getEventLocationType(opt.value);
+      const locationType = getLocationByType(opt.value);
       return !locationType?.attendeeInputType;
     });
   }, []);
 
   const selectedOption = allLocationOptions.find((o) => o.value === selectedType);
-  const eventLocationType = selectedType ? getEventLocationType(selectedType) : null;
+  const eventLocationType = selectedType ? getLocationByType(selectedType) : null;
   const needsInput = eventLocationType?.organizerInputType;
 
   const handleClose = () => {
@@ -517,7 +551,7 @@ const MassApplyLocationDialog = ({ isOpen, onClose, onApply, isApplying }: MassA
 };
 
 type LocationInputFieldProps = {
-  eventLocationType: ReturnType<typeof getEventLocationType>;
+  eventLocationType: ReturnType<typeof getLocationByType>;
   inputValue: string;
   setInputValue: (value: string) => void;
 };
@@ -572,33 +606,33 @@ const useFetchMoreOnScroll = (
   }, [handleScroll, containerRef]);
 };
 
-const mergeLocationOptionsWithHostApps = (
+const buildFullLocationOptions = (
   locationOptions: TLocationOptions,
-  hostsWithApps: HostWithLocationOptions[],
   t: (key: string) => string
 ): TLocationOptions => {
-  if (hostsWithApps.length === 0) return locationOptions;
-
   const existingValues = new Set<string>();
   locationOptions.forEach((group) => {
     group.options.forEach((opt) => existingValues.add(opt.value));
   });
 
-  const hostAppsOptions: TLocationOptions[number]["options"] = [];
-  hostsWithApps.forEach((host) => {
-    host.installedApps.forEach((app) => {
-      if (app.locationOption && !existingValues.has(app.locationOption.value)) {
-        existingValues.add(app.locationOption.value);
-        hostAppsOptions.push({
-          value: app.locationOption.value,
-          label: app.locationOption.label,
-          icon: app.locationOption.icon,
-        });
-      }
-    });
-  });
+  const additionalOptions: TLocationOptions[number]["options"] = [];
+  for (const app of Object.values(appStoreMetadata)) {
+    const locationData = app.appData?.location;
+    if (!locationData || existingValues.has(locationData.type)) continue;
 
-  if (hostAppsOptions.length === 0) return locationOptions;
+    const locationType = getLocationByType(locationData.type);
+    if (locationType?.attendeeInputType) continue;
+
+    existingValues.add(locationData.type);
+    const translated = t(locationData.label);
+    additionalOptions.push({
+      value: locationData.type,
+      label: translated !== locationData.label ? translated : locationData.label || app.name,
+      icon: app.logo,
+    });
+  }
+
+  if (additionalOptions.length === 0) return locationOptions;
 
   const conferencingGroup = locationOptions.find(
     (g) => g.label.toLowerCase().includes("conferencing") || g.label.toLowerCase().includes("video")
@@ -607,19 +641,20 @@ const mergeLocationOptionsWithHostApps = (
   if (conferencingGroup) {
     return locationOptions.map((group) => {
       if (group === conferencingGroup) {
-        return { ...group, options: [...group.options, ...hostAppsOptions] };
+        return { ...group, options: [...group.options, ...additionalOptions] };
       }
       return group;
     });
   }
 
-  return [...locationOptions, { label: t("conferencing"), options: hostAppsOptions }];
+  return [...locationOptions, { label: t("conferencing"), options: additionalOptions }];
 };
 
 type HostListProps = {
   hosts: Host[];
   hostDataMap: Map<number, HostWithLocationOptions>;
   locationOptions: TLocationOptions;
+  eventTypeId: number;
   onLocationChange: (userId: number, location: HostLocation | null) => void;
   containerRef: React.RefObject<HTMLDivElement>;
   isLoading: boolean;
@@ -631,6 +666,7 @@ const HostList = ({
   hosts,
   hostDataMap,
   locationOptions,
+  eventTypeId,
   onLocationChange,
   containerRef,
   isLoading,
@@ -653,7 +689,7 @@ const HostList = ({
       <div ref={containerRef} className="border-subtle max-h-96 overflow-y-auto rounded-md border">
         {isLoading ? (
           <div className="flex items-center justify-center py-8">
-            <Icon name="loader" className="text-subtle h-5 w-5 animate-spin" />
+            <LoaderIcon className="text-subtle h-5 w-5 animate-spin" />
           </div>
         ) : (
           <>
@@ -663,12 +699,13 @@ const HostList = ({
                 host={host}
                 hostData={hostDataMap.get(host.userId)}
                 locationOptions={locationOptions}
+                eventTypeId={eventTypeId}
                 onLocationChange={onLocationChange}
               />
             ))}
             {isFetchingNextPage && (
               <div className="flex items-center justify-center py-4">
-                <Icon name="loader" className="text-subtle h-4 w-4 animate-spin" />
+                <LoaderIcon className="text-subtle h-4 w-4 animate-spin" />
               </div>
             )}
           </>
@@ -692,19 +729,29 @@ const useHostLocationsData = (eventTypeId: number, enabled: boolean, locationOpt
 
   const hostsWithApps = useMemo(() => data?.pages.flatMap((page) => page.hosts) ?? [], [data]);
   const hostDataMap = useMemo(() => new Map(hostsWithApps.map((h) => [h.userId, h])), [hostsWithApps]);
-  const mergedLocationOptions = useMemo(() => {
-    const merged = mergeLocationOptionsWithHostApps(locationOptions, hostsWithApps, t);
-    return filterOutBookerInputLocations(merged);
-  }, [locationOptions, hostsWithApps, t]);
+  const fullLocationOptions = useMemo(() => {
+    const full = buildFullLocationOptions(locationOptions, t);
+    return filterOutBookerInputLocations(full);
+  }, [locationOptions, t]);
 
   useFetchMoreOnScroll(containerRef, hasNextPage, isFetchingNextPage, fetchNextPage);
 
-  return { hostDataMap, mergedLocationOptions, containerRef, isLoading, isFetchingNextPage };
+  return { hostDataMap, fullLocationOptions, containerRef, isLoading, isFetchingNextPage };
+};
+
+const normalizeHostLocation = (host: Host, eventTypeId: number): Host => {
+  if (!host.location) return host;
+  if (host.location.userId && host.location.eventTypeId) return host;
+  return {
+    ...host,
+    location: { ...host.location, userId: host.userId, eventTypeId },
+  };
 };
 
 const useHostLocationHandlers = (
   formMethods: ReturnType<typeof useFormContext<FormValues>>,
-  hosts: Host[]
+  hosts: Host[],
+  eventTypeId: number
 ) => {
   const handleToggle = (checked: boolean) => {
     formMethods.setValue("enablePerHostLocations", checked, { shouldDirty: true });
@@ -720,7 +767,7 @@ const useHostLocationHandlers = (
   const handleLocationChange = (userId: number, location: HostLocation | null) => {
     formMethods.setValue(
       "hosts",
-      hosts.map((h) => (h.userId === userId ? { ...h, location } : h)),
+      hosts.map((h) => normalizeHostLocation(h.userId === userId ? { ...h, location } : h, eventTypeId)),
       { shouldDirty: true }
     );
   };
@@ -742,7 +789,7 @@ const useMassApplyMutation = (
   });
 
   const handleMassApply = (locationType: string, inputValue?: string) => {
-    const evtLocType = getEventLocationType(locationType);
+    const evtLocType = getLocationByType(locationType);
     const link = evtLocType?.defaultValueVariable === "link" ? inputValue : undefined;
     const address = evtLocType?.defaultValueVariable === "address" ? inputValue : undefined;
     const phoneNumber = evtLocType?.organizerInputType === "phone" ? inputValue : undefined;
@@ -795,9 +842,9 @@ export const HostLocations = ({ eventTypeId, locationOptions }: HostLocationsPro
   const enablePerHostLocations = formMethods.watch("enablePerHostLocations");
   const hosts = formMethods.watch("hosts");
 
-  const { hostDataMap, mergedLocationOptions, containerRef, isLoading, isFetchingNextPage } =
+  const { hostDataMap, fullLocationOptions, containerRef, isLoading, isFetchingNextPage } =
     useHostLocationsData(eventTypeId, enablePerHostLocations, locationOptions);
-  const { handleToggle, handleLocationChange } = useHostLocationHandlers(formMethods, hosts);
+  const { handleToggle, handleLocationChange } = useHostLocationHandlers(formMethods, hosts, eventTypeId);
   const { handleMassApply, isPending } = useMassApplyMutation(eventTypeId, formMethods, hosts, () =>
     setIsMassApplyDialogOpen(false)
   );
@@ -819,7 +866,8 @@ export const HostLocations = ({ eventTypeId, locationOptions }: HostLocationsPro
           <HostList
             hosts={hosts}
             hostDataMap={hostDataMap}
-            locationOptions={mergedLocationOptions}
+            locationOptions={fullLocationOptions}
+            eventTypeId={eventTypeId}
             onLocationChange={handleLocationChange}
             containerRef={containerRef}
             isLoading={isLoading}

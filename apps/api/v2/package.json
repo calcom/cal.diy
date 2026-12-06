@@ -1,8 +1,8 @@
 {
   "name": "@calcom/api-v2",
   "version": "0.0.1",
-  "description": "Platform API for Cal.com",
-  "author": "Cal.com Inc.",
+  "description": "Platform API for Cal.diy",
+  "author": "Cal.com, Inc.",
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
@@ -62,7 +62,7 @@
     "@sentry/node": "9.46.0",
     "@sentry/profiling-node": "9.46.0",
     "@snyk/protect": "latest",
-    "axios": "1.13.2",
+    "axios": "1.15.0",
     "body-parser": "1.20.3",
     "bull": "4.15.1",
     "class-transformer": "0.5.1",
@@ -73,7 +73,7 @@
     "googleapis": "84.0.0",
     "helmet": "7.1.0",
     "ioredis": "5.3.2",
-    "lodash": "4.17.23",
+    "lodash": "4.18.1",
     "luxon": "3.4.4",
     "nest-winston": "1.9.4",
     "passport": "0.7.0",

@@ -1,30 +1,31 @@
+import process from "node:process";
 import { getUsersCredentialsIncludeServiceAccountKey } from "@calcom/app-store/delegationCredential";
 import { eventTypeMetaDataSchemaWithTypedApps } from "@calcom/app-store/zod-utils";
 import dayjs from "@calcom/dayjs";
-import { makeUserActor } from "@calcom/features/booking-audit/lib/makeActor";
-import type { ActionSource } from "@calcom/features/booking-audit/lib/types/actionSource";
-import { getBookingEventHandlerService } from "@calcom/features/bookings/di/BookingEventHandlerService.container";
 import { BookingEmailSmsHandler } from "@calcom/features/bookings/lib/BookingEmailSmsHandler";
 import EventManager from "@calcom/features/bookings/lib/EventManager";
 import { BookingRepository } from "@calcom/features/bookings/repositories/BookingRepository";
-import { PermissionCheckService } from "@calcom/features/pbac/services/permission-check.service";
+import {
+  type EventTypeBrandingData,
+  getEventTypeService,
+} from "@calcom/features/eventtypes/di/EventTypeService.container";
 import { UserRepository } from "@calcom/features/users/repositories/UserRepository";
+import { getTranslation } from "@calcom/i18n/server";
 import { extractBaseEmail } from "@calcom/lib/extract-base-email";
+import { getBlacklistedGuestEmails } from "@calcom/lib/getBlacklistedGuestEmails";
 import { parseRecurringEvent } from "@calcom/lib/isRecurringEvent";
 import logger from "@calcom/lib/logger";
-import { getTranslation } from "@calcom/lib/server/i18n";
 import { prisma } from "@calcom/prisma";
-import { MembershipRole } from "@calcom/prisma/enums";
 import type { BookingResponses } from "@calcom/prisma/zod-utils";
 import { eventTypeBookingFields } from "@calcom/prisma/zod-utils";
 import type { CalendarEvent } from "@calcom/types/Calendar";
-
 import { TRPCError } from "@trpc/server";
-
 import type { TrpcSessionUser } from "../../../types";
 import type { TAddGuestsInputSchema } from "./addGuests.schema";
 
-type TUser = Pick<NonNullable<TrpcSessionUser>, "id" | "email" | "organizationId" | "uuid"> &
+type ActionSource = string;
+
+export type TUser = Pick<NonNullable<TrpcSessionUser>, "id" | "email" | "organizationId" | "uuid"> &
   Partial<Pick<NonNullable<TrpcSessionUser>, "profile">>;
 
 type AddGuestsOptions = {
@@ -36,7 +37,9 @@ type AddGuestsOptions = {
   actionSource: ActionSource;
 };
 
-type Booking = NonNullable<Awaited<ReturnType<BookingRepository["findByIdIncludeDestinationCalendar"]>>>;
+export type Booking = NonNullable<
+  Awaited<ReturnType<BookingRepository["findByIdIncludeDestinationCalendar"]>>
+>;
 type OrganizerData = Awaited<ReturnType<typeof getOrganizerData>>;
 
 export const addGuestsHandler = async ({
@@ -75,7 +78,7 @@ export const addGuestsHandler = async ({
   );
 
   // Capture new attendee emails after update for audit logging
-  const newAttendeeEmails = bookingAttendees.attendees.map((attendee) => attendee.email);
+  const _newAttendeeEmails = bookingAttendees.attendees.map((attendee) => attendee.email);
 
   const attendeesList = await prepareAttendeesList(bookingAttendees.attendees);
 
@@ -87,21 +90,10 @@ export const addGuestsHandler = async ({
     await sendGuestNotifications(evt, booking, uniqueGuestEmails);
   }
 
-  const bookingEventHandlerService = getBookingEventHandlerService();
-  await bookingEventHandlerService.onAttendeeAdded({
-    bookingUid: booking.uid,
-    actor: makeUserActor(user.uuid),
-    organizationId: user.organizationId ?? null,
-    source: actionSource,
-    auditData: {
-      added: uniqueGuestEmails,
-    },
-  });
-
   return { message: "Guests added" };
 };
 
-async function getBooking(bookingId: number) {
+export async function getBooking(bookingId: number) {
   const bookingRepository = new BookingRepository(prisma);
   const booking = await bookingRepository.findByIdIncludeDestinationCalendar(bookingId);
 
@@ -112,27 +104,16 @@ async function getBooking(bookingId: number) {
   return booking;
 }
 
-async function validateUserPermissions(booking: Booking, user: TUser): Promise<void> {
+export async function validateUserPermissions(booking: Booking, user: TUser): Promise<void> {
   const isOrganizer = booking.userId === user.id;
   const isAttendee = !!booking.attendees.find((attendee) => attendee.email === user.email);
 
-  let hasBookingUpdatePermission = false;
-  if (booking.eventType?.teamId) {
-    const permissionCheckService = new PermissionCheckService();
-    hasBookingUpdatePermission = await permissionCheckService.checkPermission({
-      userId: user.id,
-      teamId: booking.eventType?.teamId,
-      permission: "booking.update",
-      fallbackRoles: [MembershipRole.OWNER, MembershipRole.ADMIN],
-    });
-  }
-
-  if (!hasBookingUpdatePermission && !isOrganizer && !isAttendee) {
+  if (!isOrganizer && !isAttendee) {
     throw new TRPCError({ code: "FORBIDDEN", message: "you_do_not_have_permission" });
   }
 }
 
-function validateGuestsFieldEnabled(booking: Booking): void {
+export function validateGuestsFieldEnabled(booking: Booking): void {
   const parsedBookingFields = booking?.eventType?.bookingFields
     ? eventTypeBookingFields.parse(booking.eventType.bookingFields)
     : [];
@@ -146,7 +127,7 @@ function validateGuestsFieldEnabled(booking: Booking): void {
   }
 }
 
-async function getOrganizerData(userId: number | null) {
+export async function getOrganizerData(userId: number | null) {
   if (!userId) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "User not found" });
   }
@@ -156,10 +137,17 @@ async function getOrganizerData(userId: number | null) {
       id: userId,
     },
     select: {
+      id: true,
       name: true,
       email: true,
       timeZone: true,
       locale: true,
+      hideBranding: true,
+      profiles: {
+        select: {
+          organization: { select: { hideBranding: true } },
+        },
+      },
     },
   });
 }
@@ -176,15 +164,11 @@ function deduplicateGuestEmails(guests: string[]): string[] {
   });
 }
 
-function getBlacklistedEmails(): string[] {
-  return process.env.BLACKLISTED_GUEST_EMAILS
-    ? process.env.BLACKLISTED_GUEST_EMAILS.split(",").map((email) => email.toLowerCase())
-    : [];
-}
-
 async function getEmailVerificationRequirements(guestEmails: string[]): Promise<Map<string, boolean>> {
   const userRepo = new UserRepository(prisma);
-  const guestUsers = await userRepo.findManyByEmailsWithEmailVerificationSettings({ emails: guestEmails });
+  const guestUsers = await userRepo.findManyByEmailsWithEmailVerificationSettings({
+    emails: guestEmails,
+  });
 
   const emailToRequiresVerification = new Map<string, boolean>();
   for (const user of guestUsers) {
@@ -195,7 +179,7 @@ async function getEmailVerificationRequirements(guestEmails: string[]): Promise<
   return emailToRequiresVerification;
 }
 
-async function sanitizeAndFilterGuests(
+export async function sanitizeAndFilterGuests(
   guests: Array<{
     email: string;
     name?: string;
@@ -215,7 +199,7 @@ async function sanitizeAndFilterGuests(
 > {
   const guestEmails = guests.map((guest) => guest.email);
   const deduplicatedGuests = deduplicateGuestEmails(guestEmails);
-  const blacklistedGuestEmails = getBlacklistedEmails();
+  const blacklistedGuestEmails = getBlacklistedGuestEmails();
   const guestEmailsLowerCase = deduplicatedGuests.map((email) => extractBaseEmail(email).toLowerCase());
   const emailToRequiresVerification = await getEmailVerificationRequirements(guestEmailsLowerCase);
 
@@ -245,7 +229,7 @@ async function sanitizeAndFilterGuests(
     .filter((guest): guest is NonNullable<typeof guest> => guest !== undefined);
 }
 
-async function updateBookingAttendees(
+export async function updateBookingAttendees(
   bookingId: number,
   newAttendees: { name: string; email: string; timeZone: string; locale: string | null }[],
   uniqueGuestEmails: string[],
@@ -264,7 +248,7 @@ async function updateBookingAttendees(
   });
 }
 
-async function prepareAttendeesList(attendees: Booking["attendees"]) {
+export async function prepareAttendeesList(attendees: Booking["attendees"]) {
   const attendeesListPromises = attendees.map(async (attendee) => {
     return {
       name: attendee.name,
@@ -280,7 +264,7 @@ async function prepareAttendeesList(attendees: Booking["attendees"]) {
   return await Promise.all(attendeesListPromises);
 }
 
-async function buildCalendarEvent(
+export async function buildCalendarEvent(
   booking: Booking,
   organizer: OrganizerData,
   attendeesList: Awaited<ReturnType<typeof prepareAttendeesList>>
@@ -315,6 +299,18 @@ async function buildCalendarEvent(
     seatsShowAttendees: booking.eventType?.seatsShowAttendees,
     customReplyToEmail: booking.eventType?.customReplyToEmail,
     organizationId: booking.user?.profiles?.[0]?.organizationId ?? null,
+    hideBranding: booking.eventTypeId
+      ? await getEventTypeService().shouldHideBrandingForEventType(booking.eventTypeId, {
+          team: booking.eventType?.team
+            ? { hideBranding: booking.eventType.team.hideBranding, parent: booking.eventType.team.parent }
+            : null,
+          owner: {
+            id: organizer.id,
+            hideBranding: organizer.hideBranding,
+            profiles: organizer.profiles ?? [],
+          },
+        } satisfies EventTypeBrandingData)
+      : false,
   };
 
   if (videoCallReference) {
@@ -329,7 +325,7 @@ async function buildCalendarEvent(
   return evt;
 }
 
-async function updateCalendarEvent(booking: Booking, evt: CalendarEvent): Promise<void> {
+export async function updateCalendarEvent(booking: Booking, evt: CalendarEvent): Promise<void> {
   if (!booking.user) {
     throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Booking user not found" });
   }

@@ -1,9 +1,7 @@
-import { updateNewTeamMemberEventTypes } from "@calcom/features/ee/teams/lib/queries";
 import { ProfileRepository } from "@calcom/features/profile/repositories/ProfileRepository";
 import { prisma } from "@calcom/prisma";
-import type { Team, User, OrganizationSettings } from "@calcom/prisma/client";
+import type { OrganizationSettings, Team, User } from "@calcom/prisma/client";
 import { MembershipRole } from "@calcom/prisma/enums";
-
 import { getOrgUsernameFromEmail } from "./getOrgUsernameFromEmail";
 
 type ParentTeamData = {
@@ -23,10 +21,10 @@ export const createOrUpdateMemberships = async ({
 }) => {
   return await prisma.$transaction(async (tx) => {
     // Determine the organization context - either the team itself (if it's an org) or its parent
-    const organizationId = team.isOrganization ? team.id : team.parent?.id ?? null;
+    const organizationId = team.isOrganization ? team.id : (team.parent?.id ?? null);
     const orgSettings = team.isOrganization
       ? team.organizationSettings
-      : team.parent?.organizationSettings ?? null;
+      : (team.parent?.organizationSettings ?? null);
 
     // Create profile if user is joining an organization context (either directly or via sub-team)
     if (organizationId) {
@@ -92,7 +90,6 @@ export const createOrUpdateMemberships = async ({
         },
       });
     }
-    await updateNewTeamMemberEventTypes(user.id, team.id);
     return { membership, orgMembership };
   });
 };

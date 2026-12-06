@@ -39,9 +39,16 @@ export const duplicateHandler = async ({ ctx, input }: DuplicateOptions) => {
           },
         },
         hosts: true,
-        team: true,
-        workflows: true,
-        webhooks: true,
+        team: {
+          select: {
+            id: true,
+          },
+        },
+        webhooks: {
+          select: {
+            id: true,
+          },
+        },
         hashedLink: true,
         destinationCalendar: true,
         calVideoSettings: {
@@ -92,7 +99,6 @@ export const duplicateHandler = async ({ ctx, input }: DuplicateOptions) => {
       eventTypeColor,
       customReplyToEmail,
       metadata,
-      workflows,
       hashedLink,
       destinationCalendar,
 
@@ -202,15 +208,6 @@ export const duplicateHandler = async ({ ctx, input }: DuplicateOptions) => {
       });
     }
 
-    if (workflows.length > 0) {
-      const relationCreateData = workflows.map((workflow) => {
-        return { eventTypeId: newEventType.id, workflowId: workflow.workflowId };
-      });
-
-      await prisma.workflowsOnEventTypes.createMany({
-        data: relationCreateData,
-      });
-    }
     if (destinationCalendar) {
       await setDestinationCalendarHandler({
         ctx,

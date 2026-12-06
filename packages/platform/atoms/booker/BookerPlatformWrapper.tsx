@@ -10,11 +10,12 @@ import {
 import { useBookerLayout } from "@calcom/features/bookings/Booker/hooks/useBookerLayout";
 import { useBookingForm } from "@calcom/features/bookings/Booker/hooks/useBookingForm";
 import { useLocalSet } from "@calcom/features/bookings/Booker/hooks/useLocalSet";
+import { useStableTimezone } from "@calcom/features/bookings/Booker/hooks/useStableTimezone";
 import { useInitializeBookerStore } from "@calcom/features/bookings/Booker/store";
 import { useTimePreferences } from "@calcom/features/bookings/lib";
 import type { ConnectedDestinationCalendars } from "@calcom/features/calendars/lib/getConnectedDestinationCalendars";
 import { getUsernameList } from "@calcom/features/eventtypes/lib/defaultEvents";
-import { useTimesForSchedule } from "@calcom/features/schedules/lib/use-schedule/useTimesForSchedule";
+import { useTimesForSchedule } from "@calcom/features/schedules/hooks/useTimesForSchedule";
 import { getRoutedTeamMemberIdsFromSearchParams } from "@calcom/lib/bookings/getRoutedTeamMemberIdsFromSearchParams";
 import { localStorage } from "@calcom/lib/webstorage";
 import { BookerLayouts } from "@calcom/prisma/zod-utils";
@@ -24,7 +25,6 @@ import debounce from "lodash/debounce";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { shallow } from "zustand/shallow";
 import { useCreateBooking } from "../hooks/bookings/useCreateBooking";
-import { useCreateInstantBooking } from "../hooks/bookings/useCreateInstantBooking";
 import { useCreateRecurringBooking } from "../hooks/bookings/useCreateRecurringBooking";
 import {
   QUERY_KEY as BOOKING_RESCHEDULE_KEY,
@@ -53,7 +53,7 @@ const BookerPlatformWrapperComponent = (
   const {
     view = "MONTH_VIEW",
     bannerUrl,
-    routingFormSearchParams,
+    embedSearchParams,
     teamMemberEmail,
     crmAppSlug,
     crmOwnerRecordType,
@@ -243,7 +243,13 @@ const BookerPlatformWrapperComponent = (
     return restFormValues;
   }, [restFormValues]);
 
-  const { timezone } = useTimePreferences();
+  const { timezone: rawTimezone } = useTimePreferences();
+  const timezone = useStableTimezone(
+    rawTimezone,
+    event?.data?.restrictionScheduleId != null
+      ? { id: event.data.restrictionScheduleId, useBookerTimezone: event.data.useBookerTimezone }
+      : undefined
+  );
 
   const [calculatedStartTime, calculatedEndTime] = useTimesForSchedule({
     month,
@@ -265,8 +271,10 @@ const BookerPlatformWrapperComponent = (
   }>({});
 
   useEffect(() => {
-    const searchParams = routingFormSearchParams
-      ? new URLSearchParams(routingFormSearchParams)
+    const searchParams = embedSearchParams
+      ? new URLSearchParams(
+          Object.entries(embedSearchParams).flatMap(([key, value]) => (value == null ? [] : [[key, value]]))
+        )
       : new URLSearchParams(window.location.search);
 
     const routedTeamMemberIds = getRoutedTeamMemberIdsFromSearchParams(searchParams);
@@ -280,7 +288,7 @@ const BookerPlatformWrapperComponent = (
       ...(routedTeamMemberIds ? { routedTeamMemberIds } : {}),
       ...(isBookingDryRun ? { isBookingDryRun } : {}),
     });
-  }, [routingFormSearchParams]);
+  }, [embedSearchParams]);
   const schedule = useAvailableSlots({
     usernameList: getUsernameList(username),
     eventTypeId: event?.data?.id ?? 0,
@@ -367,19 +375,6 @@ const BookerPlatformWrapperComponent = (
     },
     onError: props.onCreateRecurringBookingError,
   });
-  const {
-    mutate: createInstantBooking,
-    isPending: creatingInstantBooking,
-    error: createInstantBookingError,
-    isError: isCreateInstantBookingError,
-  } = useCreateInstantBooking({
-    onSuccess: (data) => {
-      schedule.refetch();
-      props.onCreateInstantBookingSuccess?.(data);
-    },
-    onError: props.onCreateInstantBookingError,
-  });
-
   const slots = useSlots(event, {
     onReserveSlotSuccess: props.onReserveSlotSuccess,
     onReserveSlotError: props.onReserveSlotError,
@@ -394,6 +389,7 @@ const BookerPlatformWrapperComponent = (
     name: bookerForm.formName,
     requiresBookerEmailVerification: event?.data?.requiresBookerEmailVerification,
     onVerifyEmail: bookerForm.beforeVerifyEmail,
+    eventTypeId: event?.data?.id,
   });
 
   const verifyCode = useVerifyCode({
@@ -438,10 +434,8 @@ const BookerPlatformWrapperComponent = (
     hashedLink: props.hashedLink,
     metadata: props.metadata ?? {},
     handleBooking: props?.handleCreateBooking ?? createBooking,
-    handleInstantBooking: createInstantBooking,
     handleRecBooking: props?.handleCreateRecurringBooking ?? createRecBooking,
     locationUrl: props.locationUrl,
-    routingFormSearchParams,
     isBookingDryRun: isBookingDryRun ?? routingParams?.isBookingDryRun,
     ...(props.isTeamEvent
       ? {
@@ -525,12 +519,6 @@ const BookerPlatformWrapperComponent = (
         confirmButtonDisabled={confirmButtonDisabled}
         fromUserNameRedirected=""
         hasSession={hasSession}
-        onGoBackInstantMeeting={(): void => {
-          throw new Error("Function not implemented.");
-        }}
-        onConnectNowInstantMeeting={(): void => {
-          throw new Error("Function not implemented.");
-        }}
         onOverlayClickNoCalendar={(): void => {
           throw new Error("Function not implemented.");
         }}
@@ -544,19 +532,16 @@ const BookerPlatformWrapperComponent = (
             handleBookEvent(timeSlot);
             return;
           },
-          expiryTime: undefined,
           bookingForm: bookerForm.bookingForm,
           bookerFormErrorRef: bookerForm.bookerFormErrorRef,
           errors: {
-            hasDataErrors: isCreateBookingError || isCreateRecBookingError || isCreateInstantBookingError,
-            dataErrors: createBookingError || createRecBookingError || createInstantBookingError,
+            hasDataErrors: isCreateBookingError || isCreateRecBookingError,
+            dataErrors: createBookingError || createRecBookingError,
           },
           loadingStates: {
             creatingBooking: creatingBooking,
             creatingRecurringBooking: creatingRecBooking,
-            creatingInstantBooking: creatingInstantBooking,
           },
-          instantVideoMeetingUrl: undefined,
         }}
         slots={slots}
         calendars={{

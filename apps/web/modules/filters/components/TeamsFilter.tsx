@@ -1,21 +1,18 @@
-import { useSession } from "next-auth/react";
-import type { InputHTMLAttributes, ReactNode } from "react";
-import { forwardRef, useState } from "react";
-
+import { filterQuerySchema } from "@calcom/features/filters/lib/getTeamsFiltersFromQuery";
 import { getOrgOrTeamAvatar } from "@calcom/lib/defaultAvatarImage";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { useTypedQuery } from "@calcom/lib/hooks/useTypedQuery";
 import { trpc } from "@calcom/trpc/react";
 import classNames from "@calcom/ui/classNames";
 import { Avatar } from "@calcom/ui/components/avatar";
-import { VerticalDivider } from "@calcom/ui/components/divider";
-import { Divider } from "@calcom/ui/components/divider";
+import { Divider, VerticalDivider } from "@calcom/ui/components/divider";
 import { FilterSearchField } from "@calcom/ui/components/form";
-import { Icon } from "@calcom/ui/components/icon";
 import { AnimatedPopover } from "@calcom/ui/components/popover";
 import { Tooltip } from "@calcom/ui/components/tooltip";
-
-import { filterQuerySchema } from "@calcom/features/filters/lib/getTeamsFiltersFromQuery";
+import { LayersIcon, UserIcon } from "@coss/ui/icons";
+import { useSession } from "next-auth/react";
+import type { InputHTMLAttributes, ReactNode } from "react";
+import { forwardRef, useState } from "react";
 
 function useFilterQuery() {
   // passthrough allows additional params to not be removed
@@ -37,10 +34,9 @@ export const TeamsFilter = ({
 
   const { data: query, pushItemToKey, removeItemByKeyAndValue, removeAllQueryParams } = useFilterQuery();
 
-  const { data: teams } = trpc.viewer.teams.list.useQuery(undefined, {
-    // Teams don't change that frequently
-    refetchOnWindowFocus: false,
-  });
+  const teams = null as
+    | { id: number; name: string; slug: string | null; logoUrl?: string | null; isOrganization?: boolean }[]
+    | null;
 
   const getCheckedOptionsNames = () => {
     const checkedOptions: string[] = [];
@@ -83,7 +79,7 @@ export const TeamsFilter = ({
 
           <FilterCheckboxField
             id="all"
-            icon={<Icon name="layers" className="h-4 w-4" />}
+            icon={<LayersIcon className="h-4 w-4" />}
             checked={!query.teamIds && !isUserInQuery}
             onChange={removeAllQueryParams}
             label={t("all")}
@@ -91,7 +87,7 @@ export const TeamsFilter = ({
 
           <FilterCheckboxField
             id="yours"
-            icon={<Icon name="user" className="h-4 w-4" />}
+            icon={<UserIcon className="h-4 w-4" />}
             checked={!!isUserInQuery}
             onChange={(e) => {
               if (e.target.checked) {
@@ -121,7 +117,13 @@ export const TeamsFilter = ({
                     removeItemByKeyAndValue("teamIds", team.id);
                   }
                 }}
-                icon={<Avatar alt={team?.name} imageSrc={getOrgOrTeamAvatar(team)} size="xs" />}
+                icon={
+                  <Avatar
+                    alt={team?.name}
+                    imageSrc={getOrgOrTeamAvatar({ name: team.name, logoUrl: team.logoUrl ?? null })}
+                    size="xs"
+                  />
+                }
               />
             ))}
         </FilterCheckboxFieldsContainer>

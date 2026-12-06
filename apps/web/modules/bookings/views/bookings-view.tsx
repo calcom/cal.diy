@@ -1,15 +1,15 @@
 "use client";
 
-import { ColumnFilterType, DataTableProvider, type SystemFilterSegment } from "@calcom/features/data-table";
-import { useSegments } from "@calcom/features/data-table/hooks/useSegments";
-import FeatureOptInBannerWrapper from "@calcom/features/feature-opt-in/components/FeatureOptInBannerWrapper";
+import { ColumnFilterType, type SystemFilterSegment } from "@calcom/features/data-table";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import classNames from "@calcom/ui/classNames";
 import dynamic from "next/dynamic";
-import { usePathname } from "next/navigation";
-import { useMemo } from "react";
-import { useFeatureOptInBanner } from "../../feature-opt-in/hooks/useFeatureOptInBanner";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useMemo } from "react";
+import { DataTableProvider } from "~/data-table/DataTableProvider";
+import { useSegments } from "~/data-table/hooks/useSegments";
 import { BookingListContainer } from "../components/BookingListContainer";
+import { useActiveFiltersValidator } from "../hooks/useActiveFiltersValidator";
 import { useBookingsView } from "../hooks/useBookingsView";
 import type { validStatuses } from "../lib/validStatuses";
 
@@ -60,9 +60,16 @@ function useSystemSegments(userId?: number) {
 export default function Bookings(props: BookingsProps) {
   const pathname = usePathname();
   const systemSegments = useSystemSegments(props.userId);
+  const validateActiveFilters = useActiveFiltersValidator({
+    canReadOthersBookings: props.permissions.canReadOthersBookings,
+  });
   if (!pathname) return null;
   return (
-    <DataTableProvider tableIdentifier={pathname} useSegments={useSegments} systemSegments={systemSegments}>
+    <DataTableProvider
+      tableIdentifier={pathname}
+      useSegments={useSegments}
+      systemSegments={systemSegments}
+      validateActiveFilters={validateActiveFilters}>
       <BookingsContent {...props} />
     </DataTableProvider>
   );
@@ -70,7 +77,6 @@ export default function Bookings(props: BookingsProps) {
 
 function BookingsContent({ status, permissions, bookingsV3Enabled, bookingAuditEnabled }: BookingsProps) {
   const [view] = useBookingsView({ bookingsV3Enabled });
-  const optInBanner = useFeatureOptInBanner("bookings-v3");
 
   return (
     <div className={classNames(view === "calendar" && "-mb-8")}>
@@ -89,7 +95,6 @@ function BookingsContent({ status, permissions, bookingsV3Enabled, bookingAuditE
           bookingsV3Enabled={bookingsV3Enabled}
         />
       )}
-      <FeatureOptInBannerWrapper state={optInBanner} />
     </div>
   );
 }
