@@ -581,12 +581,12 @@ describe("useShouldBeDisabledDueToPrefill", () => {
         disableOnPrefill: true,
       };
       const watch = vi.fn().mockReturnValue("PrefilledAfterReset");
-      (vi.mocked(useFormContext) as any).mockReturnValue({
+      vi.mocked(useFormContext).mockReturnValue({
         formState: buildFormStateWithNoErrors(),
         control: {} as Control,
         getValues: () => ({ responses: {} }),
         watch,
-      });
+      } as unknown as ReturnType<typeof useFormContext>);
       vi.mocked(useRouterQuery).mockReturnValue({
         [field.name]: "PrefilledAfterReset",
       });

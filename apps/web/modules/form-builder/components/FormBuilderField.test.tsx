@@ -3,7 +3,7 @@ import { act, render, screen, fireEvent, waitFor } from "@testing-library/react"
 import * as React from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import type { UseFormReturn } from "react-hook-form";
-import { vi } from "vitest";
+import { beforeEach, vi } from "vitest";
 
 import { useRouterQuery } from "@calcom/lib/hooks/useRouterQuery";
 
@@ -67,6 +67,10 @@ const renderComponent = ({
 };
 
 describe("FormBuilderField", () => {
+  beforeEach(() => {
+    vi.mocked(useRouterQuery).mockReturnValue({});
+  });
+
   it("verify a text type input field", () => {
     const { formMethods } = renderComponent({
       props: {
