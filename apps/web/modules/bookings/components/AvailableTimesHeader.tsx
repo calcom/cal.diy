@@ -3,6 +3,7 @@ import { shallow } from "zustand/shallow";
 import type { Dayjs } from "@calcom/dayjs";
 import dayjs from "@calcom/dayjs";
 import { useBookerStoreContext } from "@calcom/features/bookings/Booker/BookerStoreProvider";
+import { formatPersianDate, isPersianLocale } from "@calcom/lib/persianCalendar";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { nameOfDay } from "@calcom/lib/weekday";
 import { BookerLayouts } from "@calcom/prisma/zod-utils";
@@ -50,7 +51,7 @@ export const AvailableTimesHeader = ({
             isToday && !customClassNames?.availableTimeSlotsTitle && "!text-default",
             customClassNames?.availableTimeSlotsTitle
           )}>
-          {nameOfDay(i18n.language, Number(date.format("d")), "short")}
+          {!isPersianLocale(i18n.language) && nameOfDay(i18n.language, Number(date.format("d")), "short")}
         </span>
         <span
           className={classNames(
@@ -60,8 +61,11 @@ export const AvailableTimesHeader = ({
               ? `text-default text-sm ${customClassNames?.availableTimeSlotsTitle}`
               : `text-xs ${customClassNames?.availableTimeSlotsTitle}`
           )}>
-          {date.format("DD")}
-          {availableMonth && `, ${availableMonth}`}
+          {isPersianLocale(i18n.language) ? (
+            <span lang="fa" dir="rtl">{formatPersianDate(date.format("YYYY-MM-DD"))}</span>
+          ) : (
+            <>{date.format("DD")}{availableMonth && `, ${availableMonth}`}</>
+          )}
         </span>
       </span>
 
