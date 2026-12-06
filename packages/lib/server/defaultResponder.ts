@@ -36,9 +36,8 @@ export function defaultResponder<T>(
     const tracedReq = req as TracedRequest;
     tracedReq.traceContext = traceContext;
 
+    const start = performance.now();
     try {
-      performance.mark("Start");
-
       let result: T | undefined;
       if (process.env.NODE_ENV === "development" || !endpointRoute) {
         result = await f(tracedReq, res);
@@ -73,8 +72,9 @@ export function defaultResponder<T>(
         .status(error.statusCode)
         .json({ message: error.message, url: error.url, method: error.method, data: error?.data || null });
     } finally {
-      performance.mark("End");
-      performance.measure(`[${ok ? "OK" : "ERROR"}][$1] ${req.method} '${req.url}'`, "Start", "End");
+      const name = `[${ok ? "OK" : "ERROR"}][$1] ${req.method} '${req.url}'`;
+      performance.measure(name, { start, end: performance.now() });
+      performance.clearMeasures(name);
     }
   };
 }
