@@ -37,7 +37,11 @@ export const isSlotEquivalent = ({
   // It allows "confirm" button to be not disabled in such case.
   // Actual booking confirmation, can still reject the booking if we allow a non-bookable slot to be considered available here.
   // 2025-02-08T14:23:45Z -> 2025-02-08T14:23
-  const availableSlotIgnoringSeconds = slotTimeInIso.slice(0, 16);
-  const slotToCheckIgnoringSeconds = slotToCheckInIso.slice(0, 16);
-  return availableSlotIgnoringSeconds === slotToCheckIgnoringSeconds;
+  const availableSlotTimestamp = Date.parse(slotTimeInIso);
+  const slotToCheckTimestamp = Date.parse(slotToCheckInIso);
+  if (!Number.isFinite(availableSlotTimestamp) || !Number.isFinite(slotToCheckTimestamp)) {
+    return true;
+  }
+
+  return Math.floor(availableSlotTimestamp / 60000) === Math.floor(slotToCheckTimestamp / 60000);
 };
