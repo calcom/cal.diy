@@ -26,7 +26,7 @@ function verifyTranslations(source: Catalog, target: Catalog, prefix = "", compl
 
 describe("Persian translation pack", () => {
   it("translates existing keys and preserves nested structure, interpolation and markup", () => {
-    expect(Object.keys(fa).length).toBeGreaterThanOrEqual(2076);
+    expect(Object.keys(fa).length).toBeGreaterThanOrEqual(2238);
     verifyTranslations(en, fa);
   });
   it("contains the core booking controls", () => {
