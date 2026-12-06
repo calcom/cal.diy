@@ -16,6 +16,7 @@ import { Button } from "@calcom/ui/components/button";
 import { SkeletonText } from "@calcom/ui/components/skeleton";
 import { Tooltip } from "@calcom/ui/components/tooltip";
 
+import { formatGregorianMonthForPersian, formatPersianDate, formatPersianDay, formatPersianMonthSpan, isPersianLocale } from "@calcom/lib/persianCalendar";
 import NoAvailabilityDialog from "./NoAvailabilityDialog";
 import { useSlotsViewOnSmallScreen } from "@calcom/embed-core/embed-iframe";
 
@@ -75,7 +76,9 @@ const Day = ({
   showMonthTooltip?: boolean;
   isFirstDayOfNextMonth?: boolean;
 }) => {
-  const { t } = useLocale();
+  const { t, i18n } = useLocale();
+  const persian = isPersianLocale(i18n.language);
+  const isoDate = date.format("YYYY-MM-DD");
   const enabledDateButtonEmbedStyles = useEmbedStyles("enabledDateButton");
   const disabledDateButtonEmbedStyles = useEmbedStyles("disabledDateButton");
 
@@ -98,9 +101,15 @@ const Day = ({
       data-testid="day"
       data-disabled={disabled}
       disabled={disabled}
+      aria-label={persian ? formatPersianDate(isoDate) + " / " + isoDate : undefined}
       {...props}>
       {away && <span data-testid="away-emoji">{emoji}</span>}
-      {!away && date.date()}
+      {!away && (persian ? (
+        <span className="flex flex-col items-center leading-tight">
+          <span>{formatPersianDay(isoDate)}</span>
+          <span dir="ltr" className="text-[9px] opacity-70">{date.date()}</span>
+        </span>
+      ) : date.date())}
       {date.isToday() && (
         <span
           className={classNames(
@@ -114,7 +123,7 @@ const Day = ({
   );
 
   const content = showMonthTooltip ? (
-    <Tooltip content={date.format("MMMM")}>{buttonContent}</Tooltip>
+    <Tooltip content={persian ? formatGregorianMonthForPersian(isoDate) : date.format("MMMM")}>{buttonContent}</Tooltip>
   ) : (
     buttonContent
   );
@@ -133,7 +142,7 @@ const Day = ({
             lineHeight: "13px",
             padding: disabled ? "0 3px" : "3px 3px 3px 4px",
           }}>
-          {date.format("MMM")}
+          {persian ? new Intl.DateTimeFormat("fa-IR-u-ca-gregory", { month: "short", timeZone: "UTC" }).format(new Date(isoDate + "T00:00:00Z")) : date.format("MMM")}
         </div>
       )}
       {content}
@@ -399,6 +408,8 @@ const DatePicker = ({
     minDate && rawBrowsingDate.valueOf() < minDate.valueOf() ? dayjs(minDate) : rawBrowsingDate;
 
   const { i18n, t } = useLocale();
+  const persian = isPersianLocale(locale || i18n.language);
+  const displayWeekStart = persian ? 6 : weekStart;
   const bookingData = useBookerStoreContext((state) => state.bookingData);
   const isBookingInPast = bookingData ? new Date(bookingData.endTime) < new Date() : false;
   const changeMonth = (newMonth: number) => {
@@ -407,7 +418,7 @@ const DatePicker = ({
     }
   };
   const month = browsingDate
-    ? new Intl.DateTimeFormat(i18n.language, { month: "long" }).format(
+    ? new Intl.DateTimeFormat(persian ? "fa-IR-u-ca-gregory" : i18n.language, { month: "long" }).format(
         new Date(browsingDate.year(), browsingDate.month())
       )
     : null;
@@ -423,8 +434,13 @@ const DatePicker = ({
                 {month}
               </strong>{" "}
               <span className={classNames(`text-subtle font-medium`, customClassNames?.datePickerTitle)}>
-                {browsingDate.format("YYYY")}
+                {persian ? new Intl.NumberFormat("fa-IR", { useGrouping: false }).format(browsingDate.year()) + " میلادی" : browsingDate.format("YYYY")}
               </span>
+              {persian && (
+                <span className="text-subtle block text-xs" lang="fa" dir="rtl">
+                  {formatPersianMonthSpan(browsingDate.startOf("month").format("YYYY-MM-DD"), browsingDate.endOf("month").format("YYYY-MM-DD"))}
+                </span>
+              )}
             </time>
           ) : (
             <SkeletonText className="h-8 w-24" />
@@ -463,7 +479,7 @@ const DatePicker = ({
         </div>
       </div>
       <div className="border-subtle mb-2 grid grid-cols-7 gap-4 border-b border-t text-center md:mb-0 md:border-0">
-        {weekdayNames(locale, weekStart, "short").map((weekDay) => (
+        {weekdayNames(locale, displayWeekStart, "short").map((weekDay) => (
           <div
             key={weekDay}
             className={classNames(
@@ -480,7 +496,7 @@ const DatePicker = ({
             datePickerDate: customClassNames?.datePickersDates,
             datePickerDateActive: customClassNames?.datePickerDatesActive,
           }}
-          weekStart={weekStart}
+          weekStart={displayWeekStart}
           selected={selected}
           {...passThroughProps}
           browsingDate={browsingDate}
