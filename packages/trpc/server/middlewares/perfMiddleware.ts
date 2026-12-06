@@ -1,10 +1,11 @@
 import { middleware } from "../trpc";
 
 const perfMiddleware = middleware(async ({ path, type, next }) => {
-  performance.mark("Start");
+  const start = performance.now();
   const result = await next();
-  performance.mark("End");
-  performance.measure(`[${result.ok ? "OK" : "ERROR"}][$1] ${type} '${path}'`, "Start", "End");
+  const name = `[${result.ok ? "OK" : "ERROR"}][$1] ${type} '${path}'`;
+  performance.measure(name, { start, end: performance.now() });
+  performance.clearMeasures(name);
   return result;
 });
 
