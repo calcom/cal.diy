@@ -72,7 +72,7 @@ export const FormBuilderField = ({
   onValueChange?: (args: { name: string; value: unknown; prevValue: unknown }) => void;
 }) => {
   const { t } = useLocale();
-  const { control, formState } = useFormContext();
+  const { control, formState, setValue: setFormValue } = useFormContext();
 
   const { hidden, placeholder, label, noLabel, translatedDefaultLabel } = getAndUpdateNormalizedValues(
     field,
@@ -88,7 +88,11 @@ export const FormBuilderField = ({
         name={`responses.${field.name}`}
         render={({ field: { value, onChange }, fieldState: { error } }) => {
           const setAndNotify = (val: unknown) => {
-            onChange(val);
+            if (shouldBeDisabled) {
+              setFormValue(`responses.${field.name}`, val, { shouldDirty: false });
+            } else {
+              onChange(val);
+            }
             onValueChange?.({ name: field.name, value: val, prevValue: value });
           };
 
