@@ -8,7 +8,7 @@ import type { BookingRedirectForm } from "~/settings/outOfOffice/types";
 
 import { CreateOrEditOutOfOfficeEntryModal } from "~/settings/outOfOffice/CreateOrEditOutOfOfficeModal";
 import OutOfOfficeEntriesList from "~/settings/outOfOffice/OutOfOfficeEntriesList";
-import { OutOfOfficeTab } from "~/settings/outOfOffice/OutOfOfficeToggleGroup";
+import { AIM_HOLIDAYS_ENABLED, OutOfOfficeTab } from "~/settings/outOfOffice/OutOfOfficeToggleGroup";
 
 import { HolidaysView } from "./holidays-view";
 
@@ -42,8 +42,8 @@ export default function OutOfOfficeView() {
     setCurrentlyEditingOutOfOfficeEntry(null);
   };
 
-  // Show HolidaysView when holidays tab is selected
-  if (selectedTab === OutOfOfficeTab.HOLIDAYS) {
+  // Show HolidaysView when holidays tab is selected (AIM: never, an old ?type=holidays link shows My OOO)
+  if (AIM_HOLIDAYS_ENABLED && selectedTab === OutOfOfficeTab.HOLIDAYS) {
     return <HolidaysView />;
   }
 
