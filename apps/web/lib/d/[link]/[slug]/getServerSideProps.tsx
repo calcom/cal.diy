@@ -39,7 +39,11 @@ async function getUserPageProps(context: GetServerSidePropsContext) {
   try {
     await hashedLinkService.validate(link);
   } catch (_error) {
-    // Link is expired, invalid, or doesn't exist
+    // Link is expired, used up, invalid, or doesn't exist
+    const endReason = await hashedLinkService.getEndReason(link).catch(() => null);
+    if (endReason) {
+      return { redirect: { permanent: false, destination: `/link-ended/${encodeURIComponent(link)}` } };
+    }
     return notFound;
   }
 
