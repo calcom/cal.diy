@@ -66,6 +66,38 @@ const _ensureNoConflictingNonDelegatedConnectedCalendar = <
   });
 };
 
+/**
+ * AIM: which connected calendar becomes the default destination when cal has to pick one.
+ *
+ * Upstream picks `connectedCalendars[0]`, the first credential the user connected. At AIM the
+ * destination must always be the advisor's own Annuity Gator Google calendar (LDS, FUB and the
+ * repair jobs read it from there). On 2026-12-07 a staff user with an iCloud calendar connected
+ * (for conflict checking) reconnected Google; the old Google credential and its destination
+ * row were deleted, and the re-created destination went to iCloud, so new bookings never
+ * reached her Google calendar.
+ *
+ * Order: the Google calendar whose id/email is the user's own email, then any Google calendar,
+ * then upstream's first calendar (a user with no Google calendar at all).
+ */
+export function aimDefaultDestinationIndex(
+  connectedCalendars: {
+    primary?: { integration?: string | null; externalId?: string | null; email?: string | null } | null;
+  }[],
+  userEmail: string | null | undefined
+): number {
+  const email = (userEmail ?? "").toLowerCase();
+  const isGoogle = (c: (typeof connectedCalendars)[number]) => c.primary?.integration === "google_calendar";
+  const own = connectedCalendars.findIndex(
+    (c) =>
+      isGoogle(c) &&
+      !!email &&
+      (c.primary?.externalId?.toLowerCase() === email || c.primary?.email?.toLowerCase() === email)
+  );
+  if (own >= 0) return own;
+  const anyGoogle = connectedCalendars.findIndex(isGoogle);
+  return anyGoogle >= 0 ? anyGoogle : 0;
+}
+
 async function handleNoConnectedCalendars(user: UserWithCalendars) {
   log.debug(`No connected calendars, deleting destination calendar if it exists for user ${user.id}`);
 
@@ -105,23 +137,25 @@ async function handleNoDestinationCalendar({
     `There are connected calendars, but no destination calendar, so create a default destination calendar in DB for user ${user.id}`
   );
   /*
-    So create a default destination calendar with the first primary connected calendar
+    So create a default destination calendar with the primary of the connected calendar
+    AIM prefers (the user's own Google calendar, see aimDefaultDestinationIndex)
     */
+  const chosen = connectedCalendars[aimDefaultDestinationIndex(connectedCalendars, user.email)];
   const {
     integration = "",
     externalId = "",
     credentialId,
     delegationCredentialId,
     email: primaryEmail,
-  } = connectedCalendars[0].primary ?? {};
+  } = chosen.primary ?? {};
 
-  // Select the first calendar matching the primary by default since that will also be the destination calendar
+  // Select the calendar matching the primary by default since that will also be the destination calendar
   if (onboarding && externalId) {
-    const calendarIndex = (connectedCalendars[0].calendars || []).findIndex(
+    const calendarIndex = (chosen.calendars || []).findIndex(
       (item) => item.externalId === externalId && item.integration === integration
     );
-    if (calendarIndex >= 0 && connectedCalendars[0].calendars) {
-      connectedCalendars[0].calendars[calendarIndex].isSelected = true;
+    if (calendarIndex >= 0 && chosen.calendars) {
+      chosen.calendars[calendarIndex].isSelected = true;
       calendarToEnsureIsEnabledForConflictCheck = {
         externalId,
         integration,
@@ -163,14 +197,22 @@ async function handleDestinationCalendarNotInConnectedCalendars({
   log.debug(
     `Destination calendar isn't in connectedCalendars, update it to the first primary connected calendar for user ${user.id}`
   );
-  const { integration = "", externalId = "", email: primaryEmail } = connectedCalendars[0].primary ?? {};
-  // Select the first calendar matching the primary by default since that will also be the destination calendar
+  // AIM: prefer the user's own Google calendar over upstream's first connected calendar.
+  const chosen = connectedCalendars[aimDefaultDestinationIndex(connectedCalendars, user.email)];
+  const {
+    integration = "",
+    externalId = "",
+    credentialId,
+    delegationCredentialId,
+    email: primaryEmail,
+  } = chosen.primary ?? {};
+  // Select the calendar matching the primary by default since that will also be the destination calendar
   if (onboarding && externalId) {
-    const calendarIndex = (connectedCalendars[0].calendars || []).findIndex(
+    const calendarIndex = (chosen.calendars || []).findIndex(
       (item) => item.externalId === externalId && item.integration === integration
     );
-    if (calendarIndex >= 0 && connectedCalendars[0].calendars) {
-      connectedCalendars[0].calendars[calendarIndex].isSelected = true;
+    if (calendarIndex >= 0 && chosen.calendars) {
+      chosen.calendars[calendarIndex].isSelected = true;
       calendarToEnsureIsEnabledForConflictCheck = {
         externalId,
         integration,
@@ -184,6 +226,11 @@ async function handleDestinationCalendarNotInConnectedCalendars({
       integration,
       externalId,
       primaryEmail,
+      // AIM: upstream left credentialId pointing at the old credential, so the destination
+      // named one calendar but wrote with another account's token. Keep them in step.
+      ...(!isDelegationCredential({ credentialId })
+        ? { credentialId: credentialId ?? null, delegationCredentialId: null }
+        : { delegationCredentialId, credentialId: null }),
     },
   });
 
