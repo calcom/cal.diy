@@ -4,20 +4,15 @@ import { APP_NAME } from "@calcom/lib/constants";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { Button } from "@calcom/ui/components/button";
 import { Dialog, DialogContent } from "@calcom/ui/components/dialog";
-import { Logo } from "@calcom/ui/components/logo";
 import { CheckIcon, UserIcon } from "@coss/ui/icons";
+
+import { AimLogo } from "@components/aim/AimLogo";
 
 import { useWelcomeToCalcomModal } from "../hooks/useWelcomeToCalcomModal";
 
-const features = [
-  "unlimited_calendars",
-  "unlimited_event_types",
-  "integrate_with_favorite_apps",
-  "accept_payments_via_stripe",
-  "html_react_embed",
-  "cal_ai_phone_agent",
-  "cal_video",
-];
+// AIM: only what an Annuity Gator advisor actually gets. Upstream also advertised Stripe payments,
+// HTML/React embeds, the Cal AI phone agent and Cal Video, none of which exists in this deployment.
+const features = ["unlimited_calendars", "unlimited_event_types", "integrate_with_favorite_apps"];
 
 export function WelcomeToCalcomModal() {
   const { t } = useLocale();
@@ -32,7 +27,7 @@ export function WelcomeToCalcomModal() {
       <DialogContent size="default" className="p-0!">
         <div className="flex max-h-[80vh] flex-col gap-4 overflow-y-auto p-6">
           <div className="flex flex-col items-center gap-1">
-            <Logo className="h-10 w-auto" />
+            <AimLogo className="h-8 w-auto" />
           </div>
 
           {/* User illustration with rings */}

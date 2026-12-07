@@ -251,7 +251,11 @@ const getTabs = (
 };
 
 // The following keys are assigned to admin only
-const adminRequiredKeys = ["admin"];
+// AIM: "developer" (webhooks, OAuth clients, API keys) is admin-only. Every advisor has a user-level
+// webhook that feeds LDS (and from there FUB and Keap); from this section an advisor could delete it
+// and silently stop their bookings from reaching the CRMs. The routes are also guarded server-side in
+// settings/(settings-layout)/developer/layout.tsx.
+const adminRequiredKeys = ["admin", "developer"];
 const organizationRequiredKeys = ["organization"];
 const organizationAdminKeys = [
   "privacy",

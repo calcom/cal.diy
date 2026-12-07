@@ -16,9 +16,14 @@ export default function AuthContainer(props: React.PropsWithChildren<Props>) {
   return (
     <div className="bg-subtle dark:bg-default flex min-h-screen flex-col justify-center py-12 sm:px-6 lg:px-8">
       <AimBrandScope />
-      {props.showLogo && <AimLogo className="mx-auto mb-auto h-7 w-auto" />}
-
       <div className={classNames(props.showLogo ? "text-center" : "", "sm:mx-auto sm:w-full sm:max-w-md")}>
+        {/* AIM: the logo sits right above the heading. It used to carry `mb-auto`, which pushed it
+            to the very top of the viewport, far from the card it belongs to. */}
+        {props.showLogo && (
+          <div className="mb-6 flex justify-center">
+            <AimLogo className="h-7 w-auto" />
+          </div>
+        )}
         {props.heading && <h2 className="font-cal text-emphasis text-center text-3xl">{props.heading}</h2>}
       </div>
       {props.loading && (
