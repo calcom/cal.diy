@@ -399,7 +399,8 @@ class StripePaymentService implements IAbstractPaymentService {
       },
       {
         scheduledAt: scheduledEmailAt,
-        referenceUid: booking.uid,
+        // keyed per payment so each seat of a seated booking gets its own task
+        referenceUid: paymentData.uid,
       }
     );
   }
