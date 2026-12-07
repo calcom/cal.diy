@@ -4145,6 +4145,8 @@
   "usage_limit_reached": "Usage limit reached",
   "usage_count_error": "Maximum usage count must be greater than current usage count",
   "private_link_expired": "This link has expired",
+  "private_link_used": "This link has already been used",
+  "private_link_ended_description": "Ask the person who shared it with you for a new link.",
   "time_based_expiration_description": "This link can be used for bookings until the end of {{date}}",
   "time_based_generic_expiration_description": "This link can be configured to expire after a set date",
   "usage_based_expiration_description": "This link can be used for {{count}} booking",

@@ -1,6 +1,10 @@
 import { MembershipService } from "@calcom/features/membership/services/membershipService";
 import { ErrorCode } from "@calcom/lib/errorCodes";
-import { validateHashedLinkData } from "@calcom/lib/hashedLinksUtils";
+import {
+  getHashedLinkEndReason,
+  type HashedLinkEndReason,
+  validateHashedLinkData,
+} from "@calcom/lib/hashedLinksUtils";
 import logger from "@calcom/lib/logger";
 import { safeStringify } from "@calcom/lib/safeStringify";
 
@@ -107,6 +111,20 @@ export class HashedLinkService {
     validateHashedLinkData(hashedLink);
 
     return hashedLink;
+  }
+
+  /**
+   * Tells why a link that exists can no longer be used, so the booking page can say so instead of a 404
+   * @param linkId - The hashed link ID
+   * @returns "expired" or "used"; null when the link is unknown or still valid
+   */
+  async getEndReason(linkId: string): Promise<HashedLinkEndReason | null> {
+    if (!linkId || typeof linkId !== "string") return null;
+
+    const hashedLink = await this.hashedLinkRepository.findLinkWithValidationData(linkId);
+    if (!hashedLink) return null;
+
+    return getHashedLinkEndReason(hashedLink);
   }
 
   /**
