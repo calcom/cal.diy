@@ -1,7 +1,7 @@
 {
-    "name": "Cal.diy",
-    "short_name": "Cal.diy",
-    "description": "Scheduling infrastructure for absolutely everyone.",
+    "name": "Annuity Gator Calendar",
+    "short_name": "AG Calendar",
+    "description": "Annuity Gator advisor scheduling.",
     "icons": [
         {
             "src": "/api/logo?type=android-chrome-192",
@@ -14,10 +14,12 @@
             "type": "image/png"
         }
     ],
-    "theme_color": "#ffffff",
+    "theme_color": "#2b7a24",
     "background_color": "#ffffff",
-    "display_override": ["minimal-ui"],
+    "display_override": [
+        "minimal-ui"
+    ],
     "display": "standalone",
     "scope": "/",
-    "start_url": "/"  
+    "start_url": "/"
 }

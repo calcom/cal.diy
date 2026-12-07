@@ -73,7 +73,12 @@ const getEnabledAppsFromCredentials = async (
   const apps = getApps(credentials, filterOnCredentials);
   const filteredApps = apps.reduce((reducedArray, app) => {
     const appDbQuery = enabledApps.find((metadata) => metadata.slug === app.slug);
-    if (appDbQuery?.enabled || app.isGlobal) {
+    // AIM: upstream also let every "global" app through (`|| app.isGlobal`) even when its App row
+    // is disabled. The only global app is Cal Video (daily-video), which AIM does not use (no
+    // DAILY_API_KEY, not in AIM_ENABLED_APP_SLUGS), yet that shortcut kept showing it on the
+    // Conferencing settings page and in event-type location options. A global app now has to be
+    // enabled in the DB like any other.
+    if (appDbQuery?.enabled) {
       reducedArray.push({ ...app, enabled: true });
     }
     return reducedArray;

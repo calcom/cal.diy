@@ -38,19 +38,10 @@ interface LoginValues {
   csrfToken: string;
 }
 
-const MicrosoftIcon = () => (
-  <img className="size-4" src="/microsoft-logo.svg" alt="" />
-);
-
-const GoogleIcon = () => (
-  <img className="size-4" src="/google-icon-colored.svg" alt="" />
-);
-
 export type PageProps = inferSSRProps<typeof getServerSideProps>;
 export default function Login({
   csrfToken,
   isGoogleLoginEnabled,
-  isOutlookLoginEnabled,
   isAimGoogleSsoEnabled,
   totpEmail,
 }: PageProps) {
@@ -124,7 +115,15 @@ export default function Login({
     else setErrorMessage(errorMessages[res.error] || t("something_went_wrong"));
   };
 
-  const showSocialLogin = isGoogleLoginEnabled || isOutlookLoginEnabled || isAimGoogleSsoEnabled;
+  const showSocialLogin = isGoogleLoginEnabled || isAimGoogleSsoEnabled;
+  // AIM: everyone signs in with Google, through one of two buttons:
+  //   "Advisors" -> provider `google` (Annuity Gator Workspace client, @annuitygator.com advisors)
+  //   "Admins"   -> provider `google-aim` (shared AIM + AG login client; staff of both domains)
+  // The email/password form is hidden. It only shows for the 2FA step that follows a Google
+  // sign-in on an account with 2FA (loginWithTotp sends ?totp=..., which the credentials provider
+  // verifies), or at /auth/login?password=1 as a break-glass if Google sign-in is down. Hiding it
+  // does not disable the credentials provider: the 2FA step needs it.
+  const showPasswordForm = searchParams?.get("password") === "1";
   // AIM: accounts are provisioned by ops (onboard-advisors.js); nobody signs up from here.
   const showSignupLink = false;
 
@@ -139,7 +138,7 @@ export default function Login({
           <div className="mb-6 flex justify-center">
             <AimLogo className="h-7 w-auto" />
           </div>
-          <h1 className="mb-1 text-center font-cal text-3xl text-emphasis">Advisor sign-in</h1>
+          <h1 className="mb-1 text-center font-cal text-3xl text-emphasis">Sign in</h1>
 
           {/* Heading */}
           <p className="mb-8 text-center text-sm text-subtle" data-testid="login-subtitle">
@@ -163,8 +162,7 @@ export default function Login({
                           callbackUrl,
                         });
                       }}>
-                      <GoogleIcon />
-                      <span>{t("signin_with_google")}</span>
+                      <span>Advisors</span>
                       {lastUsed === "google" && <LastUsed />}
                     </Button>
                   )}
@@ -181,115 +179,108 @@ export default function Login({
                           callbackUrl,
                         });
                       }}>
-                      <GoogleIcon />
-                      <span>{t("signin_with_google_aim")}</span>
+                      <span>Admins</span>
                       {lastUsed === "google-aim" && <LastUsed />}
-                    </Button>
-                  )}
-                  {isOutlookLoginEnabled && (
-                    <Button
-                      variant="outline"
-                      className="w-full py-1"
-                      data-testid="microsoft"
-                      onClick={async (e) => {
-                        e.preventDefault();
-                        setLastUsed("microsoft");
-                        await signIn("azure-ad", {
-                          callbackUrl,
-                        });
-                      }}>
-                      <MicrosoftIcon />
-                      <span>{t("signin_with_microsoft")}</span>
-                      {lastUsed === "microsoft" && <LastUsed />}
                     </Button>
                   )}
                 </div>
 
                 {/* Divider */}
-                <div className="my-6 flex items-center gap-4">
-                  <Separator className="flex-1" />
-                  <span className="text-sm text-muted">{t("or").toLowerCase()}</span>
-                  <Separator className="flex-1" />
-                </div>
+                {showPasswordForm && (
+                  <div className="my-6 flex items-center gap-4">
+                    <Separator className="flex-1" />
+                    <span className="text-sm text-muted">{t("or").toLowerCase()}</span>
+                    <Separator className="flex-1" />
+                  </div>
+                )}
               </>
             )}
 
-            <form onSubmit={methods.handleSubmit(onSubmit)} noValidate data-testid="login-form">
-              <input defaultValue={csrfToken || undefined} type="hidden" hidden {...register("csrfToken")} />
+            {(twoFactorRequired || showPasswordForm) && (
+              <form onSubmit={methods.handleSubmit(onSubmit)} noValidate data-testid="login-form">
+                <input
+                  defaultValue={csrfToken || undefined}
+                  type="hidden"
+                  hidden
+                  {...register("csrfToken")}
+                />
 
-              {!twoFactorRequired && (
-                <div className="space-y-6">
-                  {/* Email Field */}
-                  <Field>
-                    <FieldLabel>{t("email")}</FieldLabel>
-                    <Input
-                      id="email"
-                      type="email"
-                      defaultValue={totpEmail || (searchParams?.get("email") as string)}
-                      autoComplete="email"
-                      {...register("email")}
-                    />
-                    {formState.errors.email && (
-                      <p data-testid="field-error" className="text-destructive-foreground text-xs">
-                        {formState.errors.email.message}
-                      </p>
-                    )}
-                  </Field>
-
-                  {/* Password Field */}
-                  <Field>
-                    <div className="flex w-full items-center justify-between">
-                      <FieldLabel>{t("password")}</FieldLabel>
-                      <Link href="/auth/forgot-password" className="text-sm text-subtle hover:text-emphasis">
-                        {t("forgot")}
-                      </Link>
-                    </div>
-                    <InputGroup className="overflow-hidden">
-                      <InputGroupInput
-                        id="password"
-                        type={showPassword ? "text" : "password"}
-                        autoComplete="current-password"
-                        {...register("password")}
+                {!twoFactorRequired && (
+                  <div className="space-y-6">
+                    {/* Email Field */}
+                    <Field>
+                      <FieldLabel>{t("email")}</FieldLabel>
+                      <Input
+                        id="email"
+                        type="email"
+                        defaultValue={totpEmail || (searchParams?.get("email") as string)}
+                        autoComplete="email"
+                        {...register("email")}
                       />
-                      <InputGroupAddon align="inline-end">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          onClick={() => setShowPassword(!showPassword)}
-                          aria-label={showPassword ? t("hide_password") : t("show_password")}>
-                          {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                        </Button>
-                      </InputGroupAddon>
-                    </InputGroup>
-                    {formState.errors.password && (
-                      <p data-testid="field-error" className="text-destructive-foreground text-xs">
-                        {formState.errors.password.message}
-                      </p>
-                    )}
-                  </Field>
-                </div>
-              )}
+                      {formState.errors.email && (
+                        <p data-testid="field-error" className="text-destructive-foreground text-xs">
+                          {formState.errors.email.message}
+                        </p>
+                      )}
+                    </Field>
 
-              {/* Two Factor */}
-              {twoFactorRequired && (
-                <div className="space-y-4">
-                  {!twoFactorLostAccess ? <TwoFactor center /> : <BackupCode center />}
-                </div>
-              )}
+                    {/* Password Field */}
+                    <Field>
+                      <div className="flex w-full items-center justify-between">
+                        <FieldLabel>{t("password")}</FieldLabel>
+                        <Link
+                          href="/auth/forgot-password"
+                          className="text-sm text-subtle hover:text-emphasis">
+                          {t("forgot")}
+                        </Link>
+                      </div>
+                      <InputGroup className="overflow-hidden">
+                        <InputGroupInput
+                          id="password"
+                          type={showPassword ? "text" : "password"}
+                          autoComplete="current-password"
+                          {...register("password")}
+                        />
+                        <InputGroupAddon align="inline-end">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            onClick={() => setShowPassword(!showPassword)}
+                            aria-label={showPassword ? t("hide_password") : t("show_password")}>
+                            {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                          </Button>
+                        </InputGroupAddon>
+                      </InputGroup>
+                      {formState.errors.password && (
+                        <p data-testid="field-error" className="text-destructive-foreground text-xs">
+                          {formState.errors.password.message}
+                        </p>
+                      )}
+                    </Field>
+                  </div>
+                )}
 
-              {/* Error Message */}
-              {errorMessage && <Alert severity="error" title={errorMessage} className="mt-4" />}
+                {/* Two Factor */}
+                {twoFactorRequired && (
+                  <div className="space-y-4">
+                    {!twoFactorLostAccess ? <TwoFactor center /> : <BackupCode center />}
+                  </div>
+                )}
 
-              {/* Submit Button */}
-              <Button
-                type="submit"
-                variant="outline"
-                className="mt-8 w-full"
-                disabled={formState.isSubmitting}>
-                {twoFactorRequired ? t("submit") : t("continue")}
-              </Button>
-            </form>
+                {/* Error Message */}
+                {errorMessage && <Alert severity="error" title={errorMessage} className="mt-4" />}
+
+                {/* Submit Button */}
+                <Button
+                  type="submit"
+                  variant="outline"
+                  className="mt-8 w-full"
+                  disabled={formState.isSubmitting}>
+                  {twoFactorRequired ? t("submit") : t("continue")}
+                </Button>
+              </form>
+            )}
 
             {/* Two Factor Footer */}
             {twoFactorRequired && (

@@ -9,6 +9,7 @@ import { getServerErrorFromUnknown } from "@calcom/lib/server/getServerErrorFrom
 import { setTestEmail } from "@calcom/lib/testEmails";
 import { prisma } from "@calcom/prisma";
 
+import { isAimGmailApiEnabled, keepOnlyCalUserRecipients, sendViaGmailApi } from "../lib/aimGmailApiTransport";
 import { sanitizeDisplayName } from "../lib/sanitizeDisplayName";
 
 export default class BaseEmail {
@@ -71,10 +72,30 @@ export default class BaseEmail {
       },
       ...(parseSubject.success && { subject: decodeHTML(parseSubject.data) }),
     };
+
+    // AIM: cal only emails cal users (advisors, staff); prospects hear from Keap. See
+    // lib/aimGmailApiTransport.ts. Only a count is logged: dropped addresses are prospects' emails.
+    const guarded = await keepOnlyCalUserRecipients(payloadWithUnEscapedSubject);
+    if (guarded.dropped.length) {
+      console.log(`${this.name}: dropped ${guarded.dropped.length} non-user recipient(s)`);
+    }
+    const mailPayload = guarded.payload;
+    if (!mailPayload) {
+      return new Promise((r) => r("Skipped Sending Email: no cal-user recipient"));
+    }
+
+    // AIM: DigitalOcean blocks outbound SMTP, so production sends through the Gmail API.
+    if (isAimGmailApiEnabled()) {
+      await sendViaGmailApi(mailPayload).catch((e) => {
+        this.printNodeMailerError(getServerErrorFromUnknown(e));
+      });
+      return new Promise((resolve) => resolve("send mail async"));
+    }
+
     const { createTransport } = await import("nodemailer");
     await new Promise((resolve, reject) =>
       createTransport(this.getMailerOptions().transport).sendMail(
-        payloadWithUnEscapedSubject,
+        mailPayload,
         (_err, info) => {
           if (_err) {
             const err = getServerErrorFromUnknown(_err);

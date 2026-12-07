@@ -10,7 +10,7 @@ import type { RouterOutputs } from "@calcom/trpc/react";
 import { trpc } from "@calcom/trpc/react";
 import classNames from "@calcom/ui/classNames";
 import { Button } from "@calcom/ui/components/button";
-import { Form, Label, Select, SettingsToggle } from "@calcom/ui/components/form";
+import { Form, Label, Select } from "@calcom/ui/components/form";
 import { Icon } from "@calcom/ui/components/icon";
 import { showToast } from "@calcom/ui/components/toast";
 import { revalidateTravelSchedules } from "@calcom/web/app/cache/travelSchedule";
@@ -132,20 +132,6 @@ const GeneralView = ({ user, travelSchedules }: GeneralViewProps) => {
   } = formMethods;
   const isDisabled = isSubmitting || !isDirty;
 
-  const [isAllowDynamicBookingChecked, setIsAllowDynamicBookingChecked] = useState(
-    !!user.allowDynamicBooking
-  );
-  const [isAllowSEOIndexingChecked, setIsAllowSEOIndexingChecked] = useState(
-    user.organizationSettings?.allowSEOIndexing === false
-      ? !!user.organizationSettings?.allowSEOIndexing
-      : !!user.allowSEOIndexing
-  );
-  const [isReceiveMonthlyDigestEmailChecked, setIsReceiveMonthlyDigestEmailChecked] = useState(
-    !!user.receiveMonthlyDigestEmail
-  );
-  const [isRequireBookerEmailVerificationChecked, setIsRequireBookerEmailVerificationChecked] = useState(
-    !!user.requiresBookerEmailVerification
-  );
 
   const watchedTzSchedules = formMethods.watch("travelSchedules");
 
@@ -323,58 +309,10 @@ const GeneralView = ({ user, travelSchedules }: GeneralViewProps) => {
           </SectionBottomActions>
         </Form>
 
-        <SettingsToggle
-          toggleSwitchAtTheEnd={true}
-          title={t("dynamic_booking")}
-          description={t("allow_dynamic_booking")}
-          disabled={mutation.isPending}
-          checked={isAllowDynamicBookingChecked}
-          onCheckedChange={(checked) => {
-            setIsAllowDynamicBookingChecked(checked);
-            mutation.mutate({ allowDynamicBooking: checked });
-          }}
-          switchContainerClassName="mt-6"
-        />
-
-        <SettingsToggle
-          data-testid="my-seo-indexing-switch"
-          toggleSwitchAtTheEnd={true}
-          title={t("seo_indexing")}
-          description={t("allow_seo_indexing")}
-          disabled={mutation.isPending || user.organizationSettings?.allowSEOIndexing === false}
-          checked={isAllowSEOIndexingChecked}
-          onCheckedChange={(checked) => {
-            setIsAllowSEOIndexingChecked(checked);
-            mutation.mutate({ allowSEOIndexing: checked });
-          }}
-          switchContainerClassName="mt-6"
-        />
-
-        <SettingsToggle
-          toggleSwitchAtTheEnd={true}
-          title={t("monthly_digest_email")}
-          description={t("monthly_digest_email")}
-          disabled={mutation.isPending}
-          checked={isReceiveMonthlyDigestEmailChecked}
-          onCheckedChange={(checked) => {
-            setIsReceiveMonthlyDigestEmailChecked(checked);
-            mutation.mutate({ receiveMonthlyDigestEmail: checked });
-          }}
-          switchContainerClassName="mt-6"
-        />
-
-        <SettingsToggle
-          toggleSwitchAtTheEnd={true}
-          title={t("require_booker_email_verification")}
-          description={t("require_booker_email_verification_description")}
-          disabled={mutation.isPending}
-          checked={isRequireBookerEmailVerificationChecked}
-          onCheckedChange={(checked) => {
-            setIsRequireBookerEmailVerificationChecked(checked);
-            mutation.mutate({ requiresBookerEmailVerification: checked });
-          }}
-          switchContainerClassName="mt-6"
-        />
+        {/* AIM: the dynamic-booking, SEO-indexing, monthly-digest and booker-email-verification
+            toggles are removed. None applies to Annuity Gator advisors: there are no multi-advisor
+            links, booking pages are reached from the funnels, the fork never sends the digest,
+            and booker email verification would block funnel bookings. Stored values are kept. */}
         <TravelScheduleModal
           open={isTZScheduleOpen}
           onOpenChange={setIsTZScheduleOpen}
