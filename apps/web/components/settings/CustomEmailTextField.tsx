@@ -57,8 +57,9 @@ const CustomEmailTextField = ({
           onBlur={() => setInputFocus(false)}
         />
         <div className="flex items-center pr-2">
+          {/* AIM: green instead of cal's info blue, the only blue left on the advisor screens. */}
           {emailPrimary && (
-            <Badge variant="blue" size="sm" data-testid={`${dataTestId}-primary-badge`}>
+            <Badge variant="green" size="sm" data-testid={`${dataTestId}-primary-badge`}>
               {t("primary")}
             </Badge>
           )}

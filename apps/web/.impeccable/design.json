@@ -445,7 +445,7 @@
       "Do add new brand values only inside `body.aim-brand` in `apps/web/styles/aim-brand.css`, and mount `AimBrandScope` on any new advisor-facing screen.",
       "Do map both token families (`--cal-*` and coss-ui) when a new token is needed; coss-ui components ignore `--cal-*`.",
       "Do use brand-green for every primary action and text-muted as the floor for light-ground text.",
-      "Do use the light wordmark on olive and the dark wordmark on white or sage."
+      "Do use the light wordmark on olive and on dark-theme grounds, and the dark wordmark on white or sage (the auto variant of AimLogo does this by theme)."
     ],
     "donts": [
       "Don't touch the public booking pages or move any brand value to `:root`.",

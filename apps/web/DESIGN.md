@@ -153,13 +153,13 @@ Inherited from cal: gently rounded cards (12px on login), larger panels (16px on
 
 ### Navigation
 - **Rail:** olive ground, cream labels in Inter 500; active item on translucent cream (0.18), hover 0.1; scrollbar #3d6a37. The light wordmark heads the rail at lg (22px tall), the light arrow-A mark replaces it at md (28px). The license credits line at the rail foot is kept, raised to 0.625rem at full opacity in rail-text-subtle so it is readable on olive.
-- **Mobile:** top bar with the dark wordmark (20px tall).
+- **Mobile:** top bar with the theme-aware wordmark (20px tall).
 
 ### Switches
 - **On:** brand green. **Off:** sage-stroke track.
 
 ### Wordmark (signature)
-`AimLogo` (`apps/web/components/aim/AimLogo.tsx`) renders the supplied PNGs from `/aim/`: dark wordmark on light grounds, light (cream-ink) wordmark and mark on the olive rail. Assets are used as-is per the brand commitment in PRODUCT.md: no recoloring, cropping or redrawing.
+`AimLogo` (`apps/web/components/aim/AimLogo.tsx`) renders the supplied PNGs from `/aim/`. Its default `auto` variant renders both and lets the theme pick: dark wordmark on the light theme, light (cream-ink) wordmark on the dark theme (the dark wordmark disappeared on the dark login card before 2026-12-07). `variant="light"` forces the cream ink on the olive rail, which is dark in both themes. Assets are used as-is per the brand commitment in PRODUCT.md: no recoloring, cropping or redrawing.
 
 ## Do's and Don'ts
 
@@ -167,7 +167,7 @@ Inherited from cal: gently rounded cards (12px on login), larger panels (16px on
 - **Do** add new brand values only inside `body.aim-brand` in `apps/web/styles/aim-brand.css`, and mount `AimBrandScope` on any new advisor-facing screen.
 - **Do** map both token families (`--cal-*` and coss-ui) when a new token is needed; coss-ui components ignore `--cal-*`.
 - **Do** use brand-green for every primary action and text-muted as the floor for light-ground text.
-- **Do** use the light wordmark on olive and the dark wordmark on white or sage.
+- **Do** use the light wordmark on olive and on dark-theme grounds, and the dark wordmark on white or sage (the `auto` variant of `AimLogo` does this by theme).
 
 ### Don't:
 - **Don't** touch the public booking pages or move any brand value to `:root`.
