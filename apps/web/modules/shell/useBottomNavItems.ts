@@ -2,6 +2,7 @@ import { IS_DUB_REFERRALS_ENABLED } from "@calcom/lib/constants";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
 import { showToast } from "@calcom/ui/components/toast";
+import { signOut } from "next-auth/react";
 import posthog from "posthog-js";
 import type { NavigationItemType } from "./navigation/NavigationItem";
 
@@ -45,6 +46,17 @@ export function useBottomNavItems({ publicPageUrl }: BottomNavItemsProps): Navig
       name: "settings",
       href: "/settings/my-account/profile",
       icon: "settings",
+    },
+    // The advisor app mockup (2026-12) puts Sign out at the foot of the rail. It stays in the
+    // user menu too; advisors who never open that menu were hunting for it.
+    {
+      name: "sign_out",
+      href: "",
+      onClick: (e: { preventDefault: () => void }) => {
+        e.preventDefault();
+        signOut({ callbackUrl: "/auth/logout" });
+      },
+      icon: "log-out",
     },
   ].filter(Boolean) as NavigationItemType[];
 }
