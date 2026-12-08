@@ -10,6 +10,7 @@ import { trpc } from "@calcom/trpc/react";
 import useMeQuery from "@calcom/trpc/react/hooks/useMeQuery";
 import { EmptyScreen } from "@calcom/ui/components/empty-screen";
 import { showToast } from "@calcom/ui/components/toast";
+import { WeeklySummary } from "./WeeklySummary";
 import { NewScheduleButton } from "@calcom/web/modules/schedules/components/NewScheduleButton";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { revalidateAvailabilityList } from "app/(use-page-wrapper)/(main-nav)/availability/actions";
@@ -121,7 +122,8 @@ export function AvailabilityList({ availabilities }: AvailabilityListProps) {
   const [animationParentRef] = useAutoAnimate<HTMLUListElement>();
 
   return (
-    <>
+    // 720px column from the advisor mockup; the shell heading is capped by the shell itself.
+    <div className="max-w-[720px]">
       {availabilities.schedules.length === 0 ? (
         <div className="flex justify-center">
           <EmptyScreen
@@ -134,7 +136,7 @@ export function AvailabilityList({ availabilities }: AvailabilityListProps) {
         </div>
       ) : (
         <>
-          <div className="border-subtle bg-default overflow-hidden rounded-md border">
+          <div className="border-subtle bg-default overflow-hidden rounded-xl border">
             <ul className="divide-subtle divide-y" data-testid="schedules" ref={animationParentRef}>
               {availabilities.schedules.map((schedule) => (
                 <ScheduleListItem
@@ -150,6 +152,12 @@ export function AvailabilityList({ availabilities }: AvailabilityListProps) {
                   updateDefault={updateMutation.mutate}
                   deleteFunction={deleteMutation.mutate}
                   duplicateFunction={duplicateMutation.mutate}
+                  renderSummary={(item) => (
+                    <WeeklySummary
+                      availability={item.availability}
+                      hour12={user?.timeFormat ? user.timeFormat === 12 : undefined}
+                    />
+                  )}
                 />
               ))}
             </ul>
@@ -174,7 +182,7 @@ export function AvailabilityList({ availabilities }: AvailabilityListProps) {
           )}
         </>
       )}
-    </>
+    </div>
   );
 }
 

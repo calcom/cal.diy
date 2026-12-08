@@ -14,7 +14,7 @@ import { ShellMainAppDir } from "../ShellMainAppDir";
 export const generateMetadata = async () => {
   return await _generateMetadata(
     (t) => t("availability"),
-    (t) => t("configure_availability"),
+    (t) => t("aim_availability_subtitle"),
     undefined,
     undefined,
     "/availability"
@@ -55,7 +55,7 @@ const Page = async ({ searchParams: _searchParams }: PageProps) => {
   return (
     <ShellMainAppDir
       heading={t("availability")}
-      subtitle={t("configure_availability")}
+      subtitle={t("aim_availability_subtitle")}
       CTA={<AvailabilityCTA />}>
       <AvailabilityList availabilities={availabilities ?? { schedules: [] }} />
     </ShellMainAppDir>
