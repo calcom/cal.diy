@@ -7,7 +7,6 @@ import useMeQuery from "@calcom/trpc/react/hooks/useMeQuery";
 import { Alert } from "@calcom/ui/components/alert";
 import { Badge } from "@calcom/ui/components/badge";
 import { Button } from "@calcom/ui/components/button";
-import { ToggleGroup } from "@calcom/ui/components/form";
 import { WipeMyCalActionButton } from "@calcom/web/components/apps/wipemycalother/wipeMyCalActionButton";
 import { getCoreRowModel, getSortedRowModel, useReactTable } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
@@ -15,6 +14,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useBookingFilters } from "~/bookings/hooks/useBookingFilters";
 import { useBookingListColumns } from "~/bookings/hooks/useBookingListColumns";
 import { useBookingListData } from "~/bookings/hooks/useBookingListData";
+import { BookingStatusTabs } from "~/bookings/components/BookingStatusTabs";
 import { useBookingStatusTab } from "~/bookings/hooks/useBookingStatusTab";
 import { useFacetedUniqueValues } from "~/bookings/hooks/useFacetedUniqueValues";
 import { useListAutoSelector } from "~/bookings/hooks/useListAutoSelector";
@@ -158,26 +158,18 @@ function BookingListInner({
   const isEmpty = !data?.bookings || data.bookings.length === 0;
 
   return (
-    <>
+    // Advisor screens cap their content column at 720px (S2); the tab bar spans the full column.
+    <div className="max-w-[720px]">
+      <div className="mb-5 w-full">
+        <BookingStatusTabs
+          ariaLabel={t("bookings")}
+          value={currentTab}
+          tabs={tabOptions}
+          onSelect={(tab) => router.push(tab.href)}
+        />
+      </div>
       <div className="flex flex-wrap items-center gap-2">
-        {/* Desktop: full width on first row, Mobile: full width on first row with horizontal scroll */}
-        <div className="w-full md:w-auto">
-          <div className="overflow-x-auto md:overflow-visible">
-            <ToggleGroup
-              value={currentTab}
-              onValueChange={(value) => {
-                if (!value) return;
-                const selectedTab = tabOptions.find((tab) => tab.value === value);
-                if (selectedTab?.href) {
-                  router.push(selectedTab.href);
-                }
-              }}
-              options={tabOptions}
-            />
-          </div>
-        </div>
-
-        {/* Desktop: second item on first row, Mobile: first item on second row */}
+        {/* Filters sit on the toolbar row below the tab bar */}
         <FilterButton
           table={table}
           displayedFilterCount={displayedFilterCount}
@@ -226,7 +218,7 @@ function BookingListInner({
           bookingAuditEnabled={bookingAuditEnabled}
         />
       )}
-    </>
+    </div>
   );
 }
 
