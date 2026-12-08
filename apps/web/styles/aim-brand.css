@@ -127,8 +127,10 @@ html.dark body.aim-brand {
   --cal-bg-subtle: #1f2c1d;
   --cal-bg-muted: #18221a;
   --cal-border: #5b7055;
-  --cal-border-subtle: #1f2c1d;
-  --cal-border-muted: #18221a;
+  /* Card and divider borders. The mockup's values matched bg-subtle (1.0:1 on cards) and almost
+     vanished on the page; these keep the olive tone at about 2:1 against --cal-bg. */
+  --cal-border-subtle: #3a4d35;
+  --cal-border-muted: #2a3a27;
   --cal-text-emphasis: #f3f8ef;
   --cal-text: #e6eee2;
   --cal-text-subtle: #a4b49f;
@@ -139,7 +141,7 @@ html.dark body.aim-brand {
      near-black popup. */
   --foreground: #e6eee2;
   --muted-foreground: #94a38f;
-  --border: #1f2c1d;
+  --border: #3a4d35;
   --input: #5b7055;
   --ring: #4cae3e;
 }
