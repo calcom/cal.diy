@@ -47,7 +47,7 @@ export function AimAuthSplitLayout({
   return (
     <div className="flex min-h-screen w-full bg-default">
       <AimBrandScope />
-      <aside className="aim-rail bg-muted hidden w-[44%] max-w-[720px] shrink-0 flex-col justify-between px-8 py-10 lg:flex xl:px-16">
+      <aside className="aim-rail bg-cal-muted hidden w-[44%] max-w-[720px] shrink-0 flex-col justify-between px-8 py-10 lg:flex xl:px-16">
         <AimLogo variant="light" className="h-7 self-start" />
         <div>
           <h2 className="font-cal text-emphasis text-4xl leading-tight xl:text-5xl">{railHeading}</h2>

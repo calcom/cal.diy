@@ -106,12 +106,27 @@ describe("CalendarAppCard", () => {
     render(
       <CalendarAppCard
         app={{ ...app, slug: "outlook", name: "Outlook", userCredentialIds: [] }}
+        hasConnectedCalendar
         isInstalling={false}
         onInstallClick={vi.fn()}
         installOptions={{}}
       />
     );
     expect(screen.getByText("aim_onboarding_second_calendar_description")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "connect" })).toBeTruthy();
+  });
+
+  it("omits the second-calendar copy while no calendar is connected yet", () => {
+    render(
+      <CalendarAppCard
+        app={{ ...app, slug: "outlook", name: "Outlook", userCredentialIds: [] }}
+        hasConnectedCalendar={false}
+        isInstalling={false}
+        onInstallClick={vi.fn()}
+        installOptions={{}}
+      />
+    );
+    expect(screen.queryByText("aim_onboarding_second_calendar_description")).toBeNull();
     expect(screen.getByRole("button", { name: "connect" })).toBeTruthy();
   });
 });

@@ -41,7 +41,7 @@ export function WeeklySummary({ availability, hour12 }: WeeklySummaryProps) {
                 {row.ranges.map((range) => (
                   <span
                     key={range}
-                    className="border-subtle bg-muted text-default rounded-[10px] border px-2.5 py-1 text-xs">
+                    className="border-subtle bg-cal-muted text-default rounded-[10px] border px-2.5 py-1 text-xs">
                     {range}
                   </span>
                 ))}

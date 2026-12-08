@@ -27,6 +27,8 @@ type AppData = {
 type CalendarAppCardProps = {
   app: AppData;
   connectedCalendar?: ConnectedCalendar;
+  /** Whether the advisor already has any calendar connected (usually the shared Google one). */
+  hasConnectedCalendar: boolean;
   isInstalling: boolean;
   onInstallClick: (appSlug: string) => void;
   installOptions: UseAddAppMutationOptions;
@@ -106,6 +108,7 @@ const CalendarCheckRow = ({
 export const CalendarAppCard = ({
   app,
   connectedCalendar,
+  hasConnectedCalendar,
   isInstalling,
   onInstallClick,
   installOptions,
@@ -140,11 +143,15 @@ export const CalendarAppCard = ({
             </span>
           )}
         </div>
-        <p className="text-subtle mt-0.5 text-[0.8125rem]">
-          {isInstalled
-            ? t("aim_onboarding_google_connected_description")
-            : t("aim_onboarding_second_calendar_description")}
-        </p>
+        {/* "Second calendar" only reads right once one is connected; before that the cards just
+            offer Connect. */}
+        {(isInstalled || hasConnectedCalendar) && (
+          <p className="text-subtle mt-0.5 text-[0.8125rem]">
+            {isInstalled
+              ? t("aim_onboarding_google_connected_description")
+              : t("aim_onboarding_second_calendar_description")}
+          </p>
+        )}
         {isInstalled && calendars.length > 0 && connectedCalendar && (
           <ul className="border-muted mt-3 border-t pt-2.5">
             {calendars.map((calendar) => (

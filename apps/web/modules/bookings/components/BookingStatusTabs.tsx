@@ -30,8 +30,13 @@ export function BookingStatusTabs({ tabs, value, onSelect, ariaLabel }: BookingS
     onSelect(next);
   };
 
+  // The baseline is an inset shadow, not border-b + -mb-px on each tab: the negative margin
+  // overflowed the scroll container by 1px and the browser drew a vertical scrollbar.
   return (
-    <div role="tablist" aria-label={ariaLabel} className="border-default flex gap-1 overflow-x-auto border-b">
+    <div
+      role="tablist"
+      aria-label={ariaLabel}
+      className="flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--cal-border-subtle)] [scrollbar-width:none]">
       {tabs.map((tab, index) => {
         const selected = tab.value === value;
         return (
@@ -45,7 +50,7 @@ export function BookingStatusTabs({ tabs, value, onSelect, ariaLabel }: BookingS
             onClick={() => onSelect(tab)}
             onKeyDown={(event) => onKeyDown(event, index)}
             className={classNames(
-              "-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium",
+              "whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium",
               "focus-visible:ring-brand-default rounded-t-sm focus-visible:outline-none focus-visible:ring-2",
               selected
                 ? "text-emphasis border-brand-default"

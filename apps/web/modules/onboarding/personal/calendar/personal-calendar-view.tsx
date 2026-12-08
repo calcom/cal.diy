@@ -32,6 +32,7 @@ export const PersonalCalendarView = (_props: PersonalCalendarViewProps) => {
   const queryConnected = trpc.viewer.calendars.connectedCalendars.useQuery();
 
   const isLoading = queryIntegrations.isPending;
+  const hasConnectedCalendar = (queryConnected.data?.connectedCalendars.length ?? 0) > 0;
 
   // The weekly calendar preview that used to sit beside the list is dropped from this step: the
   // mockup is a single column and the preview carried no function (it was decoration).
@@ -74,6 +75,7 @@ export const PersonalCalendarView = (_props: PersonalCalendarViewProps) => {
               connectedCalendar={queryConnected.data?.connectedCalendars.find(
                 (connected) => connected.integration.slug === app.slug
               )}
+              hasConnectedCalendar={hasConnectedCalendar}
               isInstalling={installingAppSlug === app.slug}
               onInstallClick={setInstallingAppSlug}
               installOptions={createInstallHandlers(app.slug)}
