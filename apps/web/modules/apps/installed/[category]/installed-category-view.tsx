@@ -125,12 +125,16 @@ const IntegrationsContainer = ({
               })}
               description={t(`no_category_apps_description_${variant || "other"}`)}
               buttonRaw={
-                <Button
-                  color="secondary"
-                  data-testid={`connect-${variant || "other"}-apps`}
-                  href={variant ? `/apps/categories/${variant}` : "/apps/categories/other"}>
-                  {t(`connect_${variant || "other"}_apps`)}
-                </Button>
+                // AIM: only calendar and conferencing apps are enabled; elsewhere the button led to
+                // an empty list (Cynthia, sandbox Dec 7, "Connect CRM apps" did nothing).
+                variant === "calendar" || variant === "conferencing" ? (
+                  <Button
+                    color="secondary"
+                    data-testid={`connect-${variant || "other"}-apps`}
+                    href={variant ? `/apps/categories/${variant}` : "/apps/categories/other"}>
+                    {t(`connect_${variant || "other"}_apps`)}
+                  </Button>
+                ) : undefined
               }
             />
           );

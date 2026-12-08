@@ -4,6 +4,7 @@ import { useIsPlatform } from "@calcom/atoms/hooks/useIsPlatform";
 import { Timezone as PlatformTimzoneSelect } from "@calcom/atoms/timezone";
 import getLocationsOptionsForSelect from "@calcom/features/bookings/lib/getLocationOptionsForSelect";
 import DestinationCalendarSelector from "@calcom/features/calendars/components/DestinationCalendarSelector";
+import { aimRestrictDestinationChoices } from "@calcom/features/calendars/lib/aimDestinationChoices";
 import { LearnMoreLink } from "@calcom/features/eventtypes/components/LearnMoreLink";
 import type { EventNameObjectType } from "@calcom/features/eventtypes/lib/eventNaming";
 import { getEventName } from "@calcom/features/eventtypes/lib/eventNaming";
@@ -193,7 +194,16 @@ const destinationCalendarComponents = {
                     onChange={onChange}
                     hidePlaceholder
                     hideAdvancedText
-                    calendarsQueryData={calendarsQuery.data}
+                    // AIM: only the host's own Annuity Gator calendar (aimDestinationChoices).
+                    calendarsQueryData={
+                      calendarsQuery.data && {
+                        ...calendarsQuery.data,
+                        connectedCalendars: aimRestrictDestinationChoices(
+                          calendarsQuery.data.connectedCalendars,
+                          userEmail
+                        ),
+                      }
+                    }
                     customClassNames={customClassNames?.destinationCalendar}
                   />
                 )}

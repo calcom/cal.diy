@@ -1,6 +1,8 @@
+import { aimRestrictDestinationChoices } from "@calcom/features/calendars/lib/aimDestinationChoices";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import type { RouterOutputs } from "@calcom/trpc/react";
 import { trpc } from "@calcom/trpc/react";
+import useMeQuery from "@calcom/trpc/react/hooks/useMeQuery";
 import {
   type ReminderMinutes,
   reminderSchema,
@@ -14,6 +16,7 @@ export const DestinationCalendarSettingsWebWrapper = ({
   connectedCalendars?: RouterOutputs["viewer"]["calendars"]["connectedCalendars"];
 }): JSX.Element | null => {
   const { t } = useLocale();
+  const { data: me } = useMeQuery();
   const calendars = trpc.viewer.calendars.connectedCalendars.useQuery(undefined, {
     initialData: connectedCalendars,
   });
@@ -60,7 +63,8 @@ export const DestinationCalendarSettingsWebWrapper = ({
   return (
     <AtomsWrapper>
       <DestinationCalendarSettings
-        connectedCalendars={calendars.data.connectedCalendars}
+        // AIM: "Add events to" only offers the user's own Annuity Gator calendar (aimDestinationChoices).
+        connectedCalendars={aimRestrictDestinationChoices(calendars.data.connectedCalendars, me?.email)}
         isPending={mutation.isPending}
         destinationCalendar={calendars.data.destinationCalendar}
         value={calendars.data.destinationCalendar?.externalId}

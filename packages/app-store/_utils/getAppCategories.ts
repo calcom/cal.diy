@@ -15,7 +15,18 @@ type AppCategoryEntry = {
   "data-testid": string;
 };
 
-const getAppCategories = (baseURL: string, useQueryParam: boolean): AppCategoryEntry[] => {
+/**
+ * AIM: advisors only get the 5 allowlisted apps (scripts/seed-app-store.ts AIM_ENABLED_APP_SLUGS:
+ * Apple Calendar, Google Calendar, Google Meet, Outlook ICS, Zoom), which live in these two
+ * categories. The other tabs (CRM, Analytics, Payment...) were empty pages whose "Connect ...
+ * apps" button led nowhere (Cynthia, sandbox Dec 7), so they are not offered.
+ */
+const AIM_APP_CATEGORIES: ReadonlySet<AppCategories> = new Set<AppCategories>(["calendar", "conferencing"]);
+
+const getAppCategories = (baseURL: string, useQueryParam: boolean): AppCategoryEntry[] =>
+  getAllAppCategories(baseURL, useQueryParam).filter((c) => AIM_APP_CATEGORIES.has(c.name));
+
+const getAllAppCategories = (baseURL: string, useQueryParam: boolean): AppCategoryEntry[] => {
   // Manually sorted alphabetically, but leaving "Other" at the end
   // TODO: Refactor and type with Record<AppCategories, AppCategoryEntry> to enforce consistency
   return [
