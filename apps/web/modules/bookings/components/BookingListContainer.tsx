@@ -158,8 +158,7 @@ function BookingListInner({
   const isEmpty = !data?.bookings || data.bookings.length === 0;
 
   return (
-    // Advisor screens cap their content column at 720px (S2); the tab bar spans the full column.
-    <div className="max-w-[720px]">
+    <div>
       <div className="mb-5 w-full">
         <BookingStatusTabs
           ariaLabel={t("bookings")}

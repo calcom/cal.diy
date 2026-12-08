@@ -122,8 +122,7 @@ export function AvailabilityList({ availabilities }: AvailabilityListProps) {
   const [animationParentRef] = useAutoAnimate<HTMLUListElement>();
 
   return (
-    // 720px column from the advisor mockup; the shell heading is capped by the shell itself.
-    <div className="max-w-[720px]">
+    <div>
       {availabilities.schedules.length === 0 ? (
         <div className="flex justify-center">
           <EmptyScreen
