@@ -26,7 +26,6 @@ export const OnboardingLayout = ({ userEmail, children }: OnboardingLayoutProps)
       <div className="flex w-full items-center justify-between px-6 py-4">
         <AimLogo className="h-5 w-auto" />
 
-
         <div className="bg-cal-muted flex items-center gap-2 rounded-full px-3 py-2">
           <p className="text-emphasis text-sm font-medium leading-none">{userEmail}</p>
         </div>

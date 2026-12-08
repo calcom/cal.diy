@@ -10,7 +10,7 @@ import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { Button } from "@calcom/ui/components/button";
 import { CheckIcon } from "@coss/ui/icons";
 
-import AuthContainer from "@components/ui/AuthContainer";
+import { AimAuthSplitLayout } from "../../components/aim/AimAuthSplitLayout";
 
 export type PageProps = {
   query: ParsedUrlQuery;
@@ -41,28 +41,22 @@ export function Logout(props: PageProps) {
   };
 
   return (
-    <AuthContainer showLogo>
-      <div className="mb-4">
-        <div className="bg-cal-success mx-auto flex h-12 w-12 items-center justify-center rounded-full">
-          <CheckIcon className="h-6 w-6 text-green-600" />
-        </div>
-        <div className="mt-3 text-center sm:mt-5">
-          <h3 className="text-emphasis text-lg font-medium leading-6" id="modal-title">
-            {t("youve_been_logged_out")}
-          </h3>
-          <div className="mt-2">
-            <p className="text-subtle text-sm">{t(message())}</p>
-          </div>
-        </div>
+    <AimAuthSplitLayout railHeading={t("aim_logout_rail_heading")}>
+      <div className="bg-brand-default text-brand flex size-11 items-center justify-center rounded-full">
+        <CheckIcon className="size-5" aria-hidden="true" />
       </div>
+      <h1 className="font-cal text-emphasis mt-6 text-4xl sm:text-5xl" id="modal-title">
+        {t("youve_been_logged_out")}
+      </h1>
+      <p className="text-subtle mb-8 mt-3 text-base">{t(message())}</p>
       <Button
         data-testid="logout-btn"
         onClick={navigateToLogin}
-        className="flex w-full justify-center"
+        className="flex h-11 w-full justify-center"
         loading={btnLoading}>
         {t("go_back_login")}
       </Button>
-    </AuthContainer>
+    </AimAuthSplitLayout>
   );
 }
 

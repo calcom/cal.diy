@@ -17,7 +17,8 @@
   font-weight: 400;
   font-style: normal;
   font-display: swap;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074,
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074,
     U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
@@ -27,8 +28,9 @@
   font-weight: 400;
   font-style: normal;
   font-display: swap;
-  unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
-    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  unicode-range:
+    U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
 }
 
 body.aim-brand {
@@ -44,20 +46,20 @@ body.aim-brand {
   --cal-bg-emphasis: #e2f2dc;
   --cal-bg-subtle: #f1f6ee;
   --cal-bg-muted: #f7faf5;
-  --cal-border: #9fae99;
+  --cal-border: #82927c;
   --cal-border-subtle: #dfe7db;
   --cal-border-muted: #eaf0e7;
-  --cal-text-emphasis: #1d2419;
-  --cal-text: #2f3a2c;
+  --cal-text-emphasis: #223223;
+  --cal-text: #1d2419;
   --cal-text-subtle: #4b5848;
   --cal-text-muted: #5a6655;
 
   /* coss-ui components (login page) read these instead of the --cal-* tokens. */
   --primary: #2b7a24;
   --primary-foreground: #ffffff;
-  --ring: #42a635;
+  --ring: #3ea431;
   --border: #dfe7db;
-  --input: #9fae99;
+  --input: #82927c;
   --muted-foreground: #5a6655;
   --foreground: #1d2419;
 
@@ -71,7 +73,7 @@ body.aim-brand ::selection {
 }
 
 body.aim-brand :focus-visible {
-  outline-color: #42a635;
+  outline-color: #3ea431;
 }
 
 /* Stock cal markup hard-codes Tailwind grays (e.g. the "Hidden" label, 2.6:1 on white). */
@@ -93,7 +95,7 @@ body.aim-brand .font-cal {
 
 /* The sidebar is the funnel's olive: the one place the brand carries a whole region. */
 body.aim-brand .aim-rail {
-  --cal-bg-muted: #1f3d1b;
+  --cal-bg-muted: #223223;
   --cal-bg-subtle: rgba(226, 242, 220, 0.1);
   --cal-bg-emphasis: rgba(226, 242, 220, 0.18);
   --cal-border-muted: #2c5227;
@@ -112,32 +114,41 @@ body.aim-brand .aim-rail small {
   color: var(--cal-text-subtle);
 }
 
-/* Dark theme keeps cal's dark neutrals; only brand color and type follow the funnel. */
+/* Dark theme: olive-black neutrals from the advisor app mockup (2026-12), so the dark app reads as
+   the same brand instead of cal's flat grays. */
 html.dark body.aim-brand {
-  --primary: #42a635;
-  --primary-foreground: #0e1a0c;
-  --cal-brand: #42a635;
-  --cal-brand-emphasis: #5bbd4e;
-  --cal-brand-text: #0e1a0c;
-  --cal-bg-emphasis: hsla(0, 0%, 25%, 1);
-  --cal-bg-subtle: hsla(0, 0%, 15%, 1);
-  --cal-bg-muted: hsla(0, 0%, 9%, 1);
-  --cal-border: hsla(0, 0%, 30%, 1);
-  --cal-border-subtle: hsla(0, 0%, 15%, 1);
-  --cal-border-muted: hsla(0, 0%, 9%, 1);
-  --cal-text-emphasis: hsla(0, 0%, 98%, 1);
-  --cal-text: hsla(0, 0%, 83%, 1);
-  --cal-text-subtle: hsla(0, 0%, 64%, 1);
-  --cal-text-muted: hsla(0, 0%, 64%, 1);
+  --primary: #4cae3e;
+  --primary-foreground: #0d150b;
+  --cal-brand: #4cae3e;
+  --cal-brand-emphasis: #5cc04d;
+  --cal-brand-text: #0d150b;
+  --cal-bg: #11180f;
+  --cal-bg-emphasis: #283826;
+  --cal-bg-subtle: #1f2c1d;
+  --cal-bg-muted: #18221a;
+  --cal-border: #5b7055;
+  /* Card and divider borders. The mockup's values matched bg-subtle (1.0:1 on cards) and almost
+     vanished on the page; these keep the olive tone at about 2:1 against --cal-bg. */
+  --cal-border-subtle: #3a4d35;
+  --cal-border-muted: #2a3a27;
+  --cal-text-emphasis: #f3f8ef;
+  --cal-text: #e6eee2;
+  --cal-text-subtle: #a4b49f;
+  --cal-text-muted: #94a38f;
 
   /* The light block above pins coss-ui's ink and borders, and body sits below html.dark, so
      without this the user menu (bg-popover + text-foreground) rendered near-black text on a
-     near-black popup. Values mirror coss-ui's own .dark theme (packages/coss-ui/src/styles/globals.css). */
-  --foreground: var(--color-neutral-100, #f5f5f5);
-  --muted-foreground: color-mix(in srgb, var(--color-neutral-500, #737373) 90%, #ffffff);
-  --border: color-mix(in srgb, #ffffff 6%, transparent);
-  --input: color-mix(in srgb, #ffffff 8%, transparent);
-  --ring: #42a635;
+     near-black popup. */
+  --foreground: #e6eee2;
+  --muted-foreground: #94a38f;
+  --border: #3a4d35;
+  --input: #5b7055;
+  --ring: #4cae3e;
+}
+
+html.dark body.aim-brand ::selection {
+  color: #f3f8ef;
+  background: #2c5227;
 }
 
 html.dark body.aim-brand .aim-rail {

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useState } from "react";
+import type { ReactNode } from "react";
 
 import { availabilityAsString } from "@calcom/lib/availability";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
@@ -45,6 +46,7 @@ export function ScheduleListItem({
   isDeletable,
   duplicateFunction,
   redirectUrl,
+  renderSummary,
 }: {
   schedule: Schedule;
   deleteFunction: ({ scheduleId }: { scheduleId: number }) => void;
@@ -57,9 +59,15 @@ export function ScheduleListItem({
   updateDefault: ({ scheduleId, isDefault }: { scheduleId: number; isDefault: boolean }) => void;
   duplicateFunction: ({ scheduleId }: { scheduleId: number }) => void;
   redirectUrl: string;
+  // Opt-in: replaces the plain hours text (not the timezone line). Other callers, such as the
+  // platform atoms, keep the default output.
+  renderSummary?: (schedule: Schedule) => ReactNode;
 }) {
   const { t, i18n } = useLocale();
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+
+  // A custom summary may contain block elements, which are invalid inside <p>.
+  const SummaryWrapper = renderSummary ? "div" : "p";
 
   type AvailabilityItem = (typeof schedule.availability)[number];
 
@@ -75,30 +83,36 @@ export function ScheduleListItem({
               </Badge>
             )}
           </div>
-          <p className="text-subtle mt-1">
-            {schedule.availability
-              .filter((availability: AvailabilityItem) => !!availability.days.length)
-              .map((availability: AvailabilityItem) =>
-                availabilityAsString(availability, {
-                  locale: i18n.language,
-                  hour12: displayOptions?.hour12,
-                })
-              )
-              // sort the availability strings as per user's weekstart (settings)
-              .sort(sortAvailabilityStrings(i18n.language, displayOptions?.weekStart))
-              .map((availabilityString: string) => (
-                <Fragment key={availabilityString}>
-                  {availabilityString}
-                  <br />
-                </Fragment>
-              ))}
+          <SummaryWrapper className="text-subtle mt-1">
+            {renderSummary ? (
+              renderSummary(schedule)
+            ) : (
+              <>
+                {schedule.availability
+                  .filter((availability: AvailabilityItem) => !!availability.days.length)
+                  .map((availability: AvailabilityItem) =>
+                    availabilityAsString(availability, {
+                      locale: i18n.language,
+                      hour12: displayOptions?.hour12,
+                    })
+                  )
+                  // sort the availability strings as per user's weekstart (settings)
+                  .sort(sortAvailabilityStrings(i18n.language, displayOptions?.weekStart))
+                  .map((availabilityString: string) => (
+                    <Fragment key={availabilityString}>
+                      {availabilityString}
+                      <br />
+                    </Fragment>
+                  ))}
+              </>
+            )}
             {(schedule.timeZone || displayOptions?.timeZone) && (
               <span className="my-1 flex items-center first-letter:text-xs">
                 <GlobeIcon className="h-3.5 w-3.5" />
                 &nbsp;{schedule.timeZone ?? displayOptions?.timeZone}
               </span>
             )}
-          </p>
+          </SummaryWrapper>
         </Link>
         <Dropdown>
           <DropdownMenuTrigger asChild>

@@ -36,9 +36,12 @@ export function EventTypesWrapper({
     <SearchContext.Provider value={{ searchTerm, setSearchTerm, debouncedSearchTerm }}>
       <ShellMainAppDir
         heading={t("event_types_page_title")}
-        subtitle={t("event_types_page_subtitle")}
+        subtitle={t("aim_event_types_subtitle")}
         CTA={<CTAWithContext userEventGroupsData={userEventGroupsData} />}>
-        <EventTypes userEventGroupsData={userEventGroupsData} user={user} />
+        {/* Cards read best in a narrow column; the heading and CTA row above keep the full width. */}
+        <div className="max-w-[720px]">
+          <EventTypes userEventGroupsData={userEventGroupsData} user={user} />
+        </div>
       </ShellMainAppDir>
     </SearchContext.Provider>
   );

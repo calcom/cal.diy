@@ -48,13 +48,9 @@ const Page = async ({ params }: PageProps) => {
   ]);
 
   return (
-    <ShellMainAppDir
-      {...(!bookingsV3Enabled
-        ? {
-            heading: t("bookings"),
-            subtitle: t("bookings_description"),
-          }
-        : {})}>
+    // The shell only renders the subtitle under a heading, so both are passed in v3 mode too. The
+    // v3 sheet and view toggle live inside the list, not in the page header, so nothing collides.
+    <ShellMainAppDir heading={t("bookings")} subtitle={t("aim_bookings_subtitle")}>
       <BookingsList
         status={parsed.data.status}
         userId={userId}

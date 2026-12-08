@@ -9,9 +9,9 @@ import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { Alert } from "@calcom/ui/components/alert";
 import { Icon } from "@calcom/ui/components/icon";
 import { LastUsed, useLastUsed } from "@calcom/web/modules/auth/hooks/useLastUsed";
-import AddToHomescreen from "@components/AddToHomescreen";
-import BackupCode from "@components/auth/BackupCode";
-import TwoFactor from "@components/auth/TwoFactor";
+import AddToHomescreen from "../../components/AddToHomescreen";
+import BackupCode from "../../components/auth/BackupCode";
+import TwoFactor from "../../components/auth/TwoFactor";
 import { Button } from "@coss/ui/components/button";
 import { Field, FieldLabel } from "@coss/ui/components/field";
 import { Input } from "@coss/ui/components/input";
@@ -27,8 +27,8 @@ import { signIn } from "next-auth/react";
 import { useEffect, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { z } from "zod";
-import { AimBrandScope } from "@components/aim/AimBrandScope";
-import { AimLogo } from "@components/aim/AimLogo";
+import { AimAuthSplitLayout } from "../../components/aim/AimAuthSplitLayout";
+import { GoogleGIcon } from "../../components/aim/GoogleGIcon";
 
 interface LoginValues {
   email: string;
@@ -116,9 +116,10 @@ export default function Login({
   };
 
   const showSocialLogin = isGoogleLoginEnabled || isAimGoogleSsoEnabled;
-  // AIM: everyone signs in with Google, through one of two buttons:
-  //   "Advisors" -> provider `google` (Annuity Gator Workspace client, @annuitygator.com advisors)
-  //   "Admins"   -> provider `google-aim` (shared AIM + AG login client; staff of both domains)
+  // AIM: everyone signs in with Google. The primary button ("Sign in with Google") uses provider
+  // `google` (Annuity Gator Workspace client, @annuitygator.com advisors); the "AIM staff? Sign in
+  // here" line uses provider `google-aim` (shared AIM + AG login client; staff of both domains).
+  // Staff are the minority, so they get a text link instead of a second full-size button.
   // The email/password form is hidden. It only shows for the 2FA step that follows a Google
   // sign-in on an account with 2FA (loginWithTotp sends ?totp=..., which the credentials provider
   // verifies), or at /auth/login?password=1 as a break-glass if Google sign-in is down. Hiding it
@@ -128,226 +129,213 @@ export default function Login({
   const showSignupLink = false;
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-subtle px-4 py-10">
-      <AimBrandScope />
+    <AimAuthSplitLayout railHeading={t("aim_login_rail_heading")} railLede={t("aim_login_rail_lede")}>
+      <div>
+        <h1 className="font-cal text-emphasis text-4xl sm:text-5xl">{t("sign_in")}</h1>
+        <p className="text-subtle mb-8 mt-3 text-base" data-testid="login-subtitle">
+          {twoFactorRequired ? t("2fa_code") : t("aim_login_subtitle")}
+        </p>
 
-      <div className="relative z-10 flex w-full max-w-md flex-col items-center">
-        {/* Main Card */}
-        <div className="w-full rounded-xl border border-subtle bg-default p-10 shadow-sm">
-          {/* Logo */}
-          <div className="mb-6 flex justify-center">
-            <AimLogo className="h-7 w-auto" />
-          </div>
-          <h1 className="mb-1 text-center font-cal text-3xl text-emphasis">Sign in</h1>
+        <FormProvider {...methods}>
+          {/* Social Login Buttons */}
+          {!twoFactorRequired && showSocialLogin && (
+            <>
+              {isGoogleLoginEnabled && (
+                <>
+                  <Button
+                    className="h-12 w-full gap-3 text-base font-medium"
+                    disabled={formState.isSubmitting}
+                    data-testid="google"
+                    onClick={async (e) => {
+                      e.preventDefault();
+                      setLastUsed("google");
+                      await signIn("google", {
+                        callbackUrl,
+                      });
+                    }}>
+                    <span className="flex size-7 items-center justify-center rounded-full bg-white">
+                      <GoogleGIcon />
+                    </span>
+                    <span>{t("signin_with_google")}</span>
+                    {lastUsed === "google" && <LastUsed />}
+                  </Button>
+                  <p className="text-subtle mt-3 text-[15px]">{t("aim_login_hint")}</p>
+                </>
+              )}
+              {isAimGoogleSsoEnabled && (
+                <p className="text-subtle mt-7 text-base">
+                  {t("aim_login_staff_prompt")}{" "}
+                  <button
+                    type="button"
+                    className="text-brand-default font-medium underline underline-offset-4 hover:no-underline disabled:opacity-50"
+                    disabled={formState.isSubmitting}
+                    data-testid="google-aim"
+                    onClick={async (e) => {
+                      e.preventDefault();
+                      setLastUsed("google-aim");
+                      await signIn("google-aim", {
+                        callbackUrl,
+                      });
+                    }}>
+                    {t("aim_login_staff_link")}
+                  </button>
+                  {lastUsed === "google-aim" && <LastUsed />}
+                </p>
+              )}
 
-          {/* Heading */}
-          <p className="mb-8 text-center text-sm text-subtle" data-testid="login-subtitle">
-            {twoFactorRequired ? t("2fa_code") : t("welcome_back_sign_in")}
-          </p>
-
-          <FormProvider {...methods}>
-            {/* Social Login Buttons */}
-            {!twoFactorRequired && showSocialLogin && (
-              <>
-                <div className="flex flex-col gap-2">
-                  {isGoogleLoginEnabled && (
-                    <Button
-                      className="w-full py-1"
-                      disabled={formState.isSubmitting}
-                      data-testid="google"
-                      onClick={async (e) => {
-                        e.preventDefault();
-                        setLastUsed("google");
-                        await signIn("google", {
-                          callbackUrl,
-                        });
-                      }}>
-                      <span>Advisors</span>
-                      {lastUsed === "google" && <LastUsed />}
-                    </Button>
-                  )}
-                  {isAimGoogleSsoEnabled && (
-                    <Button
-                      variant="outline"
-                      className="w-full py-1"
-                      disabled={formState.isSubmitting}
-                      data-testid="google-aim"
-                      onClick={async (e) => {
-                        e.preventDefault();
-                        setLastUsed("google-aim");
-                        await signIn("google-aim", {
-                          callbackUrl,
-                        });
-                      }}>
-                      <span>Admins</span>
-                      {lastUsed === "google-aim" && <LastUsed />}
-                    </Button>
-                  )}
+              {/* Divider */}
+              {showPasswordForm && (
+                <div className="my-6 flex items-center gap-4">
+                  <Separator className="flex-1" />
+                  <span className="text-sm text-muted">{t("or").toLowerCase()}</span>
+                  <Separator className="flex-1" />
                 </div>
+              )}
+            </>
+          )}
 
-                {/* Divider */}
-                {showPasswordForm && (
-                  <div className="my-6 flex items-center gap-4">
-                    <Separator className="flex-1" />
-                    <span className="text-sm text-muted">{t("or").toLowerCase()}</span>
-                    <Separator className="flex-1" />
-                  </div>
-                )}
-              </>
-            )}
+          {(twoFactorRequired || showPasswordForm) && (
+            <form onSubmit={methods.handleSubmit(onSubmit)} noValidate data-testid="login-form">
+              <input defaultValue={csrfToken || undefined} type="hidden" hidden {...register("csrfToken")} />
 
-            {(twoFactorRequired || showPasswordForm) && (
-              <form onSubmit={methods.handleSubmit(onSubmit)} noValidate data-testid="login-form">
-                <input
-                  defaultValue={csrfToken || undefined}
-                  type="hidden"
-                  hidden
-                  {...register("csrfToken")}
-                />
-
-                {!twoFactorRequired && (
-                  <div className="space-y-6">
-                    {/* Email Field */}
-                    <Field>
-                      <FieldLabel>{t("email")}</FieldLabel>
-                      <Input
-                        id="email"
-                        type="email"
-                        defaultValue={totpEmail || (searchParams?.get("email") as string)}
-                        autoComplete="email"
-                        {...register("email")}
-                      />
-                      {formState.errors.email && (
-                        <p data-testid="field-error" className="text-destructive-foreground text-xs">
-                          {formState.errors.email.message}
-                        </p>
-                      )}
-                    </Field>
-
-                    {/* Password Field */}
-                    <Field>
-                      <div className="flex w-full items-center justify-between">
-                        <FieldLabel>{t("password")}</FieldLabel>
-                        <Link
-                          href="/auth/forgot-password"
-                          className="text-sm text-subtle hover:text-emphasis">
-                          {t("forgot")}
-                        </Link>
-                      </div>
-                      <InputGroup className="overflow-hidden">
-                        <InputGroupInput
-                          id="password"
-                          type={showPassword ? "text" : "password"}
-                          autoComplete="current-password"
-                          {...register("password")}
-                        />
-                        <InputGroupAddon align="inline-end">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() => setShowPassword(!showPassword)}
-                            aria-label={showPassword ? t("hide_password") : t("show_password")}>
-                            {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                          </Button>
-                        </InputGroupAddon>
-                      </InputGroup>
-                      {formState.errors.password && (
-                        <p data-testid="field-error" className="text-destructive-foreground text-xs">
-                          {formState.errors.password.message}
-                        </p>
-                      )}
-                    </Field>
-                  </div>
-                )}
-
-                {/* Two Factor */}
-                {twoFactorRequired && (
-                  <div className="space-y-4">
-                    {!twoFactorLostAccess ? <TwoFactor center /> : <BackupCode center />}
-                  </div>
-                )}
-
-                {/* Error Message */}
-                {errorMessage && <Alert severity="error" title={errorMessage} className="mt-4" />}
-
-                {/* Submit Button */}
-                <Button
-                  type="submit"
-                  variant="outline"
-                  className="mt-8 w-full"
-                  disabled={formState.isSubmitting}>
-                  {twoFactorRequired ? t("submit") : t("continue")}
-                </Button>
-              </form>
-            )}
-
-            {/* Two Factor Footer */}
-            {twoFactorRequired && (
-              <div className="mt-4 flex justify-center gap-4">
-                {!totpEmail ? (
-                  <>
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        if (twoFactorLostAccess) {
-                          setTwoFactorLostAccess(false);
-                          methods.setValue("backupCode", "");
-                        } else {
-                          setTwoFactorRequired(false);
-                          methods.setValue("totpCode", "");
-                        }
-                        setErrorMessage(null);
-                      }}>
-                      <Icon name="arrow-left" className="mr-2 size-4" />
-                      {t("go_back")}
-                    </Button>
-                    {!twoFactorLostAccess && (
-                      <Button
-                        variant="ghost"
-                        onClick={() => {
-                          setTwoFactorLostAccess(true);
-                          setErrorMessage(null);
-                          methods.setValue("totpCode", "");
-                        }}>
-                        <Icon name="lock" className="mr-2 size-4" />
-                        {t("lost_access")}
-                      </Button>
+              {!twoFactorRequired && (
+                <div className="space-y-6">
+                  {/* Email Field */}
+                  <Field>
+                    <FieldLabel>{t("email")}</FieldLabel>
+                    <Input
+                      id="email"
+                      type="email"
+                      defaultValue={totpEmail || (searchParams?.get("email") as string)}
+                      autoComplete="email"
+                      {...register("email")}
+                    />
+                    {formState.errors.email && (
+                      <p data-testid="field-error" className="text-destructive-foreground text-xs">
+                        {formState.errors.email.message}
+                      </p>
                     )}
-                  </>
-                ) : (
+                  </Field>
+
+                  {/* Password Field */}
+                  <Field>
+                    <div className="flex w-full items-center justify-between">
+                      <FieldLabel>{t("password")}</FieldLabel>
+                      <Link href="/auth/forgot-password" className="text-sm text-subtle hover:text-emphasis">
+                        {t("forgot")}
+                      </Link>
+                    </div>
+                    <InputGroup className="overflow-hidden">
+                      <InputGroupInput
+                        id="password"
+                        type={showPassword ? "text" : "password"}
+                        autoComplete="current-password"
+                        {...register("password")}
+                      />
+                      <InputGroupAddon align="inline-end">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={() => setShowPassword(!showPassword)}
+                          aria-label={showPassword ? t("hide_password") : t("show_password")}>
+                          {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                        </Button>
+                      </InputGroupAddon>
+                    </InputGroup>
+                    {formState.errors.password && (
+                      <p data-testid="field-error" className="text-destructive-foreground text-xs">
+                        {formState.errors.password.message}
+                      </p>
+                    )}
+                  </Field>
+                </div>
+              )}
+
+              {/* Two Factor */}
+              {twoFactorRequired && (
+                <div className="space-y-4">
+                  {!twoFactorLostAccess ? <TwoFactor center /> : <BackupCode center />}
+                </div>
+              )}
+
+              {/* Error Message */}
+              {errorMessage && <Alert severity="error" title={errorMessage} className="mt-4" />}
+
+              {/* Submit Button */}
+              <Button
+                type="submit"
+                variant="outline"
+                className="mt-8 w-full"
+                disabled={formState.isSubmitting}>
+                {twoFactorRequired ? t("submit") : t("continue")}
+              </Button>
+            </form>
+          )}
+
+          {/* Two Factor Footer */}
+          {twoFactorRequired && (
+            <div className="mt-4 flex justify-center gap-4">
+              {!totpEmail ? (
+                <>
                   <Button
                     variant="ghost"
                     onClick={() => {
-                      window.location.replace("/");
+                      if (twoFactorLostAccess) {
+                        setTwoFactorLostAccess(false);
+                        methods.setValue("backupCode", "");
+                      } else {
+                        setTwoFactorRequired(false);
+                        methods.setValue("totpCode", "");
+                      }
+                      setErrorMessage(null);
                     }}>
-                    {t("cancel")}
+                    <Icon name="arrow-left" className="mr-2 size-4" />
+                    {t("go_back")}
                   </Button>
-                )}
-              </div>
-            )}
-          </FormProvider>
-        </div>
-
-        {/* Footer Links */}
-        {!twoFactorRequired && (
-          <div className="mt-6 flex items-center justify-center gap-4 text-center">
-            {showSignupLink && (
-              <Link
-                href={
-                  callbackUrl
-                    ? `${WEBSITE_URL}/signup?redirect=${encodeURIComponent(callbackUrl)}`
-                    : `${WEBSITE_URL}/signup`
-                }
-                className="text-sm font-medium text-emphasis hover:underline">
-                {t("create_account")}
-              </Link>
-            )}
-          </div>
-        )}
+                  {!twoFactorLostAccess && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        setTwoFactorLostAccess(true);
+                        setErrorMessage(null);
+                        methods.setValue("totpCode", "");
+                      }}>
+                      <Icon name="lock" className="mr-2 size-4" />
+                      {t("lost_access")}
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    window.location.replace("/");
+                  }}>
+                  {t("cancel")}
+                </Button>
+              )}
+            </div>
+          )}
+        </FormProvider>
       </div>
 
+      {/* Footer Links */}
+      {!twoFactorRequired && showSignupLink && (
+        <div className="mt-6 flex items-center justify-center gap-4 text-center">
+          <Link
+            href={
+              callbackUrl
+                ? `${WEBSITE_URL}/signup?redirect=${encodeURIComponent(callbackUrl)}`
+                : `${WEBSITE_URL}/signup`
+            }
+            className="text-sm font-medium text-emphasis hover:underline">
+            {t("create_account")}
+          </Link>
+        </div>
+      )}
+
       <AddToHomescreen />
-    </div>
+    </AimAuthSplitLayout>
   );
 }
