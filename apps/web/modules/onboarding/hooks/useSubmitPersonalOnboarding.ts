@@ -71,8 +71,10 @@ export const useSubmitPersonalOnboarding = () => {
       if (!hasOrgModalFlag) {
         // AIM: after the calendar step each advisor connects their OWN Zoom account (per-user
         // OAuth; it cannot be pre-installed). The hourly set-conferencing-locations.js cron then
-        // switches their event types from Google Meet to Zoom.
-        router.push("/apps/zoom");
+        // switches their event types from Google Meet to Zoom. The step is a dedicated page inside
+        // the app shell (/connect-zoom) instead of the generic /apps/zoom app-store page, which
+        // stays available but carries none of the onboarding context.
+        router.push("/connect-zoom");
       } else {
         // Org modal flag exists - redirect to event-types without personal modal query param
         // The org modal will show via sessionStorage check
