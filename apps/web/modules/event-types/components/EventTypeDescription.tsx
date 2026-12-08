@@ -26,6 +26,8 @@ export type EventTypeDescriptionProps = {
   className?: string;
   shortenDescription?: boolean;
   isPublic?: boolean;
+  /** Opt-in duration label; callers that omit it keep the compact "30m" badge. */
+  durationLabel?: (minutes: number) => string;
 };
 
 export const EventTypeDescription = ({
@@ -33,6 +35,7 @@ export const EventTypeDescription = ({
   className,
   shortenDescription,
   isPublic,
+  durationLabel,
 }: EventTypeDescriptionProps) => {
   const { t, i18n } = useLocale();
 
@@ -40,6 +43,8 @@ export const EventTypeDescription = ({
     () => parseRecurringEvent(eventType.recurringEvent),
     [eventType.recurringEvent]
   );
+
+  const formatDuration = durationLabel ?? ((minutes: number) => `${minutes}m`);
 
   const metadata = eventTypeMetaDataSchemaWithTypedApps.parse(eventType.metadata);
 
@@ -69,14 +74,14 @@ export const EventTypeDescription = ({
             metadata.multipleDuration.map((dur, idx) => (
               <li key={idx}>
                 <Badge variant="gray" startIcon="clock">
-                  {dur}m
+                  {formatDuration(dur)}
                 </Badge>
               </li>
             ))
           ) : (
             <li>
               <Badge variant="gray" startIcon="clock">
-                {eventType.length}m
+                {formatDuration(eventType.length)}
               </Badge>
             </li>
           )}

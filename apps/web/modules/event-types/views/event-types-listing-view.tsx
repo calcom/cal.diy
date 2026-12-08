@@ -6,18 +6,14 @@ import { extractHostTimezone, filterActiveLinks } from "@calcom/lib/hashedLinksU
 import { useCopy } from "@calcom/lib/hooks/useCopy";
 import { useInViewObserver } from "@calcom/lib/hooks/useInViewObserver";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
-import { useGetTheme } from "@calcom/lib/hooks/useTheme";
 import { useTypedQuery } from "@calcom/lib/hooks/useTypedQuery";
 import { HttpError } from "@calcom/lib/http-error";
-import { parseEventTypeColor } from "@calcom/lib/isEventTypeColor";
 import { localStorage } from "@calcom/lib/webstorage";
 import { MembershipRole, SchedulingType } from "@calcom/prisma/enums";
 import type { RouterOutputs } from "@calcom/trpc/react";
 import { trpc } from "@calcom/trpc/react";
-import classNames from "@calcom/ui/classNames";
 import { ArrowButton } from "@calcom/ui/components/arrow-button";
 import { UserAvatarGroup } from "@calcom/ui/components/avatar";
-import { Badge } from "@calcom/ui/components/badge";
 import { Button } from "@calcom/ui/components/button";
 import { ButtonGroup } from "@calcom/ui/components/buttonGroup";
 import { ConfirmationDialogContent } from "@calcom/ui/components/dialog";
@@ -40,33 +36,31 @@ import {
   EventTypeEmbedButton,
   EventTypeEmbedDialog,
 } from "@calcom/web/modules/embed/components/EventTypeEmbed";
-import { EventTypeDescription } from "@calcom/web/modules/event-types/components";
 import {
   CreateEventTypeDialog,
   type ProfileOption,
 } from "@calcom/web/modules/event-types/components/CreateEventTypeDialog";
+import { EventTypeListItem } from "@calcom/web/modules/event-types/components/EventTypeListItem";
 import { DuplicateDialog } from "@calcom/web/modules/event-types/components/DuplicateDialog";
 import { InfiniteSkeletonLoader } from "@calcom/web/modules/event-types/components/SkeletonLoader";
 import { SearchIcon } from "@coss/ui/icons";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { TRPCClientError } from "@trpc/client";
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type React from "react";
 import type { FC } from "react";
-import { createContext, memo, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { z } from "zod";
 
 type GetUserEventGroupsResponse = RouterOutputs["viewer"]["eventTypes"]["getUserEventGroups"];
 type GetEventTypesFromGroupsResponse = RouterOutputs["viewer"]["eventTypes"]["getEventTypesFromGroup"];
 
 type InfiniteEventTypeGroup = GetUserEventGroupsResponse["eventTypeGroups"][number];
-type InfiniteEventType = GetEventTypesFromGroupsResponse["eventTypes"][number];
-
 type EventTypeGroups = RouterOutputs["viewer"]["eventTypes"]["getByViewer"]["eventTypeGroups"];
 
 type EventTypeGroup = EventTypeGroups[number];
-type EventType = EventTypeGroup["eventTypes"][number];
+
+type InfiniteEventType = GetEventTypesFromGroupsResponse["eventTypes"][number];
 
 const LIMIT = 10;
 
@@ -166,116 +160,6 @@ const InfiniteTeamsTab: FC<InfiniteTeamsTabProps> = (props: InfiniteTeamsTabProp
     </div>
   );
 };
-
-const Item = ({
-  type,
-  group,
-  readOnly,
-}: {
-  type: EventType | InfiniteEventType;
-  group: EventTypeGroup | InfiniteEventTypeGroup;
-  readOnly: boolean;
-}): JSX.Element => {
-  const { t } = useLocale();
-  const { resolvedTheme, forcedTheme } = useGetTheme();
-  const hasDarkTheme = !forcedTheme && resolvedTheme === "dark";
-  const parsedeventTypeColor = parseEventTypeColor(type.eventTypeColor);
-  const eventTypeColor = parsedeventTypeColor?.[hasDarkTheme ? "darkEventTypeColor" : "lightEventTypeColor"];
-  const isManagedEventType = type.schedulingType === SchedulingType.MANAGED;
-  const isRoundRobinOrCollective =
-    type.schedulingType === SchedulingType.ROUND_ROBIN || type.schedulingType === SchedulingType.COLLECTIVE;
-  const isCurrentUserHost = "isCurrentUserHost" in type && type.isCurrentUserHost;
-  const showAssignedBadge = isRoundRobinOrCollective && isCurrentUserHost;
-
-  const content = (): JSX.Element => (
-    <div>
-      <span
-        className="break-words font-semibold text-default ltr:mr-1 rtl:ml-1"
-        data-testid={`event-type-title-${type.id}`}>
-        {type.title}
-      </span>
-      {group.profile.slug && type.schedulingType !== SchedulingType.MANAGED ? (
-        <small
-          className="hidden font-normal text-subtle leading-4 sm:inline"
-          data-testid={`event-type-slug-${type.id}`}>
-          {`/${group.profile.slug}/${type.slug}`}
-        </small>
-      ) : null}
-      {!isManagedEventType && type.hidden && (
-        <span className="ml-2 text-gray-400 text-sm sm:hidden">{t("hidden")}</span>
-      )}
-      {readOnly && (
-        <Badge variant="gray" className="ml-2" data-testid="readonly-badge">
-          {t("readonly")}
-        </Badge>
-      )}
-      {showAssignedBadge && (
-        <Tooltip content={t("you_are_assigned_to_this_event")}>
-          <Badge variant="blue" className="ml-2" data-testid="assigned-badge">
-            {t("assigned")}
-          </Badge>
-        </Tooltip>
-      )}
-    </div>
-  );
-
-  return (
-    <div className={classNames(eventTypeColor && "-ml-3", "relative flex-1 overflow-hidden pr-4 text-sm")}>
-      {eventTypeColor && (
-        <div className="absolute h-full w-0.5" style={{ backgroundColor: eventTypeColor }} />
-      )}
-      <div className={classNames(eventTypeColor && "ml-3")}>
-        {readOnly ? (
-          <div>
-            {content()}
-            <EventTypeDescription eventType={type} shortenDescription />
-          </div>
-        ) : (
-          <Link href={`/event-types/${type.id}?tabName=setup`} title={type.title}>
-            <div>
-              <span
-                className="break-words font-semibold text-default ltr:mr-1 rtl:ml-1"
-                data-testid={`event-type-title-${type.id}`}>
-                {type.title}
-              </span>
-              {group.profile.slug && type.schedulingType !== SchedulingType.MANAGED ? (
-                <small
-                  className="hidden font-normal text-subtle leading-4 sm:inline"
-                  data-testid={`event-type-slug-${type.id}`}>
-                  {`/${group.profile.slug}/${type.slug}`}
-                </small>
-              ) : null}
-              {!isManagedEventType && type.hidden && (
-                <span className="ml-2 text-gray-400 text-sm sm:hidden">{t("hidden")}</span>
-              )}
-              {readOnly && (
-                <Badge variant="gray" className="ml-2" data-testid="readonly-badge">
-                  {t("readonly")}
-                </Badge>
-              )}
-              {showAssignedBadge && (
-                <Tooltip content={t("you_are_assigned_to_this_event")}>
-                  <Badge variant="blue" className="ml-2" data-testid="assigned-badge">
-                    {t("assigned")}
-                  </Badge>
-                </Tooltip>
-              )}
-            </div>
-            <EventTypeDescription
-              eventType={{
-                ...type,
-                descriptionAsSafeHTML: type.safeDescription,
-              }}
-              shortenDescription
-            />
-          </Link>
-        )}
-      </div>
-    </div>
-  );
-};
-
-const MemoizedItem = memo(Item);
 
 export const InfiniteEventTypeList = ({
   group,
@@ -534,8 +418,8 @@ export const InfiniteEventTypeList = ({
   });
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-md border border-subtle bg-default">
-      <ul ref={parent} className="static! w-full divide-y divide-subtle" data-testid="event-types">
+    <div className="flex flex-col">
+      <ul ref={parent} className="static! flex w-full flex-col gap-3" data-testid="event-types">
         {pages.map((page, pageIdx) => {
           return page?.eventTypes?.map((type, index) => {
             const embedLink = `${group.profile.slug}/${type.slug}`;
@@ -556,9 +440,11 @@ export const InfiniteEventTypeList = ({
               type.metadata?.managedEventConfig !== undefined &&
               type.schedulingType !== SchedulingType.MANAGED;
             return (
-              <li key={type.id}>
-                <div className="flex w-full items-center justify-between transition hover:bg-cal-muted">
-                  <div className="group flex w-full max-w-full items-center justify-between overflow-hidden px-4 py-4 sm:px-6">
+              <li
+                key={type.id}
+                className="overflow-hidden rounded-xl border border-subtle bg-default transition hover:border-emphasis">
+                <div className="flex w-full items-center justify-between">
+                  <div className="group flex w-full max-w-full items-center justify-between overflow-hidden p-4">
                     {!(firstItem && firstItem.id === type.id) && (
                       <ArrowButton
                         onClick={() => moveEventType(LIMIT * pageIdx + index, -1)}
@@ -572,7 +458,12 @@ export const InfiniteEventTypeList = ({
                         arrowDirection="down"
                       />
                     )}
-                    <MemoizedItem type={type} group={group} readOnly={readOnly} />
+                    <EventTypeListItem
+                      type={type}
+                      group={group}
+                      readOnly={readOnly}
+                      calLink={isManagedEventType ? undefined : calLink}
+                    />
                     <div className="mt-4 hidden sm:mt-0 sm:flex">
                       <div className="flex justify-between space-x-2 rtl:space-x-reverse">
                         {!!type.teamId && !isManagedEventType && (
@@ -596,7 +487,6 @@ export const InfiniteEventTypeList = ({
                         <div className="flex items-center justify-between space-x-2 rtl:space-x-reverse">
                           {!isManagedEventType && (
                             <>
-                              {type.hidden && <span className="text-gray-400 text-sm">{t("hidden")}</span>}
                               <Tooltip
                                 content={
                                   type.hidden ? t("show_eventtype_on_profile") : t("hide_from_profile")
@@ -629,18 +519,6 @@ export const InfiniteEventTypeList = ({
                                     variant="icon"
                                     href={calLink}
                                     StartIcon="external-link"
-                                  />
-                                </Tooltip>
-
-                                <Tooltip content={t("copy_link")}>
-                                  <Button
-                                    color="secondary"
-                                    variant="icon"
-                                    StartIcon="link"
-                                    onClick={() => {
-                                      showToast(t("link_copied"), "success");
-                                      copyToClipboard(calLink);
-                                    }}
                                   />
                                 </Tooltip>
 
@@ -930,9 +808,7 @@ const CTA = ({ profileOptions }: { profileOptions: ProfileOption[] }) => {
         }}
         placeholder={t("search")}
       />
-      <Button
-        data-testid="new-event-type"
-        href={`?dialog=new&eventPage=${profileOptions[0]?.slug ?? ""}`}>
+      <Button data-testid="new-event-type" href={`?dialog=new&eventPage=${profileOptions[0]?.slug ?? ""}`}>
         {t("new")}
       </Button>
       <CreateEventTypeDialog profileOptions={profileOptions} />
