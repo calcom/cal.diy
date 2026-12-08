@@ -298,5 +298,10 @@ if (require.main === module) {
     })
     .finally(async () => {
       await prisma.$disconnect();
+      // AIM: exit explicitly. With USE_POOL=true (prod), packages/prisma builds its own pg Pool with
+      // idleTimeoutMillis: 300000, and $disconnect() does not end a pool handed to the adapter. The
+      // idle connection kept Node alive for exactly 5 minutes after the seed was done, which was
+      // the whole 5 min 06 s "seed" step of every boot (measured 2026-12-08 in prod).
+      process.exit(0);
     });
 }
