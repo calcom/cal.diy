@@ -74,13 +74,28 @@ ENV NEXT_PUBLIC_WEBAPP_URL=$NEXT_PUBLIC_WEBAPP_URL \
 
 RUN scripts/replace-placeholder.sh http://NEXT_PUBLIC_WEBAPP_URL_PLACEHOLDER ${NEXT_PUBLIC_WEBAPP_URL}
 
+# AIM: pin the timestamps of the dependency folders. yarn install re-runs on every build (it sits
+# after the source COPY in the builder), and its output was verified byte-identical between builds
+# with the same yarn.lock (2026-12-08: 229,682 files, same sha256), but every file gets a new mtime,
+# so its layer got a new digest and the whole ~3.9 GB was shipped on every deploy. With fixed mtimes
+# the runner's node_modules/.yarn layers below keep their digest and a registry push/pull skips them.
+RUN find node_modules .yarn -exec touch -h -d "2026-01-01T00:00:00Z" {} +
+
 FROM node:20 AS runner
 
 WORKDIR /calcom
 
 RUN apt-get update && apt-get install -y --no-install-recommends netcat-openbsd wget && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder-two /calcom ./
+# AIM: dependencies in their own layers first (stable digest, see builder-two), then the app.
+# Keep the second list in sync with the top level of /calcom in builder-two.
+COPY --from=builder-two /calcom/node_modules ./node_modules
+COPY --from=builder-two /calcom/.yarn ./.yarn
+COPY --from=builder-two /calcom/package.json /calcom/yarn.lock /calcom/.yarnrc.yml /calcom/turbo.json /calcom/i18n.json ./
+COPY --from=builder-two /calcom/prisma ./prisma
+COPY --from=builder-two /calcom/scripts ./scripts
+COPY --from=builder-two /calcom/packages ./packages
+COPY --from=builder-two /calcom/apps ./apps
 ARG NEXT_PUBLIC_WEBAPP_URL=http://localhost:3000
 ENV NEXT_PUBLIC_WEBAPP_URL=$NEXT_PUBLIC_WEBAPP_URL \
   BUILT_NEXT_PUBLIC_WEBAPP_URL=$NEXT_PUBLIC_WEBAPP_URL
