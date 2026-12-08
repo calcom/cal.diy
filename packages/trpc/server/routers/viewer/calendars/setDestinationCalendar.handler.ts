@@ -3,6 +3,10 @@ import {
   getCalendarCredentials,
   getConnectedCalendars,
 } from "@calcom/features/calendars/lib/CalendarManager";
+import {
+  aimOwnCalendarGroupIndex,
+  isAimOwnCalendar,
+} from "@calcom/features/calendars/lib/aimDestinationChoices";
 import { DestinationCalendarRepository } from "@calcom/features/calendars/repositories/DestinationCalendarRepository";
 import { prisma } from "@calcom/prisma";
 import type { TrpcSessionUser } from "@calcom/trpc/server/types";
@@ -66,8 +70,20 @@ export const setDestinationCalendarHandler = async ({ ctx, input }: SetDestinati
 
   const allCals = connectedCalendars.map((cal) => cal.calendars ?? []).flat();
 
+  // AIM: a user who has their own Annuity Gator Google calendar connected can only send bookings
+  // there, for the user default and for each event type (see aimDestinationChoices). The UI
+  // only offers that calendar; this stops any other client from setting something else.
+  const ownGroupIndex = aimOwnCalendarGroupIndex(connectedCalendars, user.email);
+  if (ownGroupIndex >= 0 && !isAimOwnCalendar({ integration, externalId }, user.email)) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Bookings can only be added to your Annuity Gator calendar.",
+    });
+  }
+
   const firstConnectedCalendar = getFirstConnectedCalendar({
-    connectedCalendars,
+    // AIM: take the calendar from the account it belongs to, not from an account it is shared with.
+    connectedCalendars: ownGroupIndex >= 0 ? [connectedCalendars[ownGroupIndex]] : connectedCalendars,
     matcher: (cal) =>
       cal.externalId === externalId && cal.integration === integration && cal.readOnly === false,
   });

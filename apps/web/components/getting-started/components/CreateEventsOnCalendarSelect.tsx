@@ -1,7 +1,9 @@
 import DestinationCalendarSelector from "@calcom/features/calendars/components/DestinationCalendarSelector";
+import { aimRestrictDestinationChoices } from "@calcom/features/calendars/lib/aimDestinationChoices";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import type { RouterInputs } from "@calcom/trpc/react";
 import { trpc } from "@calcom/trpc/react";
+import useMeQuery from "@calcom/trpc/react/hooks/useMeQuery";
 
 interface ICreateEventsOnCalendarSelectProps {
   calendar?: RouterInputs["viewer"]["calendars"]["setDestinationCalendar"] | null;
@@ -12,6 +14,12 @@ const CreateEventsOnCalendarSelect = (props: ICreateEventsOnCalendarSelectProps)
   const { t } = useLocale();
   const mutation = trpc.viewer.calendars.setDestinationCalendar.useMutation();
   const connectedCalendarsQuery = trpc.viewer.calendars.connectedCalendars.useQuery();
+  const { data: me } = useMeQuery();
+  // AIM: only the user's own Annuity Gator calendar can receive bookings (aimDestinationChoices).
+  const calendarsQueryData = connectedCalendarsQuery.data && {
+    ...connectedCalendarsQuery.data,
+    connectedCalendars: aimRestrictDestinationChoices(connectedCalendarsQuery.data.connectedCalendars, me?.email),
+  };
 
   return (
     <>
@@ -27,7 +35,7 @@ const CreateEventsOnCalendarSelect = (props: ICreateEventsOnCalendarSelectProps)
                 mutation.mutate(calendar);
               }}
               hidePlaceholder
-              calendarsQueryData={connectedCalendarsQuery.data}
+              calendarsQueryData={calendarsQueryData}
             />
           </div>
         </div>

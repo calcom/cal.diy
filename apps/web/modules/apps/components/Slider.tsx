@@ -38,16 +38,25 @@ export const Slider = <T extends string | unknown>({
   const glide = useRef(null);
   const slider = useRef<Glide.Properties | null>(null);
   const { isLocaleReady } = useLocale();
+  // AIM: with the 5-app allowlist only 2 categories are left, and a Glide "carousel" with
+  // fewer items than slots clones them, so the arrows cycled Conferencing/Calendar forever
+  // (Cynthia, sandbox Dec 7). When every item fits at the smallest breakpoint, show a static
+  // row with no arrows.
+  const perViews = [
+    options.perView ?? 1,
+    ...Object.values(options.breakpoints ?? {}).map((b) => (b as Options).perView ?? 1),
+  ];
+  const allItemsFit = items.length <= Math.min(...perViews);
   useEffect(() => {
     if (glide.current) {
       slider.current = new Glide(glide.current, {
-        type: "carousel",
+        type: allItemsFit ? "slider" : "carousel",
         ...options,
       }).mount();
     }
 
     return () => slider.current?.destroy();
-  }, [options]);
+  }, [options, allItemsFit]);
 
   return (
     <div className={`mb-2 ${className}`}>
@@ -62,14 +71,16 @@ export const Slider = <T extends string | unknown>({
           ) : (
             <SkeletonText className="h-4 w-24" />
           )}
-          <div className="glide__arrows ml-auto flex items-center gap-x-1" data-glide-el="controls">
-            <SliderButton data-glide-dir="<">
-              <ArrowLeftIcon className="h-5 w-5" />
-            </SliderButton>
-            <SliderButton data-glide-dir=">">
-              <ArrowRightIcon className="h-5 w-5" />
-            </SliderButton>
-          </div>
+          {!allItemsFit && (
+            <div className="glide__arrows ml-auto flex items-center gap-x-1" data-glide-el="controls">
+              <SliderButton data-glide-dir="<">
+                <ArrowLeftIcon className="h-5 w-5" />
+              </SliderButton>
+              <SliderButton data-glide-dir=">">
+                <ArrowRightIcon className="h-5 w-5" />
+              </SliderButton>
+            </div>
+          )}
         </div>
         <div className="glide__track" data-glide-el="track">
           <ul className="glide__slides">
