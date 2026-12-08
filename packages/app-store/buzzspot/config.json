@@ -1,0 +1,20 @@
+{
+  "/*": "Don't modify slug - If required, do it using cli edit command",
+  "name": "Buzzspot",
+  "slug": "buzzspot",
+  "type": "buzzspot_automation",
+  "logo": "icon.svg",
+  "url": "https://www.buzzspot.co/calcom-docs",
+  "variant": "automation",
+  "categories": ["automation"],
+  "publisher": "Buzzspot",
+  "email": "sales@buzzspot.co",
+  "description": "AI website assistant that checks Cal.com slots and books meetings.",
+  "isTemplate": false,
+  "__createdUsingCli": true,
+  "__template": "link-as-an-app",
+  "externalLink": {
+    "url": "https://www.buzzspot.co/calcom-docs",
+    "newTab": true
+  }
+}
