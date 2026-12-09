@@ -1,6 +1,6 @@
 import type React from "react";
 
-import { CAL_URL, LOGO, LOGO_DARK, WEBAPP_URL } from "./constants";
+import { CAL_URL, IS_CALCOM, LOGO, LOGO_DARK, SEO_IMG_OGIMG, WEBAPP_URL } from "./constants";
 
 // Ensures tw prop is typed.
 declare module "react" {
@@ -99,6 +99,13 @@ export const getOGImageVersion = async (
  * 4. Team event (round robin) http://localhost:3000/api/social/og/image?type=meeting&title=Round%20Robin%20Seeded%20Team%20Event&meetingProfileName=Seeded%20Team
  * 5. Dynamic collective (2 persons) http://localhost:3000/api/social/og/image?type=meeting&title=15min&meetingProfileName=Team%20Pro%20Example,%20Pro%20Example&names=Team%20Pro%20Example&names=Pro%20Example&usernames=teampro&usernames=pro
  */
+export const buildOgImageUrl = (encodedOgPath: string): string => {
+  if (!IS_CALCOM) {
+    return `${CAL_URL}${decodeURIComponent(encodedOgPath)}`;
+  }
+  return `${SEO_IMG_OGIMG}${encodedOgPath}`;
+};
+
 export const constructMeetingImage = async ({
   title,
   users = [],

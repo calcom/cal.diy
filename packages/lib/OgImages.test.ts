@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildOgImageUrl,
   getOGImageVersion,
   constructMeetingImage,
   constructAppImage,
@@ -114,6 +115,19 @@ describe("OgImages", () => {
       const v1 = await getOGImageVersion("generic");
       const v2 = await getOGImageVersion("generic");
       expect(v1).toBe(v2);
+    });
+  });
+
+  describe("buildOgImageUrl", () => {
+    it("returns direct /api/social/og/image URL when not hosted on cal.com", async () => {
+      const encoded = await constructMeetingImage({
+        title: "30min",
+        profile: { name: "Test User" },
+        users: [],
+      });
+      const url = buildOgImageUrl(encoded);
+      expect(url).toContain("/api/social/og/image?");
+      expect(url).not.toContain("/_next/image");
     });
   });
 });
