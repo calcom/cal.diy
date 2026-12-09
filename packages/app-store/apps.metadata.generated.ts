@@ -14,6 +14,7 @@ import btcpayserver_config_json from "./btcpayserver/config.json";
 import { metadata as caldavcalendar__metadata_ts } from "./caldavcalendar/_metadata";
 import campfire_config_json from "./campfire/config.json";
 import caretta_config_json from "./caretta/config.json";
+import cevanos_config_json from "./cevanos/config.json";
 import chatbase_config_json from "./chatbase/config.json";
 import clara_config_json from "./clara/config.json";
 import clic_config_json from "./clic/config.json";
@@ -127,6 +128,7 @@ export const appStoreMetadata = {
   caldavcalendar: caldavcalendar__metadata_ts,
   campfire: campfire_config_json,
   caretta: caretta_config_json,
+  cevanos: cevanos_config_json,
   chatbase: chatbase_config_json,
   clara: clara_config_json,
   clic: clic_config_json,
