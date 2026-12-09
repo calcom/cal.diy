@@ -160,6 +160,27 @@ describe("redactSensitiveData", () => {
     `);
   });
 
+  it("should not mark an object referenced twice as circular", () => {
+    const shared = { id: 1, token: "abc" };
+    const input = { first: shared, second: shared, list: [shared, shared] };
+    expect(redactSensitiveData(input)).toEqual({
+      first: { id: 1, token: "[REDACTED]" },
+      second: { id: 1, token: "[REDACTED]" },
+      list: [
+        { id: 1, token: "[REDACTED]" },
+        { id: 1, token: "[REDACTED]" },
+      ],
+    });
+  });
+
+  it("should still detect a cycle through an error cause", () => {
+    const error = new Error("boom");
+    error.cause = error;
+    const result = redactSensitiveData({ error }) as { error: { message: string; cause: unknown } };
+    expect(result.error.message).toBe("boom");
+    expect(result.error.cause).toBe("[Circular]");
+  });
+
   it("should handle invalid JSON data gracefully", () => {
     const input = {
       name: "test",
