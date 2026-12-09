@@ -1,6 +1,8 @@
 import { WEBAPP_URL } from "@calcom/lib/constants";
+import { ErrorWithCode } from "@calcom/lib/errors";
 import { distributedTracing } from "@calcom/lib/tracing/factory";
 import prisma from "@calcom/prisma";
+import { BookingStatus } from "@calcom/prisma/enums";
 import { confirmHandler } from "@calcom/trpc/server/routers/viewer/bookings/confirm.handler";
 import { TRPCError } from "@trpc/server";
 import { defaultResponderForAppDir } from "app/api/defaultResponderForAppDir";
@@ -95,6 +97,24 @@ async function handleBookingAction(
     },
   });
 
+  // Claim the token and check the status in one conditional UPDATE, so a stale link (booking cancelled,
+  // rejected or already accepted) or a second concurrent click matches no row and stops here, before any
+  // calendar event, email, webhook or task is created.
+  const { count: claimed } = await prisma.booking.updateMany({
+    where: { id: booking.id, oneTimePassword: token, status: BookingStatus.PENDING },
+    data: { oneTimePassword: null },
+  });
+
+  if (claimed === 0) {
+    return NextResponse.redirect(
+      new URL(
+        `/booking/${booking.uid}?error=${encodeURIComponent("This link has expired or the booking was already handled")}`,
+        WEBAPP_URL
+      ),
+      { status: 303 }
+    );
+  }
+
   try {
     await confirmHandler({
       ctx: {
@@ -118,18 +138,19 @@ async function handleBookingAction(
       },
     });
   } catch (e) {
+    // Give the token back so the host can retry after a transient failure, but only if nothing else has
+    // moved the booking on in the meantime.
+    await prisma.booking.updateMany({
+      where: { id: booking.id, oneTimePassword: null, status: BookingStatus.PENDING },
+      data: { oneTimePassword: token },
+    });
     let message = "Error confirming booking";
-    if (e instanceof TRPCError) message = (e as TRPCError).message;
+    if (e instanceof TRPCError || e instanceof ErrorWithCode) message = e.message;
     return NextResponse.redirect(
       new URL(`/booking/${booking.uid}?error=${encodeURIComponent(message)}`, WEBAPP_URL),
       { status: 303 }
     );
   }
-
-  await prisma.booking.update({
-    where: { id: booking.id },
-    data: { oneTimePassword: null },
-  });
 
   return NextResponse.redirect(new URL(`/booking/${booking.uid}`, WEBAPP_URL), { status: 303 });
 }

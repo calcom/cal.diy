@@ -7,6 +7,9 @@ import { scheduleTrigger } from "@calcom/features/webhooks/lib/scheduleTrigger";
 import sendPayload from "@calcom/features/webhooks/lib/sendOrSchedulePayload";
 import type { EventPayloadType, EventTypeInfo } from "@calcom/features/webhooks/lib/sendPayload";
 import { getVideoCallUrlFromCalEvent } from "@calcom/lib/CalEventParser";
+import { ErrorCode } from "@calcom/lib/errorCodes";
+import { ErrorWithCode } from "@calcom/lib/errors";
+import { isPrismaError } from "@calcom/lib/server/getServerErrorFromUnknown";
 import { safeStringify } from "@calcom/lib/safeStringify";
 import type { TraceContext } from "@calcom/lib/tracing";
 import { distributedTracing } from "@calcom/lib/tracing/factory";
@@ -57,6 +60,12 @@ export async function handleConfirmation(args: {
     status: BookingStatus;
   };
   paid?: boolean;
+  /**
+   * The status the booking must still have when it is marked ACCEPTED. The host's decision runs calendar
+   * and video creation first, so an attendee can cancel in the meantime; with this set, that cancellation
+   * wins. Payment confirmation leaves it unset because it marks the booking ACCEPTED before calling us.
+   */
+  requiredStatus?: BookingStatus;
   emailsEnabled?: boolean;
   platformClientParams?: PlatformClientParams;
   traceContext: TraceContext;
@@ -69,6 +78,7 @@ export async function handleConfirmation(args: {
     bookingId,
     booking,
     paid,
+    requiredStatus,
     emailsEnabled = true,
     platformClientParams,
     traceContext,
@@ -102,24 +112,6 @@ export async function handleConfirmation(args: {
     metadata.entryPoints = results[0].createdEvent?.entryPoints;
   }
 
-  try {
-    const isHostConfirmationEmailsDisabled =
-      eventTypeMetadata?.disableStandardEmails?.confirmation?.host || false;
-    const isAttendeeConfirmationEmailDisabled =
-      eventTypeMetadata?.disableStandardEmails?.confirmation?.attendee || false;
-
-    if (emailsEnabled) {
-      await sendScheduledEmailsAndSMS(
-        { ...evt, additionalInformation: metadata },
-        undefined,
-        isHostConfirmationEmailsDisabled,
-        isAttendeeConfirmationEmailDisabled,
-        eventTypeMetadata
-      );
-    }
-  } catch (error) {
-    tracingLogger.error(error);
-  }
   let updatedBookings: {
     id: number;
     status: BookingStatus;
@@ -160,6 +152,24 @@ export async function handleConfirmation(args: {
   const videoCallUrl = metadata.hangoutLink ? metadata.hangoutLink : evt.videoCallData?.url || "";
   const meetingUrl = getVideoCallUrlFromCalEvent(evt) || videoCallUrl;
 
+  const statusCondition = requiredStatus ? { status: requiredStatus } : {};
+
+  // The booking left `requiredStatus` while calendar/video events were being created: remove those events
+  // and stop, so nothing announces a confirmation that did not happen.
+  const abandonConfirmation = async (): Promise<never> => {
+    await eventManager.deleteEventsAndMeetings({
+      event: evt,
+      bookingReferences: scheduleResult.referencesToCreate,
+      isBookingInRecurringSeries: Boolean(recurringEventId),
+    });
+    throw new ErrorWithCode(ErrorCode.BadRequest, "Booking is no longer awaiting confirmation");
+  };
+
+  const nullIfNoLongerMatching = (error: unknown): null => {
+    if (isPrismaError(error) && error.code === "P2025") return null;
+    throw error;
+  };
+
   let acceptedBookings: {
     oldStatus: BookingStatus;
     uid: string;
@@ -172,26 +182,100 @@ export async function handleConfirmation(args: {
         recurringEventId,
         status: BookingStatus.PENDING,
       },
+      orderBy: { startTime: "asc" },
     });
 
-    acceptedBookings = unconfirmedRecurringBookings.map((booking) => ({
-      oldStatus: booking.status,
-      uid: booking.uid,
-    }));
-
     const updateBookingsPromise = unconfirmedRecurringBookings.map((recurringBooking) =>
-      prisma.booking.update({
+      prisma.booking
+        .update({
+          where: {
+            id: recurringBooking.id,
+            ...statusCondition,
+          },
+          data: {
+            status: BookingStatus.ACCEPTED,
+            references: {
+              create: scheduleResult.referencesToCreate,
+            },
+            paid,
+            metadata: {
+              ...(typeof recurringBooking.metadata === "object" ? recurringBooking.metadata : {}),
+              videoCallUrl: meetingUrl,
+            },
+          },
+          select: {
+            eventType: {
+              select: {
+                slug: true,
+                bookingFields: true,
+                schedulingType: true,
+                hosts: {
+                  select: {
+                    user: {
+                      select: {
+                        email: true,
+                        destinationCalendar: {
+                          select: {
+                            primaryEmail: true,
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                owner: {
+                  select: {
+                    hideBranding: true,
+                  },
+                },
+              },
+            },
+            status: true,
+            description: true,
+            cancellationReason: true,
+            attendees: true,
+            responses: true,
+            location: true,
+            title: true,
+            uid: true,
+            startTime: true,
+            metadata: true,
+            endTime: true,
+            smsReminderNumber: true,
+            customInputs: true,
+            id: true,
+          },
+        })
+        .catch(nullIfNoLongerMatching)
+    );
+
+    // An occurrence cancelled in the meantime stays cancelled; the rest of the series is still accepted.
+    const updatedBookingsResult = (await Promise.all(updateBookingsPromise)).filter(
+      (updated) => updated !== null
+    );
+    if (!updatedBookingsResult.length) await abandonConfirmation();
+
+    const acceptedUids = new Set(updatedBookingsResult.map((updated) => updated.uid));
+    acceptedBookings = unconfirmedRecurringBookings
+      .filter((recurringBooking) => acceptedUids.has(recurringBooking.uid))
+      .map((recurringBooking) => ({ oldStatus: recurringBooking.status, uid: recurringBooking.uid }));
+    updatedBookings = updatedBookings.concat(updatedBookingsResult);
+  } else {
+    // @NOTE: be careful with this as if any error occurs before this booking doesn't get confirmed
+    // Should perform update on booking (confirm) -> then trigger the rest handlers
+    const updatedBooking = await prisma.booking
+      .update({
         where: {
-          id: recurringBooking.id,
+          id: bookingId,
+          ...statusCondition,
         },
         data: {
           status: BookingStatus.ACCEPTED,
           references: {
             create: scheduleResult.referencesToCreate,
           },
-          paid,
           metadata: {
-            ...(typeof recurringBooking.metadata === "object" ? recurringBooking.metadata : {}),
+            ...(typeof booking.metadata === "object" ? booking.metadata : {}),
             videoCallUrl: meetingUrl,
           },
         },
@@ -201,6 +285,11 @@ export async function handleConfirmation(args: {
               slug: true,
               bookingFields: true,
               schedulingType: true,
+              owner: {
+                select: {
+                  hideBranding: true,
+                },
+              },
               hosts: {
                 select: {
                   user: {
@@ -215,93 +304,26 @@ export async function handleConfirmation(args: {
                   },
                 },
               },
-              owner: {
-                select: {
-                  hideBranding: true,
-                },
-              },
             },
           },
-          status: true,
-          description: true,
-          cancellationReason: true,
-          attendees: true,
-          responses: true,
-          location: true,
-          title: true,
           uid: true,
+          status: true,
           startTime: true,
+          responses: true,
+          title: true,
           metadata: true,
+          cancellationReason: true,
           endTime: true,
           smsReminderNumber: true,
+          description: true,
+          attendees: true,
+          location: true,
           customInputs: true,
           id: true,
         },
       })
-    );
-
-    const updatedBookingsResult = await Promise.all(updateBookingsPromise);
-    updatedBookings = updatedBookings.concat(updatedBookingsResult);
-  } else {
-    // @NOTE: be careful with this as if any error occurs before this booking doesn't get confirmed
-    // Should perform update on booking (confirm) -> then trigger the rest handlers
-    const updatedBooking = await prisma.booking.update({
-      where: {
-        id: bookingId,
-      },
-      data: {
-        status: BookingStatus.ACCEPTED,
-        references: {
-          create: scheduleResult.referencesToCreate,
-        },
-        metadata: {
-          ...(typeof booking.metadata === "object" ? booking.metadata : {}),
-          videoCallUrl: meetingUrl,
-        },
-      },
-      select: {
-        eventType: {
-          select: {
-            slug: true,
-            bookingFields: true,
-            schedulingType: true,
-            owner: {
-              select: {
-                hideBranding: true,
-              },
-            },
-            hosts: {
-              select: {
-                user: {
-                  select: {
-                    email: true,
-                    destinationCalendar: {
-                      select: {
-                        primaryEmail: true,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-        uid: true,
-        status: true,
-        startTime: true,
-        responses: true,
-        title: true,
-        metadata: true,
-        cancellationReason: true,
-        endTime: true,
-        smsReminderNumber: true,
-        description: true,
-        attendees: true,
-        location: true,
-        customInputs: true,
-        id: true,
-      },
-    });
+      .catch(nullIfNoLongerMatching);
+    if (!updatedBooking) return abandonConfirmation();
     updatedBookings.push(updatedBooking);
     acceptedBookings = [
       {
@@ -309,6 +331,53 @@ export async function handleConfirmation(args: {
         uid: booking.uid,
       },
     ];
+  }
+
+  // In a recurring series the booking that was acted on may itself have been cancelled meanwhile, so emails,
+  // no-show tasks and BOOKING_CREATED describe the earliest occurrence that was actually accepted.
+  const announcedBooking = updatedBookings.find((updated) => updated.id === bookingId) ?? updatedBookings[0];
+  let announcedEvt: CalendarEvent = evt;
+  if (announcedBooking.id !== bookingId) {
+    announcedEvt = {
+      ...evt,
+      uid: announcedBooking.uid,
+      startTime: announcedBooking.startTime.toISOString(),
+      endTime: announcedBooking.endTime.toISOString(),
+    };
+    // The invite repeats `count` times from the announced start. Shrink it to the accepted occurrences only
+    // when they are consecutive: RecurringEvent cannot skip dates, so with a cancelled date in between the
+    // invite would still show it and drop a valid later date instead.
+    if (recurringEventId && evt.recurringEvent) {
+      const lastAccepted = updatedBookings[updatedBookings.length - 1];
+      const seriesBookingsInRange = await prisma.booking.count({
+        where: {
+          recurringEventId,
+          startTime: { gte: announcedBooking.startTime, lte: lastAccepted.startTime },
+        },
+      });
+      if (seriesBookingsInRange === updatedBookings.length) {
+        announcedEvt.recurringEvent = { ...evt.recurringEvent, count: updatedBookings.length };
+      }
+    }
+  }
+
+  try {
+    const isHostConfirmationEmailsDisabled =
+      eventTypeMetadata?.disableStandardEmails?.confirmation?.host || false;
+    const isAttendeeConfirmationEmailDisabled =
+      eventTypeMetadata?.disableStandardEmails?.confirmation?.attendee || false;
+
+    if (emailsEnabled) {
+      await sendScheduledEmailsAndSMS(
+        { ...announcedEvt, additionalInformation: metadata },
+        undefined,
+        isHostConfirmationEmailsDisabled,
+        isAttendeeConfirmationEmailDisabled,
+        eventTypeMetadata
+      );
+    }
+  } catch (error) {
+    tracingLogger.error(error);
   }
 
   const triggerForUser = true;
@@ -381,10 +450,10 @@ export async function handleConfirmation(args: {
 
     await scheduleNoShowTriggers({
       booking: {
-        startTime: booking.startTime,
-        id: booking.id,
-        location: booking.location,
-        uid: booking.uid,
+        startTime: announcedBooking.startTime,
+        id: announcedBooking.id,
+        location: announcedBooking.location,
+        uid: announcedBooking.uid,
       },
       triggerForUser,
       organizerUser: { id: booking.userId },
@@ -404,9 +473,9 @@ export async function handleConfirmation(args: {
     };
 
     const payload: EventPayloadType = {
-      ...evt,
+      ...announcedEvt,
       ...eventTypeInfo,
-      bookingId,
+      bookingId: announcedBooking.id,
       eventTypeId: eventType?.id,
       status: "ACCEPTED",
       smsReminderNumber: booking.smsReminderNumber || undefined,
