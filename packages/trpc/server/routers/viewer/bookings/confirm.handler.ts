@@ -182,6 +182,12 @@ export const confirmHandler = async ({ ctx, input }: ConfirmOptions) => {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Booking already confirmed" });
   }
 
+  // Only a booking still waiting for the host's decision can be confirmed or rejected. Without this, a stale
+  // request (e.g. an old email link) would revive a CANCELLED or REJECTED booking and rerun every side effect.
+  if (booking.status !== BookingStatus.PENDING) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Booking is no longer awaiting confirmation" });
+  }
+
   // If booking requires payment and is not paid, we don't allow confirmation
   if (confirmed && booking.payment.length > 0 && !booking.paid) {
     await prisma.booking.update({
@@ -368,6 +374,7 @@ export const confirmHandler = async ({ ctx, input }: ConfirmOptions) => {
       prisma,
       bookingId,
       booking,
+      requiredStatus: BookingStatus.PENDING,
       emailsEnabled,
       platformClientParams,
       traceContext,
@@ -402,6 +409,7 @@ export const confirmHandler = async ({ ctx, input }: ConfirmOptions) => {
         data: {
           status: BookingStatus.REJECTED,
           rejectionReason,
+          oneTimePassword: null,
         },
       });
 
@@ -426,6 +434,7 @@ export const confirmHandler = async ({ ctx, input }: ConfirmOptions) => {
         data: {
           status: BookingStatus.REJECTED,
           rejectionReason,
+          oneTimePassword: null,
         },
       });
 
