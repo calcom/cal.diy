@@ -59,10 +59,17 @@ const BOOKING_ID = 1;
 
 const UNPAID_PAYMENT = [{ id: 7, success: false, amount: 5000 }];
 
-/** updateMany succeeds only for the ids given, as if every other row had been cancelled meanwhile. */
+/**
+ * updateMany changes a row only if it is one of `ids` and the write itself requires PENDING, so a write that
+ * lost its status guard matches nothing and the tests below fail.
+ */
 function onlyStillPending(ids: number[]) {
-  vi.mocked(prisma.booking.updateMany).mockImplementation((async ({ where }: { where: { id: number } }) => ({
-    count: ids.includes(where.id) ? 1 : 0,
+  vi.mocked(prisma.booking.updateMany).mockImplementation((async ({
+    where,
+  }: {
+    where: { id: number; status?: BookingStatus };
+  }) => ({
+    count: ids.includes(where.id) && where.status === BookingStatus.PENDING ? 1 : 0,
   })) as never);
 }
 
@@ -145,7 +152,7 @@ function expectNoSideEffects() {
 describe("confirmHandler booking status guard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(prisma.booking.updateMany).mockResolvedValue({ count: 1 });
+    onlyStillPending([1, 2, 3]);
     vi.mocked(processPaymentRefund).mockResolvedValue(undefined as never);
   });
 

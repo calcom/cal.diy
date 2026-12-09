@@ -336,15 +336,30 @@ export async function handleConfirmation(args: {
   // In a recurring series the booking that was acted on may itself have been cancelled meanwhile, so emails,
   // no-show tasks and BOOKING_CREATED describe the earliest occurrence that was actually accepted.
   const announcedBooking = updatedBookings.find((updated) => updated.id === bookingId) ?? updatedBookings[0];
-  const announcedEvt: CalendarEvent =
-    announcedBooking.id === bookingId
-      ? evt
-      : {
-          ...evt,
-          uid: announcedBooking.uid,
-          startTime: announcedBooking.startTime.toISOString(),
-          endTime: announcedBooking.endTime.toISOString(),
-        };
+  let announcedEvt: CalendarEvent = evt;
+  if (announcedBooking.id !== bookingId) {
+    announcedEvt = {
+      ...evt,
+      uid: announcedBooking.uid,
+      startTime: announcedBooking.startTime.toISOString(),
+      endTime: announcedBooking.endTime.toISOString(),
+    };
+    // The invite repeats `count` times from the announced start. Shrink it to the accepted occurrences only
+    // when they are consecutive: RecurringEvent cannot skip dates, so with a cancelled date in between the
+    // invite would still show it and drop a valid later date instead.
+    if (recurringEventId && evt.recurringEvent) {
+      const lastAccepted = updatedBookings[updatedBookings.length - 1];
+      const seriesBookingsInRange = await prisma.booking.count({
+        where: {
+          recurringEventId,
+          startTime: { gte: announcedBooking.startTime, lte: lastAccepted.startTime },
+        },
+      });
+      if (seriesBookingsInRange === updatedBookings.length) {
+        announcedEvt.recurringEvent = { ...evt.recurringEvent, count: updatedBookings.length };
+      }
+    }
+  }
 
   try {
     const isHostConfirmationEmailsDisabled =

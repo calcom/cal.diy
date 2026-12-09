@@ -190,7 +190,8 @@ export const confirmHandler = async ({ ctx, input }: ConfirmOptions) => {
   // The check above reads a snapshot taken before the authorization await, so every status write below also
   // requires PENDING: a cancellation that commits in between must not be overwritten.
 
-  // If booking requires payment and is not paid, we don't allow confirmation
+  // An unpaid booking that requires payment is only marked ACCEPTED here. Calendar events, emails and webhooks
+  // run once the payment succeeds (handlePaymentSuccess).
   if (confirmed && booking.payment.length > 0 && !booking.paid) {
     const { count } = await prisma.booking.updateMany({
       where: { id: bookingId, status: BookingStatus.PENDING },

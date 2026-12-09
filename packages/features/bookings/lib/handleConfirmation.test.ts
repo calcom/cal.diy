@@ -47,6 +47,15 @@ function createFakePrisma(rows: Row[]) {
           (row) => row.recurringEventId === where.recurringEventId && row.status === where.status
         )
       ),
+      count: vi.fn(
+        async ({ where }: { where: { recurringEventId: string; startTime: { gte: Date; lte: Date } } }) =>
+          db.rows.filter(
+            (row) =>
+              row.recurringEventId === where.recurringEventId &&
+              occurrenceStart(row.id) >= where.startTime.gte &&
+              occurrenceStart(row.id) <= where.startTime.lte
+          ).length
+      ),
       update: vi.fn(
         async ({
           where,
@@ -97,7 +106,12 @@ const evt = {
 
 function confirm(
   prisma: PrismaClient,
-  options: { status: BookingStatus; recurringEventId?: string; requiredStatus?: BookingStatus }
+  options: {
+    status: BookingStatus;
+    recurringEventId?: string;
+    requiredStatus?: BookingStatus;
+    evt?: CalendarEvent;
+  }
 ) {
   return handleConfirmation({
     user: {
@@ -107,7 +121,7 @@ function confirm(
       credentials: [],
       destinationCalendar: null,
     } as never,
-    evt,
+    evt: options.evt ?? evt,
     prisma,
     bookingId: 1,
     recurringEventId: options.recurringEventId,
@@ -283,6 +297,63 @@ describe("handleConfirmation when the booking changes while it is being confirme
     expect(vi.mocked(sendPayload).mock.calls[0][4]).toEqual(
       expect.objectContaining({ ...secondOccurrence, bookingId: 2, status: "ACCEPTED" })
     );
+  });
 
+  describe("recurrence of the announced series when its first occurrence was cancelled meanwhile", () => {
+    const WEEKLY = 2;
+    const seriesEvt = (count: number) =>
+      ({ ...evt, recurringEvent: { freq: WEEKLY, interval: 1, count } }) as unknown as CalendarEvent;
+
+    function setUpSeries(size: number, cancelledIds: number[]) {
+      const { db, prisma } = createFakePrisma(
+        Array.from({ length: size }, (_, index) => ({
+          id: index + 1,
+          uid: `booking-${index + 1}`,
+          status: BookingStatus.PENDING,
+          recurringEventId: "series",
+        }))
+      );
+      vi.mocked(prisma.booking.findMany).mockImplementationOnce((async () => {
+        const rows = db.rows.map((row) => ({ ...row }));
+        for (const id of cancelledIds) db.get(id)!.status = BookingStatus.CANCELLED;
+        return rows;
+      }) as never);
+      return prisma;
+    }
+
+    function announcedRecurrence() {
+      return vi.mocked(sendScheduledEmailsAndSMS).mock.calls[0][0].recurringEvent;
+    }
+
+    it("counts only the accepted occurrences when they are consecutive", async () => {
+      const prisma = setUpSeries(3, [1]);
+
+      await confirm(prisma, {
+        status: BookingStatus.PENDING,
+        recurringEventId: "series",
+        requiredStatus: BookingStatus.PENDING,
+        evt: seriesEvt(3),
+      });
+
+      // Starts on occurrence 2 and repeats twice: occurrences 2 and 3, nothing after.
+      expect(vi.mocked(sendScheduledEmailsAndSMS).mock.calls[0][0].startTime).toBe(
+        occurrenceStart(2).toISOString()
+      );
+      expect(announcedRecurrence()).toEqual(expect.objectContaining({ count: 2 }));
+    });
+
+    it("keeps the series count when a cancelled occurrence sits between accepted ones", async () => {
+      const prisma = setUpSeries(4, [1, 3]);
+
+      await confirm(prisma, {
+        status: BookingStatus.PENDING,
+        recurringEventId: "series",
+        requiredStatus: BookingStatus.PENDING,
+        evt: seriesEvt(4),
+      });
+
+      // count=2 from occurrence 2 would list 2 and 3 (cancelled) and drop 4, so the count is left alone.
+      expect(announcedRecurrence()).toEqual(expect.objectContaining({ count: 4 }));
+    });
   });
 });
