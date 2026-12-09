@@ -160,6 +160,7 @@ export async function handleConfirmation(args: {
     await eventManager.deleteEventsAndMeetings({
       event: evt,
       bookingReferences: scheduleResult.referencesToCreate,
+      isBookingInRecurringSeries: Boolean(recurringEventId),
     });
     throw new ErrorWithCode(ErrorCode.BadRequest, "Booking is no longer awaiting confirmation");
   };
@@ -181,6 +182,7 @@ export async function handleConfirmation(args: {
         recurringEventId,
         status: BookingStatus.PENDING,
       },
+      orderBy: { startTime: "asc" },
     });
 
     const updateBookingsPromise = unconfirmedRecurringBookings.map((recurringBooking) =>
@@ -331,6 +333,19 @@ export async function handleConfirmation(args: {
     ];
   }
 
+  // In a recurring series the booking that was acted on may itself have been cancelled meanwhile, so emails,
+  // no-show tasks and BOOKING_CREATED describe the earliest occurrence that was actually accepted.
+  const announcedBooking = updatedBookings.find((updated) => updated.id === bookingId) ?? updatedBookings[0];
+  const announcedEvt: CalendarEvent =
+    announcedBooking.id === bookingId
+      ? evt
+      : {
+          ...evt,
+          uid: announcedBooking.uid,
+          startTime: announcedBooking.startTime.toISOString(),
+          endTime: announcedBooking.endTime.toISOString(),
+        };
+
   try {
     const isHostConfirmationEmailsDisabled =
       eventTypeMetadata?.disableStandardEmails?.confirmation?.host || false;
@@ -339,7 +354,7 @@ export async function handleConfirmation(args: {
 
     if (emailsEnabled) {
       await sendScheduledEmailsAndSMS(
-        { ...evt, additionalInformation: metadata },
+        { ...announcedEvt, additionalInformation: metadata },
         undefined,
         isHostConfirmationEmailsDisabled,
         isAttendeeConfirmationEmailDisabled,
@@ -420,10 +435,10 @@ export async function handleConfirmation(args: {
 
     await scheduleNoShowTriggers({
       booking: {
-        startTime: booking.startTime,
-        id: booking.id,
-        location: booking.location,
-        uid: booking.uid,
+        startTime: announcedBooking.startTime,
+        id: announcedBooking.id,
+        location: announcedBooking.location,
+        uid: announcedBooking.uid,
       },
       triggerForUser,
       organizerUser: { id: booking.userId },
@@ -443,9 +458,9 @@ export async function handleConfirmation(args: {
     };
 
     const payload: EventPayloadType = {
-      ...evt,
+      ...announcedEvt,
       ...eventTypeInfo,
-      bookingId,
+      bookingId: announcedBooking.id,
       eventTypeId: eventType?.id,
       status: "ACCEPTED",
       smsReminderNumber: booking.smsReminderNumber || undefined,

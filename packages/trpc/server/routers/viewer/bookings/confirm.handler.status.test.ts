@@ -12,6 +12,8 @@ vi.mock("@calcom/prisma", () => ({
   prisma: {
     booking: {
       findUniqueOrThrow: vi.fn(),
+      findFirst: vi.fn().mockResolvedValue({ id: 1 }),
+      findMany: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
     },
@@ -55,7 +57,19 @@ vi.mock("@calcom/i18n/server", () => ({
 const HOST_ID = 101;
 const BOOKING_ID = 1;
 
-function mockBookingWithStatus(status: BookingStatus) {
+const UNPAID_PAYMENT = [{ id: 7, success: false, amount: 5000 }];
+
+/** updateMany succeeds only for the ids given, as if every other row had been cancelled meanwhile. */
+function onlyStillPending(ids: number[]) {
+  vi.mocked(prisma.booking.updateMany).mockImplementation((async ({ where }: { where: { id: number } }) => ({
+    count: ids.includes(where.id) ? 1 : 0,
+  })) as never);
+}
+
+function mockBookingWithStatus(
+  status: BookingStatus,
+  overrides: { payment?: unknown[]; recurringEventId?: string } = {}
+) {
   const start = new Date("2027-01-04T10:00:00.000Z");
   vi.mocked(prisma.booking.findUniqueOrThrow).mockResolvedValue({
     id: BOOKING_ID,
@@ -92,10 +106,11 @@ function mockBookingWithStatus(status: BookingStatus) {
     status,
     smsReminderNumber: null,
     assignmentReason: [],
+    ...overrides,
   } as unknown as Awaited<ReturnType<typeof prisma.booking.findUniqueOrThrow>>);
 }
 
-function callConfirmHandler(confirmed: boolean) {
+function callConfirmHandler(confirmed: boolean, recurringEventId?: string) {
   return confirmHandler({
     ctx: {
       user: {
@@ -108,7 +123,13 @@ function callConfirmHandler(confirmed: boolean) {
       },
       traceContext: { traceId: "test", spanId: "test", operation: "test" },
     },
-    input: { bookingId: BOOKING_ID, confirmed, reason: confirmed ? undefined : "Not available", emailsEnabled: true },
+    input: {
+      bookingId: BOOKING_ID,
+      recurringEventId,
+      confirmed,
+      reason: confirmed ? undefined : "Not available",
+      emailsEnabled: true,
+    },
   });
 }
 
@@ -124,24 +145,27 @@ function expectNoSideEffects() {
 describe("confirmHandler booking status guard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(prisma.booking.updateMany).mockResolvedValue({ count: 1 });
+    vi.mocked(processPaymentRefund).mockResolvedValue(undefined as never);
   });
 
-  describe.each([BookingStatus.CANCELLED, BookingStatus.REJECTED, BookingStatus.AWAITING_HOST])(
-    "when the booking is %s",
-    (status) => {
-      it.each([
-        ["confirm", true],
-        ["reject", false],
-      ])("refuses to %s it and has no side effects", async (_action, confirmed) => {
-        mockBookingWithStatus(status);
+  describe.each([
+    BookingStatus.CANCELLED,
+    BookingStatus.REJECTED,
+    BookingStatus.AWAITING_HOST,
+  ])("when the booking is %s", (status) => {
+    it.each([
+      ["confirm", true],
+      ["reject", false],
+    ])("refuses to %s it and has no side effects", async (_action, confirmed) => {
+      mockBookingWithStatus(status);
 
-        await expect(callConfirmHandler(confirmed)).rejects.toThrow(
-          "Booking is no longer awaiting confirmation"
-        );
-        expectNoSideEffects();
-      });
-    }
-  );
+      await expect(callConfirmHandler(confirmed)).rejects.toThrow(
+        "Booking is no longer awaiting confirmation"
+      );
+      expectNoSideEffects();
+    });
+  });
 
   it("still reports an already accepted booking as confirmed", async () => {
     mockBookingWithStatus(BookingStatus.ACCEPTED);
@@ -165,10 +189,131 @@ describe("confirmHandler booking status guard", () => {
     const result = await callConfirmHandler(false);
 
     expect(result.status).toBe(BookingStatus.REJECTED);
-    expect(prisma.booking.update).toHaveBeenCalledWith({
-      where: { id: BOOKING_ID },
+    expect(prisma.booking.updateMany).toHaveBeenCalledWith({
+      where: { id: BOOKING_ID, status: BookingStatus.PENDING },
       data: expect.objectContaining({ status: BookingStatus.REJECTED, oneTimePassword: null }),
     });
     expect(sendDeclinedEmailsAndSMS).toHaveBeenCalledTimes(1);
+  });
+
+  describe("when the booking is cancelled after the status check", () => {
+    it("does not revive an unpaid booking", async () => {
+      mockBookingWithStatus(BookingStatus.PENDING, { payment: UNPAID_PAYMENT });
+      onlyStillPending([]);
+
+      await expect(callConfirmHandler(true)).rejects.toThrow("Booking is no longer awaiting confirmation");
+      expect(prisma.booking.updateMany).toHaveBeenCalledWith({
+        where: { id: BOOKING_ID, status: BookingStatus.PENDING },
+        data: { status: BookingStatus.ACCEPTED },
+      });
+      expect(handleConfirmation).not.toHaveBeenCalled();
+    });
+
+    it("still accepts an unpaid booking that is pending", async () => {
+      mockBookingWithStatus(BookingStatus.PENDING, { payment: UNPAID_PAYMENT });
+
+      const result = await callConfirmHandler(true);
+
+      expect(result.status).toBe(BookingStatus.ACCEPTED);
+      expect(handleConfirmation).not.toHaveBeenCalled();
+    });
+
+    it("does not turn the cancellation into a rejection, refund, email or webhook", async () => {
+      mockBookingWithStatus(BookingStatus.PENDING, { payment: UNPAID_PAYMENT });
+      onlyStillPending([]);
+
+      await expect(callConfirmHandler(false)).rejects.toThrow("Booking is no longer awaiting confirmation");
+      expect(processPaymentRefund).not.toHaveBeenCalled();
+      expect(sendDeclinedEmailsAndSMS).not.toHaveBeenCalled();
+      expect(handleWebhookTrigger).not.toHaveBeenCalled();
+    });
+
+    it("does not reject a series whose occurrences were all cancelled meanwhile", async () => {
+      mockBookingWithStatus(BookingStatus.PENDING, { recurringEventId: "series" });
+      vi.mocked(prisma.booking.findMany).mockResolvedValue([
+        {
+          id: 1,
+          uid: "booking-1",
+          startTime: new Date("2027-01-04T10:00:00Z"),
+          endTime: new Date("2027-01-04T10:30:00Z"),
+        },
+      ] as never);
+      onlyStillPending([]);
+
+      await expect(callConfirmHandler(false, "series")).rejects.toThrow(
+        "Booking is no longer awaiting confirmation"
+      );
+      expect(sendDeclinedEmailsAndSMS).not.toHaveBeenCalled();
+      expect(handleWebhookTrigger).not.toHaveBeenCalled();
+    });
+  });
+
+  it("refunds a rejected booking only after the rejection is written", async () => {
+    mockBookingWithStatus(BookingStatus.PENDING, { payment: UNPAID_PAYMENT });
+
+    await callConfirmHandler(false);
+
+    expect(processPaymentRefund).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(prisma.booking.updateMany).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(processPaymentRefund).mock.invocationCallOrder[0]
+    );
+  });
+
+  it("still announces a rejection when the refund fails", async () => {
+    mockBookingWithStatus(BookingStatus.PENDING, { payment: UNPAID_PAYMENT });
+    vi.mocked(processPaymentRefund).mockRejectedValue(new Error("Stripe unavailable"));
+
+    const result = await callConfirmHandler(false);
+
+    expect(result.status).toBe(BookingStatus.REJECTED);
+    expect(sendDeclinedEmailsAndSMS).toHaveBeenCalledTimes(1);
+    expect(handleWebhookTrigger).toHaveBeenCalledTimes(1);
+  });
+
+  it("announces the earliest rejected occurrence when the booking acted on was cancelled meanwhile", async () => {
+    mockBookingWithStatus(BookingStatus.PENDING, { recurringEventId: "series" });
+    vi.mocked(prisma.booking.findMany).mockResolvedValue([
+      {
+        id: 1,
+        uid: "booking-1",
+        startTime: new Date("2027-01-04T10:00:00Z"),
+        endTime: new Date("2027-01-04T10:30:00Z"),
+      },
+      {
+        id: 2,
+        uid: "booking-2",
+        startTime: new Date("2027-01-11T10:00:00Z"),
+        endTime: new Date("2027-01-11T10:30:00Z"),
+      },
+      {
+        id: 3,
+        uid: "booking-3",
+        startTime: new Date("2027-01-18T10:00:00Z"),
+        endTime: new Date("2027-01-18T10:30:00Z"),
+      },
+    ] as never);
+    onlyStillPending([2, 3]);
+
+    await callConfirmHandler(false, "series");
+
+    expect(prisma.booking.updateMany).toHaveBeenCalledTimes(3);
+    const secondOccurrence = {
+      uid: "booking-2",
+      startTime: "2027-01-11T10:00:00.000Z",
+      endTime: "2027-01-11T10:30:00.000Z",
+    };
+    expect(sendDeclinedEmailsAndSMS).toHaveBeenCalledWith(
+      expect.objectContaining(secondOccurrence),
+      undefined
+    );
+    expect(handleWebhookTrigger).toHaveBeenCalledWith(
+      expect.objectContaining({
+        webhookData: expect.objectContaining({
+          ...secondOccurrence,
+          bookingId: 2,
+          status: BookingStatus.REJECTED,
+        }),
+      })
+    );
   });
 });

@@ -1,5 +1,6 @@
 import { sendScheduledEmailsAndSMS } from "@calcom/emails/email-manager";
 import getWebhooks from "@calcom/features/webhooks/lib/getWebhooks";
+import sendPayload from "@calcom/features/webhooks/lib/sendOrSchedulePayload";
 import type { PrismaClient } from "@calcom/prisma";
 import { BookingStatus } from "@calcom/prisma/enums";
 import type { CalendarEvent } from "@calcom/types/Calendar";
@@ -24,11 +25,16 @@ vi.mock("@calcom/features/bookings/lib/EventManager", () => ({
 vi.mock("@calcom/emails/email-manager", () => ({ sendScheduledEmailsAndSMS: vi.fn() }));
 vi.mock("@calcom/features/webhooks/lib/getWebhooks", () => ({ default: vi.fn().mockResolvedValue([]) }));
 vi.mock("@calcom/features/webhooks/lib/scheduleTrigger", () => ({ scheduleTrigger: vi.fn() }));
-vi.mock("@calcom/features/webhooks/lib/sendOrSchedulePayload", () => ({ default: vi.fn() }));
+vi.mock("@calcom/features/webhooks/lib/sendOrSchedulePayload", () => ({
+  default: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("./handleNewBooking/scheduleNoShowTriggers", () => ({ scheduleNoShowTriggers: vi.fn() }));
 
 type Row = { id: number; uid: string; status: BookingStatus; recurringEventId: string | null };
 type FakeDb = { rows: Row[]; get: (id: number) => Row | undefined };
+
+/** Occurrence N of a series starts N-1 weeks after the first one. */
+const occurrenceStart = (id: number) => new Date(Date.UTC(2027, 0, 4 + (id - 1) * 7, 10));
 
 /** In-memory bookings whose `update` honours every field in `where`, like Prisma does. */
 function createFakePrisma(rows: Row[]) {
@@ -56,6 +62,9 @@ function createFakePrisma(rows: Row[]) {
           row.status = data.status;
           return {
             ...row,
+            startTime: occurrenceStart(row.id),
+            endTime: new Date(occurrenceStart(row.id).getTime() + 30 * 60 * 1000),
+            location: null,
             eventType: null,
             attendees: [],
             metadata: {},
@@ -128,6 +137,7 @@ function expectNothingAnnounced() {
 describe("handleConfirmation when the booking changes while it is being confirmed", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getWebhooks).mockResolvedValue([]);
     eventManagerMocks.create.mockResolvedValue({
       results: [{ success: true, type: "google_calendar" }],
       referencesToCreate: REFERENCES,
@@ -146,7 +156,7 @@ describe("handleConfirmation when the booking changes while it is being confirme
 
     expect(db.get(1)?.status).toBe(BookingStatus.CANCELLED);
     expect(eventManagerMocks.deleteEventsAndMeetings).toHaveBeenCalledWith(
-      expect.objectContaining({ bookingReferences: REFERENCES })
+      expect.objectContaining({ bookingReferences: REFERENCES, isBookingInRecurringSeries: false })
     );
     expectNothingAnnounced();
   });
@@ -223,7 +233,56 @@ describe("handleConfirmation when the booking changes while it is being confirme
     ).rejects.toThrow("Booking is no longer awaiting confirmation");
 
     expect(db.rows.every((row) => row.status === BookingStatus.CANCELLED)).toBe(true);
+    // The whole series is removed from the calendar, not just its first instance.
     expect(eventManagerMocks.deleteEventsAndMeetings).toHaveBeenCalledTimes(1);
+    expect(eventManagerMocks.deleteEventsAndMeetings).toHaveBeenCalledWith(
+      expect.objectContaining({ bookingReferences: REFERENCES, isBookingInRecurringSeries: true })
+    );
     expectNothingAnnounced();
+  });
+
+  it("announces the earliest accepted occurrence when the booking acted on was cancelled meanwhile", async () => {
+    const { db, prisma } = createFakePrisma([
+      { id: 1, uid: "booking-1", status: BookingStatus.PENDING, recurringEventId: "series" },
+      { id: 2, uid: "booking-2", status: BookingStatus.PENDING, recurringEventId: "series" },
+      { id: 3, uid: "booking-3", status: BookingStatus.PENDING, recurringEventId: "series" },
+    ]);
+    vi.mocked(prisma.booking.findMany).mockImplementationOnce((async () => {
+      const rows = db.rows.map((row) => ({ ...row }));
+      db.get(1)!.status = BookingStatus.CANCELLED;
+      return rows;
+    }) as never);
+    vi.mocked(getWebhooks).mockImplementation((async ({ triggerEvent }: { triggerEvent: string }) =>
+      triggerEvent === "BOOKING_CREATED"
+        ? [{ subscriberUrl: "https://hooks.example.test", secret: null, payloadTemplate: null }]
+        : []) as never);
+
+    await confirm(prisma, {
+      status: BookingStatus.PENDING,
+      recurringEventId: "series",
+      requiredStatus: BookingStatus.PENDING,
+    });
+
+    expect(db.rows.map((row) => row.status)).toEqual([
+      BookingStatus.CANCELLED,
+      BookingStatus.ACCEPTED,
+      BookingStatus.ACCEPTED,
+    ]);
+    const secondOccurrence = { uid: "booking-2", startTime: occurrenceStart(2).toISOString() };
+    expect(sendScheduledEmailsAndSMS).toHaveBeenCalledWith(
+      expect.objectContaining(secondOccurrence),
+      undefined,
+      false,
+      false,
+      expect.anything()
+    );
+    expect(scheduleNoShowTriggers).toHaveBeenCalledWith(
+      expect.objectContaining({ booking: expect.objectContaining({ id: 2, uid: "booking-2" }) })
+    );
+    expect(sendPayload).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(sendPayload).mock.calls[0][4]).toEqual(
+      expect.objectContaining({ ...secondOccurrence, bookingId: 2, status: "ACCEPTED" })
+    );
+
   });
 });

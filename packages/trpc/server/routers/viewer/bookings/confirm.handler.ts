@@ -184,20 +184,19 @@ export const confirmHandler = async ({ ctx, input }: ConfirmOptions) => {
 
   // Only a booking still waiting for the host's decision can be confirmed or rejected. Without this, a stale
   // request (e.g. an old email link) would revive a CANCELLED or REJECTED booking and rerun every side effect.
-  if (booking.status !== BookingStatus.PENDING) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "Booking is no longer awaiting confirmation" });
-  }
+  const noLongerAwaitingConfirmation = () =>
+    new TRPCError({ code: "BAD_REQUEST", message: "Booking is no longer awaiting confirmation" });
+  if (booking.status !== BookingStatus.PENDING) throw noLongerAwaitingConfirmation();
+  // The check above reads a snapshot taken before the authorization await, so every status write below also
+  // requires PENDING: a cancellation that commits in between must not be overwritten.
 
   // If booking requires payment and is not paid, we don't allow confirmation
   if (confirmed && booking.payment.length > 0 && !booking.paid) {
-    await prisma.booking.update({
-      where: {
-        id: bookingId,
-      },
-      data: {
-        status: BookingStatus.ACCEPTED,
-      },
+    const { count } = await prisma.booking.updateMany({
+      where: { id: bookingId, status: BookingStatus.PENDING },
+      data: { status: BookingStatus.ACCEPTED },
     });
+    if (!count) throw noLongerAwaitingConfirmation();
 
     return { message: "Booking confirmed", status: BookingStatus.ACCEPTED };
   }
@@ -381,10 +380,8 @@ export const confirmHandler = async ({ ctx, input }: ConfirmOptions) => {
     });
   } else {
     evt.rejectionReason = rejectionReason;
-    let rejectedBookings: {
-      uid: string;
-      oldStatus: BookingStatus;
-    }[] = [];
+    const rejectedData = { status: BookingStatus.REJECTED, rejectionReason, oneTimePassword: null };
+    let rejectedBookings: { id: number; uid: string; startTime: Date; endTime: Date }[] = [];
 
     if (recurringEventId) {
       // The booking to reject is a recurring event and comes from /booking/upcoming, proceeding to mark all related
@@ -394,56 +391,48 @@ export const confirmHandler = async ({ ctx, input }: ConfirmOptions) => {
           recurringEventId,
           status: BookingStatus.PENDING,
         },
-        select: {
-          uid: true,
-          status: true,
-        },
+        select: { id: true, uid: true, startTime: true, endTime: true },
+        orderBy: { startTime: "asc" },
       });
 
-      await prisma.booking.updateMany({
-        where: {
-          uid: {
-            in: unconfirmedRecurringBookings.map((booking) => booking.uid),
-          },
-        },
-        data: {
-          status: BookingStatus.REJECTED,
-          rejectionReason,
-          oneTimePassword: null,
-        },
-      });
-
-      rejectedBookings = unconfirmedRecurringBookings.map((recurringBooking) => ({
-        uid: recurringBooking.uid,
-        oldStatus: recurringBooking.status,
-      }));
+      // One conditional write per occurrence, so we know exactly which ones were still pending.
+      const results = await Promise.all(
+        unconfirmedRecurringBookings.map(async (recurringBooking) => {
+          const { count } = await prisma.booking.updateMany({
+            where: { id: recurringBooking.id, status: BookingStatus.PENDING },
+            data: rejectedData,
+          });
+          return count ? recurringBooking : null;
+        })
+      );
+      rejectedBookings = results.filter((rejected) => rejected !== null);
     } else {
-      // handle refunds
-      if (booking.payment.length) {
-        await processPaymentRefund({
-          booking: booking,
-          teamId: booking.eventType?.teamId,
-        });
-      }
-      // end handle refunds.
-
-      await prisma.booking.update({
-        where: {
-          id: bookingId,
-        },
-        data: {
-          status: BookingStatus.REJECTED,
-          rejectionReason,
-          oneTimePassword: null,
-        },
+      const { count } = await prisma.booking.updateMany({
+        where: { id: bookingId, status: BookingStatus.PENDING },
+        data: rejectedData,
       });
+      if (count) rejectedBookings = [booking];
 
-      rejectedBookings = [
-        {
-          uid: booking.uid,
-          oldStatus: booking.status,
-        },
-      ];
+      // Refund only once the booking is really rejected: a cancellation that won the race refunds on its own.
+      // As in handleCancelBooking, a failed refund is logged rather than leaving a rejected booking unannounced.
+      if (count && booking.payment.length) {
+        try {
+          await processPaymentRefund({ booking, teamId: booking.eventType?.teamId });
+        } catch (error) {
+          log.error(`Error processing payment refund for booking ${booking.uid}`, safeStringify(error));
+        }
+      }
+    }
+
+    if (!rejectedBookings.length) throw noLongerAwaitingConfirmation();
+
+    // The booking acted on may itself have been cancelled meanwhile; announce an occurrence actually rejected.
+    const announcedBooking =
+      rejectedBookings.find((rejected) => rejected.id === booking.id) ?? rejectedBookings[0];
+    if (announcedBooking.id !== booking.id) {
+      evt.uid = announcedBooking.uid;
+      evt.startTime = announcedBooking.startTime.toISOString();
+      evt.endTime = announcedBooking.endTime.toISOString();
     }
 
     if (emailsEnabled) {
@@ -480,13 +469,12 @@ export const confirmHandler = async ({ ctx, input }: ConfirmOptions) => {
     const webhookData: EventPayloadType = {
       ...evt,
       ...eventTypeInfo,
-      bookingId,
+      bookingId: announcedBooking.id,
       eventTypeId: booking.eventType?.id,
       status: BookingStatus.REJECTED,
       smsReminderNumber: booking.smsReminderNumber || undefined,
     };
     await handleWebhookTrigger({ subscriberOptions, eventTrigger, webhookData, traceContext });
-
   }
 
   const message = confirmed ? "Booking confirmed" : "Booking rejected";
