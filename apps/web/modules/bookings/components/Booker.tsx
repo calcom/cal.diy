@@ -212,6 +212,16 @@ const BookerComponent = ({
     isCaptchaEnabled &&
     (bookerState === "booking" || (bookerState === "selecting_time" && allFieldsPrefilled));
 
+  const isBookingFormInDialog = bookerState === "booking" && shouldShowFormInDialog;
+  const captcha = (
+    <TurnstileCaptcha
+      appearance="interaction-only"
+      onVerify={(token) => {
+        bookingForm.setValue("cfToken", token);
+      }}
+    />
+  );
+
   const skipConfirmStep = canUseSkipConfirmStep({
     allFieldsPrefilled,
     isCaptchaEnabled,
@@ -553,16 +563,7 @@ const BookerComponent = ({
           }}
         />
 
-        {shouldRenderCaptcha && (
-          <div className="mb-6 mt-auto pt-6">
-            <TurnstileCaptcha
-              appearance="interaction-only"
-              onVerify={(token) => {
-                bookingForm.setValue("cfToken", token);
-              }}
-            />
-          </div>
-        )}
+        {shouldRenderCaptcha && !isBookingFormInDialog && <div className="mb-6 mt-auto pt-6">{captcha}</div>}
 
         {!hideBranding && (!isPlatform || isPlatformBookerEmbed) && !shouldRenderCaptcha && (
           <m.span
@@ -594,10 +595,10 @@ const BookerComponent = ({
           <></>
         )}
       </>
-      <BookFormAsModal
-        onCancel={() => setSelectedTimeslot(null)}
-        visible={bookerState === "booking" && shouldShowFormInDialog}>
+      <BookFormAsModal onCancel={() => setSelectedTimeslot(null)} visible={isBookingFormInDialog}>
         {EventBooker}
+        {/* The dialog traps focus, so the captcha has to be inside it to be usable */}
+        {shouldRenderCaptcha && isBookingFormInDialog && <div className="mt-4">{captcha}</div>}
       </BookFormAsModal>
       <Dialog open={isMobile && isSlotSelectionModalVisible}>
         <DialogContent
