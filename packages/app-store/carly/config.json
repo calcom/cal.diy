@@ -1,0 +1,20 @@
+{
+  "/*": "Don't modify slug - If required, do it using cli edit command",
+  "name": "Carly",
+  "slug": "carly",
+  "type": "carly_automation",
+  "logo": "icon.svg",
+  "url": "https://www.usecarly.com/integrations/calcom/",
+  "variant": "automation",
+  "categories": ["automation"],
+  "publisher": "Carly",
+  "email": "support@calbotservice.com",
+  "description": "AI receptionist and assistant that keeps your Cal.com bookings moving.",
+  "isTemplate": false,
+  "__createdUsingCli": true,
+  "__template": "link-as-an-app",
+  "externalLink": {
+    "url": "https://www.usecarly.com/integrations/calcom/",
+    "newTab": true
+  }
+}
