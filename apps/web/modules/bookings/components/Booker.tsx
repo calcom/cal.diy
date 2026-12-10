@@ -31,6 +31,7 @@ import { DialogContent } from "@calcom/ui/components/dialog";
 import { UnpublishedEntity } from "@calcom/ui/components/unpublished-entity";
 import TurnstileCaptcha from "@calcom/web/modules/auth/components/Turnstile";
 import { useSkipConfirmStep } from "@calcom/web/modules/bookings/hooks/useSkipConfirmStep";
+import { canUseSkipConfirmStep } from "@calcom/web/modules/bookings/lib/canUseSkipConfirmStep";
 import { useNonEmptyScheduleDays } from "@calcom/web/modules/schedules/hooks/useNonEmptyScheduleDays";
 import { AnimatePresence, LazyMotion, m } from "framer-motion";
 import { useEffect, useMemo, useRef } from "react";
@@ -190,7 +191,7 @@ const BookerComponent = ({
     }
   };
 
-  const skipConfirmStep = useSkipConfirmStep(
+  const allFieldsPrefilled = useSkipConfirmStep(
     bookingForm,
     bookerState,
     layout == BookerLayouts.WEEK_VIEW,
@@ -201,13 +202,32 @@ const BookerComponent = ({
   // Cloudflare Turnstile Captcha
   // Note: process.env may be undefined in embed contexts, so we safely check it
   const isE2E = typeof process !== "undefined" && process.env?.NEXT_PUBLIC_IS_E2E;
-  const shouldRenderCaptcha = !!(
+  const isCaptchaEnabled = !!(
     !isE2E &&
     renderCaptcha &&
     CLOUDFLARE_SITE_ID &&
-    CLOUDFLARE_USE_TURNSTILE_IN_BOOKER === "1" &&
-    (bookerState === "booking" || (bookerState === "selecting_time" && skipConfirmStep))
+    CLOUDFLARE_USE_TURNSTILE_IN_BOOKER === "1"
   );
+  const shouldRenderCaptcha =
+    isCaptchaEnabled &&
+    (bookerState === "booking" || (bookerState === "selecting_time" && allFieldsPrefilled));
+
+  const isBookingFormInDialog = bookerState === "booking" && shouldShowFormInDialog;
+  const captcha = (
+    <TurnstileCaptcha
+      appearance="interaction-only"
+      onVerify={(token) => {
+        bookingForm.setValue("cfToken", token);
+      }}
+    />
+  );
+
+  const skipConfirmStep = canUseSkipConfirmStep({
+    allFieldsPrefilled,
+    isCaptchaEnabled,
+    captchaToken: watchedCfToken,
+    bookerState,
+  });
 
   const onAvailableTimeSlotSelect = (time: string) => {
     setSelectedTimeslot(time);
@@ -543,16 +563,7 @@ const BookerComponent = ({
           }}
         />
 
-        {shouldRenderCaptcha && (
-          <div className="mb-6 mt-auto pt-6">
-            <TurnstileCaptcha
-              appearance="interaction-only"
-              onVerify={(token) => {
-                bookingForm.setValue("cfToken", token);
-              }}
-            />
-          </div>
-        )}
+        {shouldRenderCaptcha && !isBookingFormInDialog && <div className="mb-6 mt-auto pt-6">{captcha}</div>}
 
         {!hideBranding && (!isPlatform || isPlatformBookerEmbed) && !shouldRenderCaptcha && (
           <m.span
@@ -584,10 +595,10 @@ const BookerComponent = ({
           <></>
         )}
       </>
-      <BookFormAsModal
-        onCancel={() => setSelectedTimeslot(null)}
-        visible={bookerState === "booking" && shouldShowFormInDialog}>
+      <BookFormAsModal onCancel={() => setSelectedTimeslot(null)} visible={isBookingFormInDialog}>
         {EventBooker}
+        {/* The dialog traps focus, so the captcha has to be inside it to be usable */}
+        {shouldRenderCaptcha && isBookingFormInDialog && <div className="mt-4">{captcha}</div>}
       </BookFormAsModal>
       <Dialog open={isMobile && isSlotSelectionModalVisible}>
         <DialogContent
