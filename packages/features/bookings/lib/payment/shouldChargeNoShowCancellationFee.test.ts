@@ -89,6 +89,17 @@ describe("shouldChargeCancellationFee", () => {
     expect(result).toBe(false);
   });
 
+  it("uses the time the cancellation was requested when processing crosses the fee cutoff", () => {
+    const result = shouldChargeNoShowCancellationFee({
+      eventTypeMetadata: mockEventTypeMetadata as EventTypeMetadata,
+      booking: { startTime: new Date("2024-09-01T12:00:00Z") },
+      payment: mockPayment,
+      cancelledAt: new Date("2024-09-01T09:59:59Z"),
+    });
+
+    expect(result).toBe(false);
+  });
+
   it("should handle minutes time unit correctly", () => {
     const mockEventTypeMetadata = {
       apps: {
