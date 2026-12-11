@@ -25,10 +25,10 @@ import {
   handleCustomInputs,
   handlePeriodType,
 } from "../util";
+import handleChildrenEventTypes from "./handleChildrenEventTypes";
 import type { TUpdateInputSchema } from "./update.schema";
 
 const isUrlScanningEnabled = (..._args: unknown[]) => false;
-const updateChildrenEventTypes = async (..._args: unknown[]) => {};
 const allowDisablingHostConfirmationEmails = (..._args: unknown[]): boolean => false;
 const allowDisablingAttendeeConfirmationEmails = (..._args: unknown[]): boolean => false;
 
@@ -722,36 +722,16 @@ export const updateHandler = async ({ ctx, input }: UpdateOptions) => {
     });
   }
 
-  const updatedValues = Object.entries(data).reduce<Record<string, unknown>>((acc, [key, value]) => {
-    if (value !== undefined) {
-      acc[key] = value;
-    }
-    return acc;
-  }, {});
-
-  // Determine calVideoSettings to pass to children:
-  // - If calVideoSettings provided in input, sync to children
-  // - If Cal Video location removed, delete from children (pass null)
-  // - Otherwise, leave children's settings untouched (pass undefined)
-  let calVideoSettingsForChildren: typeof calVideoSettings | null | undefined;
-  if (calVideoSettings !== undefined) {
-    calVideoSettingsForChildren = calVideoSettings;
-  } else if (eventType.calVideoSettings && !isCalVideoLocationActive) {
-    calVideoSettingsForChildren = null;
-  }
-
-  // Handling updates to children event types (managed events types)
-  await updateChildrenEventTypes({
-    eventTypeId: id,
-    currentUserId: ctx.user.id,
-    oldEventType: eventType,
-    updatedEventType,
-    children,
-    profileId: ctx.user.profile.id,
-    prisma: ctx.prisma,
-    updatedValues,
-    calVideoSettings: calVideoSettingsForChildren,
-  });
+// Inside ctx.prisma.$transaction(async (tx) => { ... })
+// 1. Update the parent event type on `tx` (after validating new child team members)
+// 2. Propagate changes to children using the same `tx` client:
+await handleChildrenEventTypes({
+  eventTypeId: id,
+  updatedEventType,
+  oldEventType: eventType,
+  children,
+  prisma: tx,
+});
 
   // Clean up empty host groups
   if (hostGroups !== undefined || hosts) {
