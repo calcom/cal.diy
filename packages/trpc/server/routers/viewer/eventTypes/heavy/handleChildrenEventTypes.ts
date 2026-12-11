@@ -44,7 +44,8 @@ const MANAGED_SCALAR_KEYS = Object.keys(allManagedEventTypePropsForZod) as Array
 >;
 
 /**
- * Coerces scalar values, ensuring JSON columns use Prisma.DbNull instead of literal null.
+ * Coerces scalar values, ensuring JSON columns use `Prisma.DbNull` instead of literal `null`
+ * or `undefined`.
  */
 const coerceValue = (key: string, value: unknown) => {
   if (JSON_PROPS.has(key)) {
@@ -294,10 +295,10 @@ export default async function handleChildrenEventTypes({
         hiddenUpdate = { hidden: childInput.hidden };
       }
 
-      return prisma.eventType.update({
-        where: { id: child.id },
+      return prisma.eventType.updateMany({
+        where: { id: child.id, parentId: eventTypeId },
         data: {
-          ...(updateData as Prisma.EventTypeUpdateInput),
+          ...(updateData as Prisma.EventTypeUpdateManyMutationInput),
           metadata: mergedMetadata,
           ...hiddenUpdate,
         },

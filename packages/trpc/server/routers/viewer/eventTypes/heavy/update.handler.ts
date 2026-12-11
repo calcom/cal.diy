@@ -722,16 +722,16 @@ export const updateHandler = async ({ ctx, input }: UpdateOptions) => {
     });
   }
 
-  // Handling updates to children event types (managed events types).
-  // Propagates the parent's locked managed props (including the `hidden` /
-  // "Hide from profile" toggle) to the assigned child event types.
-  await handleChildrenEventTypes({
-    eventTypeId: id,
-    updatedEventType,
-    oldEventType: eventType,
-    children,
-    prisma: ctx.prisma,
-  });
+// Inside ctx.prisma.$transaction(async (tx) => { ... })
+// 1. Update the parent event type on `tx` (after validating new child team members)
+// 2. Propagate changes to children using the same `tx` client:
+await handleChildrenEventTypes({
+  eventTypeId: id,
+  updatedEventType,
+  oldEventType: eventType,
+  children,
+  prisma: tx,
+});
 
   // Clean up empty host groups
   if (hostGroups !== undefined || hosts) {
