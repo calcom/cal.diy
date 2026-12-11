@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import arabic from "./locales/ar/common.json";
+import english from "./locales/en/common.json";
 
 const i18nJson = require("../../i18n.json");
 const config = require("./next-i18next.config");
@@ -48,6 +50,20 @@ describe("@calcom/i18n/next-i18next.config", () => {
     const enTranslations = JSON.parse(fs.readFileSync(enPath, "utf-8"));
     expect(typeof enTranslations).toBe("object");
     expect(Object.keys(enTranslations).length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    "meeting_with_user",
+    "invalid_credential",
+    "team_is_unpublished_description",
+    "invalid_event_name_variables",
+  ] satisfies (keyof typeof arabic &
+    keyof typeof english)[])("Arabic translation preserves the placeholders in %s", (key) => {
+    const placeholders = /\{\{[^{}]+\}\}|\{[^{}]+\}/g;
+
+    expect((arabic[key].match(placeholders) ?? []).sort()).toEqual(
+      (english[key].match(placeholders) ?? []).sort()
+    );
   });
 
   it("Indonesian translations preserve interpolation and rich-text tokens", () => {
