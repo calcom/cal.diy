@@ -6,7 +6,9 @@ export const shouldChargeNoShowCancellationFee = ({
   eventTypeMetadata,
   booking,
   payment,
+  cancelledAt = new Date(),
 }: {
+  cancelledAt?: Date;
   eventTypeMetadata: z.infer<typeof eventTypeMetaDataSchemaWithTypedApps>;
   booking: {
     startTime: Date;
@@ -49,11 +51,10 @@ export const shouldChargeNoShowCancellationFee = ({
   };
   const timeInMinutes = timeValue * multiplier[timeUnit];
 
-  const now = new Date();
   const startTime = new Date(booking.startTime);
   const threshold = new Date(startTime);
 
   threshold.setMinutes(threshold.getMinutes() - timeInMinutes);
 
-  return now >= threshold;
+  return cancelledAt >= threshold;
 };

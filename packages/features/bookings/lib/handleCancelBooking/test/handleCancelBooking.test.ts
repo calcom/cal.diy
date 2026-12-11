@@ -15,11 +15,16 @@ import {
 } from "@calcom/testing/lib/bookingScenario/expects";
 import { setupAndTeardown } from "@calcom/testing/lib/bookingScenario/setupAndTeardown";
 
-import { describe, expect, vi } from "vitest";
+import { beforeEach, describe, expect, vi } from "vitest";
 
+import { handleNoShowFee } from "@calcom/features/bookings/lib/payment/handleNoShowFee";
 import { processPaymentRefund } from "@calcom/features/bookings/lib/payment/processPaymentRefund";
 import { BookingStatus } from "@calcom/prisma/enums";
 import { test } from "@calcom/testing/lib/fixtures/fixtures";
+
+vi.mock("@calcom/features/bookings/lib/payment/handleNoShowFee", () => ({
+  handleNoShowFee: vi.fn(),
+}));
 
 vi.mock("@calcom/features/bookings/lib/payment/processPaymentRefund", () => ({
   processPaymentRefund: vi.fn(),
@@ -27,6 +32,9 @@ vi.mock("@calcom/features/bookings/lib/payment/processPaymentRefund", () => ({
 
 describe("Cancel Booking", () => {
   setupAndTeardown();
+  beforeEach(() => {
+    vi.mocked(handleNoShowFee).mockClear();
+  });
 
   test("Should trigger BOOKING_CANCELLED webhook", async ({ emails }) => {
     const handleCancelBooking = (await import("@calcom/features/bookings/lib/handleCancelBooking")).default;
@@ -531,7 +539,7 @@ describe("Cancel Booking", () => {
     ).rejects.toThrow("Cancellation reason is required");
   });
 
-  test("Should not charge cancellation fee when organizer cancels booking", async () => {
+  test.each([30, 180])("Organizer cancellation %i minutes before the booking", async (minutesUntilStart) => {
     const handleCancelBooking = (await import("@calcom/features/bookings/lib/handleCancelBooking")).default;
 
     const booker = getBooker({
@@ -550,7 +558,8 @@ describe("Cancel Booking", () => {
 
     const uidOfBookingToBeCancelled = "cancellation-fee-organizer-test";
     const idOfBookingToBeCancelled = 4050;
-    const { dateString: plus1DateString } = getDate({ dateIncrement: 1 });
+    const startTime = new Date(Date.now() + minutesUntilStart * 60 * 1000);
+    const endTime = new Date(startTime.getTime() + 30 * 60 * 1000);
 
     await createBookingScenario(
       getScenarioData({
@@ -567,9 +576,9 @@ describe("Cancel Booking", () => {
                   paymentOption: "HOLD",
                   price: 1000,
                   currency: "usd",
-                  cancellationFeeEnabled: true,
-                  cancellationFeeTimeValue: 2,
-                  cancellationFeeTimeUnit: "hours",
+                  autoChargeNoShowFeeIfCancelled: true,
+                  autoChargeNoShowFeeTimeValue: 2,
+                  autoChargeNoShowFeeTimeUnit: "hours",
                 },
               },
             },
@@ -587,8 +596,8 @@ describe("Cancel Booking", () => {
               location: { optionValue: "", value: BookingLocations.CalVideo },
             },
             status: BookingStatus.ACCEPTED,
-            startTime: `${plus1DateString}T05:00:00.000Z`,
-            endTime: `${plus1DateString}T05:30:00.000Z`,
+            startTime: startTime.toISOString(),
+            endTime: endTime.toISOString(),
             attendees: [
               {
                 email: booker.email,
@@ -609,6 +618,7 @@ describe("Cancel Booking", () => {
             success: false,
             uid: uidOfBookingToBeCancelled,
             paymentOption: "HOLD",
+            appId: "stripe",
           },
         ],
         organizer,
@@ -631,16 +641,24 @@ describe("Cancel Booking", () => {
       },
     });
 
-    const result = await handleCancelBooking({
-      bookingData: {
-        id: idOfBookingToBeCancelled,
-        uid: uidOfBookingToBeCancelled,
-        cancelledBy: organizer.email,
-        cancellationReason: "No reason",
-      },
-    });
-
-    expect(result.success).toBe(true);
+    const bookingData = {
+      uid: uidOfBookingToBeCancelled,
+      cancelledBy: organizer.email,
+      cancellationReason: "No reason",
+    };
+    if (minutesUntilStart === 30) {
+      await expect(handleCancelBooking({ bookingData, userId: -1 })).rejects.toMatchObject({
+        statusCode: 401,
+        message: expect.stringContaining("Sign in as the organizer"),
+      });
+      expect(handleNoShowFee).not.toHaveBeenCalled();
+      await expect(handleCancelBooking({ bookingData, userId: organizer.id })).resolves.toMatchObject({
+        success: true,
+      });
+    } else {
+      await expect(handleCancelBooking({ bookingData, userId: -1 })).resolves.toMatchObject({ success: true });
+    }
+    expect(handleNoShowFee).not.toHaveBeenCalled();
   });
 
   test("Should not charge cancellation fee when team admin cancels booking", async () => {
@@ -655,6 +673,7 @@ describe("Cancel Booking", () => {
       name: "Team Admin",
       email: "admin@example.com",
       id: 101,
+      teams: [{ team: { id: 1, name: "Team", slug: "team" }, membership: { role: "ADMIN", accepted: true } }],
       schedules: [TestData.schedules.IstWorkHours],
       credentials: [getGoogleCalendarCredential()],
       selectedCalendars: [TestData.selectedCalendars.google],
@@ -671,7 +690,8 @@ describe("Cancel Booking", () => {
 
     const uidOfBookingToBeCancelled = "cancellation-fee-team-admin-test";
     const idOfBookingToBeCancelled = 4060;
-    const { dateString: plus1DateString } = getDate({ dateIncrement: 1 });
+    const startTime = new Date(Date.now() + 30 * 60 * 1000);
+    const endTime = new Date(startTime.getTime() + 30 * 60 * 1000);
 
     await createBookingScenario(
       getScenarioData({
@@ -693,9 +713,9 @@ describe("Cancel Booking", () => {
                   paymentOption: "HOLD",
                   price: 1000,
                   currency: "usd",
-                  cancellationFeeEnabled: true,
-                  cancellationFeeTimeValue: 1,
-                  cancellationFeeTimeUnit: "hours",
+                  autoChargeNoShowFeeIfCancelled: true,
+                  autoChargeNoShowFeeTimeValue: 1,
+                  autoChargeNoShowFeeTimeUnit: "hours",
                 },
               },
             },
@@ -713,8 +733,8 @@ describe("Cancel Booking", () => {
               location: { optionValue: "", value: BookingLocations.CalVideo },
             },
             status: BookingStatus.ACCEPTED,
-            startTime: `${plus1DateString}T05:00:00.000Z`,
-            endTime: `${plus1DateString}T05:30:00.000Z`,
+            startTime: startTime.toISOString(),
+            endTime: endTime.toISOString(),
             attendees: [
               {
                 email: booker.email,
@@ -735,6 +755,7 @@ describe("Cancel Booking", () => {
             success: false,
             uid: uidOfBookingToBeCancelled,
             paymentOption: "HOLD",
+            appId: "stripe",
           },
         ],
         users: [organizer, teamMember],
@@ -758,6 +779,7 @@ describe("Cancel Booking", () => {
     });
 
     const result = await handleCancelBooking({
+      userId: organizer.id,
       bookingData: {
         id: idOfBookingToBeCancelled,
         uid: uidOfBookingToBeCancelled,
@@ -767,6 +789,7 @@ describe("Cancel Booking", () => {
     });
 
     expect(result.success).toBe(true);
+    expect(handleNoShowFee).not.toHaveBeenCalled();
   });
 
   test("Should charge cancellation fee when attendee cancels within time threshold", async () => {
@@ -808,9 +831,9 @@ describe("Cancel Booking", () => {
                   paymentOption: "HOLD",
                   price: 1000,
                   currency: "usd",
-                  cancellationFeeEnabled: true,
-                  cancellationFeeTimeValue: 1,
-                  cancellationFeeTimeUnit: "hours",
+                  autoChargeNoShowFeeIfCancelled: true,
+                  autoChargeNoShowFeeTimeValue: 1,
+                  autoChargeNoShowFeeTimeUnit: "hours",
                 },
               },
             },
@@ -880,10 +903,11 @@ describe("Cancel Booking", () => {
         cancelledBy: booker.email,
         cancellationReason: "Attendee cancelled within time threshold",
       },
-      userId: 999,
+      userId: -1,
     });
 
     expect(result.success).toBe(true);
+    expect(handleNoShowFee).toHaveBeenCalledTimes(1);
   });
 
   test("Should trigger BOOKING_CANCELLED webhook with username for bookings", async () => {
