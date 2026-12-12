@@ -229,6 +229,63 @@ test.describe("Manage Booking Questions", () => {
       });
     });
   });
+
+  test("Answer to a deleted question is still shown to the host on the booking page", async ({
+    page,
+    users,
+    bookings,
+  }) => {
+    const user = await users.create();
+    const booking = await bookings.create(user.id, user.username, user.eventTypes[0].id);
+    // "company" is not a question of the event type anymore, like after the host deletes it
+    await bookings.update({
+      where: { id: booking.id },
+      data: {
+        responses: { name: "Attendee Example", email: "attendee@example.com", company: "Acme Inc" },
+      },
+    });
+    const companyResponse = page.locator('[data-testid="field-response"][data-fob-field="company"]');
+
+    await test.step("Not shown to someone who isn't the host", async () => {
+      await page.goto(`/booking/${booking.uid}`);
+      await expect(page.locator("[data-testid=success-page]")).toBeVisible();
+      await expect(companyResponse).toHaveCount(0);
+    });
+
+    await test.step("Shown to the host", async () => {
+      await user.apiLogin();
+      await page.goto(`/booking/${booking.uid}`);
+      await expect(companyResponse).toHaveText("Acme Inc");
+    });
+  });
+
+  test("Answer without a question that isn't plain text is shown as JSON to the host", async ({
+    page,
+    users,
+    bookings,
+  }) => {
+    const user = await users.create();
+    const booking = await bookings.create(user.id, user.username, user.eventTypes[0].id);
+    // Booking requests may carry responses of any JSON shape for keys that aren't questions
+    await bookings.update({
+      where: { id: booking.id },
+      data: {
+        responses: {
+          name: "Attendee Example",
+          email: "attendee@example.com",
+          company: { toString: "x" },
+          teams: [{ toString: "x" }],
+        },
+      },
+    });
+
+    await user.apiLogin();
+    await page.goto(`/booking/${booking.uid}`);
+    const response = (name: string) =>
+      page.locator(`[data-testid="field-response"][data-fob-field="${name}"]`);
+    await expect(response("company")).toHaveText('{"toString":"x"}');
+    await expect(response("teams")).toHaveText('[{"toString":"x"}]');
+  });
 });
 
 async function runTestStepsCommonForTeamAndUserEventType(
