@@ -31,6 +31,7 @@ import { AppModule } from "@/app.module";
 import { bootstrap } from "@/bootstrap";
 import { PermissionsGuard } from "@/modules/auth/guards/permissions/permissions.guard";
 import { PrismaModule } from "@/modules/prisma/prisma.module";
+import { PrismaWriteService } from "@/modules/prisma/prisma-write.service";
 import { UsersModule } from "@/modules/users/users.module";
 import { CreateBookingOutput_2024_08_13 } from "@/platform/bookings/2024-08-13/outputs/create-booking.output";
 import { RescheduleBookingOutput_2024_08_13 } from "@/platform/bookings/2024-08-13/outputs/reschedule-booking.output";
@@ -50,6 +51,7 @@ describe("Bookings Endpoints 2024-08-13", () => {
     let teamRepositoryFixture: TeamRepositoryFixture;
     let apiKeysRepositoryFixture: ApiKeysRepositoryFixture;
     let bookingSeatRepositoryFixture: BookingSeatRepositoryFixture;
+    let prismaWrite: PrismaWriteService;
 
     const userEmail = `seated-bookings-user-${randomString()}@api.com`;
     let user: User;
@@ -86,6 +88,7 @@ describe("Bookings Endpoints 2024-08-13", () => {
       apiKeysRepositoryFixture = new ApiKeysRepositoryFixture(moduleRef);
       schedulesService = moduleRef.get<SchedulesService_2024_04_15>(SchedulesService_2024_04_15);
       bookingSeatRepositoryFixture = new BookingSeatRepositoryFixture(moduleRef);
+      prismaWrite = moduleRef.get(PrismaWriteService);
 
       organization = await teamRepositoryFixture.create({
         name: `seated-bookings-organization-${randomString()}`,
@@ -563,6 +566,28 @@ describe("Bookings Endpoints 2024-08-13", () => {
       expect(response.body.error.message).toEqual(
         `Booking with uid=${createdSeatedBooking.uid} is a seated booking which means you have to provide seatUid in the request body to specify which seat specifically you want to reschedule. First, fetch the booking using the GET /v2/bookings/{uid} endpoint and then within the attendees array you will find the seatUid of the booking you want to reschedule. Second, provide the seatUid in the request body to specify which seat specifically you want to reschedule using the POST /v2/bookings/{uid}/reschedule endpoint.`
       );
+    });
+
+    it("should require a seatUid for an existing seated booking after seats are disabled", async () => {
+      await prismaWrite.prisma.eventType.update({
+        where: { id: seatedEventTypeId },
+        data: { seatsPerTimeSlot: null },
+      });
+
+      try {
+        const response = await request(app.getHttpServer())
+          .post(`/v2/bookings/${createdSeatedBooking.uid}/reschedule`)
+          .send({ start: new Date(Date.UTC(2030, 0, 8, 15)).toISOString() })
+          .set(CAL_API_VERSION_HEADER, VERSION_2024_08_13)
+          .expect(400);
+
+        expect(response.body.error.message).toContain("you have to provide seatUid");
+      } finally {
+        await prismaWrite.prisma.eventType.update({
+          where: { id: seatedEventTypeId },
+          data: { seatsPerTimeSlot: 6 },
+        });
+      }
     });
 
     it("should reschedule seated booking", async () => {

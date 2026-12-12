@@ -153,6 +153,7 @@ export class BookingsRepository_2024_08_13 {
       },
       include: {
         attendees: true,
+        seatsReferences: { take: 1, select: { id: true } },
         user: true,
         eventType: true,
       },
