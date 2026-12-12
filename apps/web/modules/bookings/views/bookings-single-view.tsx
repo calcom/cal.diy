@@ -27,7 +27,10 @@ import { RATING_OPTIONS, validateRating } from "@calcom/features/bookings/lib/ra
 import { isWithinMinimumRescheduleNotice as isWithinMinimumRescheduleNoticeUtil } from "@calcom/features/bookings/lib/reschedule/isWithinMinimumRescheduleNotice";
 import type { nameObjectSchema } from "@calcom/features/eventtypes/lib/eventNaming";
 import { getEventName } from "@calcom/features/eventtypes/lib/eventNaming";
-import { getResponsesWithoutBookingField } from "@calcom/lib/bookings/getResponsesWithoutBookingField";
+import {
+  formatResponseWithoutBookingField,
+  getResponsesWithoutBookingField,
+} from "@calcom/lib/bookings/getResponsesWithoutBookingField";
 import { shouldShowFieldInCustomResponses } from "@calcom/lib/bookings/SystemField";
 import { APP_NAME } from "@calcom/lib/constants";
 import { formatToLocalizedDate, formatToLocalizedTime, formatToLocalizedTimezone } from "@calcom/lib/dayjs";
@@ -850,7 +853,7 @@ export default function Success(props: PageProps) {
                                   className="text-default wrap-break-word"
                                   data-testid="field-response"
                                   data-fob-field={name}>
-                                  {response === true ? t("yes") : String(response)}
+                                  {response === true ? t("yes") : formatResponseWithoutBookingField(response)}
                                 </p>
                               </Fragment>
                             )

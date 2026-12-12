@@ -258,6 +258,34 @@ test.describe("Manage Booking Questions", () => {
       await expect(companyResponse).toHaveText("Acme Inc");
     });
   });
+
+  test("Answer without a question that isn't plain text is shown as JSON to the host", async ({
+    page,
+    users,
+    bookings,
+  }) => {
+    const user = await users.create();
+    const booking = await bookings.create(user.id, user.username, user.eventTypes[0].id);
+    // Booking requests may carry responses of any JSON shape for keys that aren't questions
+    await bookings.update({
+      where: { id: booking.id },
+      data: {
+        responses: {
+          name: "Attendee Example",
+          email: "attendee@example.com",
+          company: { toString: "x" },
+          teams: [{ toString: "x" }],
+        },
+      },
+    });
+
+    await user.apiLogin();
+    await page.goto(`/booking/${booking.uid}`);
+    const response = (name: string) =>
+      page.locator(`[data-testid="field-response"][data-fob-field="${name}"]`);
+    await expect(response("company")).toHaveText('{"toString":"x"}');
+    await expect(response("teams")).toHaveText('[{"toString":"x"}]');
+  });
 });
 
 async function runTestStepsCommonForTeamAndUserEventType(

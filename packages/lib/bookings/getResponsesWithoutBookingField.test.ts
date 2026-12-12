@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { getResponsesWithoutBookingField } from "./getResponsesWithoutBookingField";
+import {
+  formatResponseWithoutBookingField,
+  getResponsesWithoutBookingField,
+} from "./getResponsesWithoutBookingField";
 
 describe("getResponsesWithoutBookingField", () => {
   it("returns answers to questions that are no longer booking fields", () => {
@@ -44,5 +47,22 @@ describe("getResponsesWithoutBookingField", () => {
     const responses = { interests: [] };
 
     expect(getResponsesWithoutBookingField(responses, [])).toEqual([]);
+  });
+});
+
+describe("formatResponseWithoutBookingField", () => {
+  it("shows plain values and lists of plain values as String() does", () => {
+    for (const response of ["Acme Inc", 42, true, ["a", "b"], [1, "b", false, null]]) {
+      expect(formatResponseWithoutBookingField(response)).toBe(String(response));
+    }
+  });
+
+  it("shows other values as JSON instead of throwing", () => {
+    const toStringKey = JSON.parse('{"toString":"x"}');
+
+    expect(formatResponseWithoutBookingField(toStringKey)).toBe('{"toString":"x"}');
+    expect(formatResponseWithoutBookingField([toStringKey])).toBe('[{"toString":"x"}]');
+    expect(formatResponseWithoutBookingField({ a: 1 })).toBe('{"a":1}');
+    expect(formatResponseWithoutBookingField([["a"]])).toBe('[["a"]]');
   });
 });
