@@ -1,4 +1,9 @@
-import { CAL_API_VERSION_HEADER, SUCCESS_STATUS, VERSION_2024_08_13 } from "@calcom/platform-constants";
+import {
+  CAL_API_VERSION_HEADER,
+  SUCCESS_STATUS,
+  VERSION_2024_08_13,
+  VERSION_2024_09_04,
+} from "@calcom/platform-constants";
 import type {
   CancelBookingInput_2024_08_13,
   CancelSeatedBookingInput_2024_08_13,
@@ -24,14 +29,14 @@ import { UserRepositoryFixture } from "test/fixtures/repository/users.repository
 import { randomString } from "test/utils/randomString";
 import { AppModule } from "@/app.module";
 import { bootstrap } from "@/bootstrap";
+import { PermissionsGuard } from "@/modules/auth/guards/permissions/permissions.guard";
+import { PrismaModule } from "@/modules/prisma/prisma.module";
+import { UsersModule } from "@/modules/users/users.module";
 import { CreateBookingOutput_2024_08_13 } from "@/platform/bookings/2024-08-13/outputs/create-booking.output";
 import { RescheduleBookingOutput_2024_08_13 } from "@/platform/bookings/2024-08-13/outputs/reschedule-booking.output";
 import { CreateScheduleInput_2024_04_15 } from "@/platform/schedules/schedules_2024_04_15/inputs/create-schedule.input";
 import { SchedulesModule_2024_04_15 } from "@/platform/schedules/schedules_2024_04_15/schedules.module";
 import { SchedulesService_2024_04_15 } from "@/platform/schedules/schedules_2024_04_15/services/schedules.service";
-import { PermissionsGuard } from "@/modules/auth/guards/permissions/permissions.guard";
-import { PrismaModule } from "@/modules/prisma/prisma.module";
-import { UsersModule } from "@/modules/users/users.module";
 
 describe("Bookings Endpoints 2024-08-13", () => {
   describe("Seated bookings", () => {
@@ -104,7 +109,8 @@ describe("Bookings Endpoints 2024-08-13", () => {
           title: `seated-bookings-2024-08-13-event-type-${randomString()}`,
           slug: seatedEventSlug,
           length: 60,
-          seatsPerTimeSlot: 5,
+          slotInterval: 30,
+          seatsPerTimeSlot: 6,
           seatsShowAttendees: true,
           seatsShowAvailabilityCount: true,
           locations: [{ type: "inPerson", address: "via 10, rome, italy" }],
@@ -968,6 +974,22 @@ describe("Bookings Endpoints 2024-08-13", () => {
                 throw new Error("Invalid response data - expected booking but received array response");
               }
             });
+        });
+      });
+
+      it("should list all six seats as available after the last attendee cancels", async () => {
+        const day = createdSeatedBooking.start.slice(0, 10);
+        const response = await request(app.getHttpServer())
+          .get("/v2/slots")
+          .query({ eventTypeId: seatedEventTypeId, start: day, end: day })
+          .set(CAL_API_VERSION_HEADER, VERSION_2024_09_04)
+          .expect(200);
+
+        expect(response.body.data[day]).toContainEqual({
+          start: createdSeatedBooking.start,
+          seatsBooked: 0,
+          seatsRemaining: 6,
+          seatsTotal: 6,
         });
       });
 
