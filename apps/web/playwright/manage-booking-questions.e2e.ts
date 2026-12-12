@@ -229,6 +229,35 @@ test.describe("Manage Booking Questions", () => {
       });
     });
   });
+
+  test("Answer to a deleted question is still shown to the host on the booking page", async ({
+    page,
+    users,
+    bookings,
+  }) => {
+    const user = await users.create();
+    const booking = await bookings.create(user.id, user.username, user.eventTypes[0].id);
+    // "company" is not a question of the event type anymore, like after the host deletes it
+    await bookings.update({
+      where: { id: booking.id },
+      data: {
+        responses: { name: "Attendee Example", email: "attendee@example.com", company: "Acme Inc" },
+      },
+    });
+    const companyResponse = page.locator('[data-testid="field-response"][data-fob-field="company"]');
+
+    await test.step("Not shown to someone who isn't the host", async () => {
+      await page.goto(`/booking/${booking.uid}`);
+      await expect(page.locator("[data-testid=success-page]")).toBeVisible();
+      await expect(companyResponse).toHaveCount(0);
+    });
+
+    await test.step("Shown to the host", async () => {
+      await user.apiLogin();
+      await page.goto(`/booking/${booking.uid}`);
+      await expect(companyResponse).toHaveText("Acme Inc");
+    });
+  });
 });
 
 async function runTestStepsCommonForTeamAndUserEventType(

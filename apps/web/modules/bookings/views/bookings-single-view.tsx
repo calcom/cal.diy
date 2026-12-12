@@ -27,6 +27,7 @@ import { RATING_OPTIONS, validateRating } from "@calcom/features/bookings/lib/ra
 import { isWithinMinimumRescheduleNotice as isWithinMinimumRescheduleNoticeUtil } from "@calcom/features/bookings/lib/reschedule/isWithinMinimumRescheduleNotice";
 import type { nameObjectSchema } from "@calcom/features/eventtypes/lib/eventNaming";
 import { getEventName } from "@calcom/features/eventtypes/lib/eventNaming";
+import { getResponsesWithoutBookingField } from "@calcom/lib/bookings/getResponsesWithoutBookingField";
 import { shouldShowFieldInCustomResponses } from "@calcom/lib/bookings/SystemField";
 import { APP_NAME } from "@calcom/lib/constants";
 import { formatToLocalizedDate, formatToLocalizedTime, formatToLocalizedTimezone } from "@calcom/lib/dayjs";
@@ -839,6 +840,21 @@ export default function Success(props: PageProps) {
                             </Fragment>
                           );
                         })}
+                        {/* A deleted question may have been hidden from the booker, so only the host sees its answers */}
+                        {canViewHiddenData &&
+                          getResponsesWithoutBookingField(bookingInfo.responses, eventType.bookingFields).map(
+                            ([name, response]) => (
+                              <Fragment key={name}>
+                                <div className="text-emphasis mt-4 font-medium">{name}</div>
+                                <p
+                                  className="text-default wrap-break-word"
+                                  data-testid="field-response"
+                                  data-fob-field={name}>
+                                  {response === true ? t("yes") : String(response)}
+                                </p>
+                              </Fragment>
+                            )
+                          )}
                       </div>
                     </div>
                     {requiresLoginToUpdate && (
