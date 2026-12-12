@@ -1,0 +1,20 @@
+{
+  "/*": "Don't modify slug - If required, do it using cli edit command",
+  "name": "MadeAgentic",
+  "slug": "madeagentic",
+  "type": "madeagentic_automation",
+  "logo": "icon.png",
+  "url": "https://madeagentic.com/guides/cal-com?ref=calcom",
+  "variant": "automation",
+  "categories": ["automation"],
+  "publisher": "MadeAgentic",
+  "email": "support@madeagentic.com",
+  "description": "Fit check first, then your Cal.com calendar inside website chat.",
+  "isTemplate": false,
+  "__createdUsingCli": true,
+  "__template": "link-as-an-app",
+  "externalLink": {
+    "url": "https://madeagentic.com/guides/cal-com?ref=calcom",
+    "newTab": true
+  }
+}
