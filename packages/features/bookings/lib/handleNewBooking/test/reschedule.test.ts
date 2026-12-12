@@ -3391,5 +3391,134 @@ describe("handleNewBooking", () => {
       },
       timeout
     );
+
+    const createRescheduleICalUIDScenario = async ({
+      uid,
+      organizer,
+      usersApartFromOrganizer = [],
+      schedulingType,
+      calendarConfig,
+      withAttendee = false,
+      apps = [TestData.apps["google-calendar"]],
+    }: {
+      uid: string;
+      organizer: ReturnType<typeof getOrganizer>;
+      usersApartFromOrganizer?: ReturnType<typeof getOrganizer>[];
+      schedulingType?: SchedulingType;
+      calendarConfig: Parameters<typeof mockCalendarToHaveNoBusySlots>[1];
+      withAttendee?: boolean;
+      apps?: (typeof TestData.apps)[keyof typeof TestData.apps][];
+    }) => {
+      const { dateString } = getDate({ dateIncrement: 1 });
+      await createBookingScenario(
+        getScenarioData({
+          eventTypes: [
+            {
+              id: 1,
+              slotInterval: 15,
+              length: 15,
+              users: [{ id: organizer.id }, ...usersApartFromOrganizer.map((u) => ({ id: u.id }))],
+              schedulingType,
+            },
+          ],
+          bookings: [
+            {
+              uid,
+              iCalUID: `${uid}@Cal.diy`,
+              eventTypeId: 1,
+              userId: organizer.id,
+              status: BookingStatus.ACCEPTED,
+              startTime: `${dateString}T05:00:00.000Z`,
+              endTime: `${dateString}T05:15:00.000Z`,
+              references: [
+                getMockBookingReference({
+                  type: appStoreMetadata.googlecalendar.type,
+                  uid: "MOCK_ID",
+                  meetingId: "MOCK_ID",
+                  meetingPassword: "MOCK_PASSWORD",
+                  meetingUrl: "https://UNUSED_URL",
+                  externalCalendarId: "MOCK_EXTERNAL_CALENDAR_ID",
+                  credentialId: withAttendee ? 1 : undefined,
+                }),
+              ],
+              ...(withAttendee
+                ? { attendees: [getMockBookingAttendee({ id: 1, name: "Booker", email: "test@example.com" })], location: "+15552234567" }
+                : {}),
+            },
+          ],
+          organizer,
+          usersApartFromOrganizer,
+          apps,
+        })
+      );
+      return { dateString, calendarMock: await mockCalendarToHaveNoBusySlots("googlecalendar", calendarConfig) };
+    };
+
+    test(
+      "should sync DB iCalUID, returned booking iCalUID, and email ICS UID when calendar updateEvent returns a new iCalUID",
+      async ({ emails }) => {
+        const booker = getBooker({ email: "test@example.com", name: "Booker" });
+        const organizer = getOrganizer({
+          name: "Organizer",
+          email: "organizer@example.com",
+          id: 101,
+          schedules: [TestData.schedules.IstWorkHours],
+          credentials: [getGoogleCalendarCredential()],
+          selectedCalendars: [TestData.selectedCalendars.google],
+        });
+        const uid = "reschedule-update-icaluid-booking";
+        const updatedICalUID = "UPDATED_CALENDAR_ICS_UID";
+        const { dateString } = await createRescheduleICalUIDScenario({
+          uid,
+          organizer,
+          withAttendee: true,
+          calendarConfig: { create: { uid: "NEW_EVENT_ID", iCalUID: "CREATED_CALENDAR_ICS_UID" }, update: { uid: "UPDATED_EVENT_ID", iCalUID: updatedICalUID } },
+        });
+        const createdBooking = await getNewBookingHandler()({
+          bookingData: getMockRequestDataForBooking({
+            data: {
+              eventTypeId: 1,
+              rescheduleUid: uid,
+              start: `${dateString}T06:00:00.000Z`,
+              end: `${dateString}T06:15:00.000Z`,
+              responses: { email: booker.email, name: booker.name, location: { optionValue: "+15551234567", value: "+15551234567" } },
+            },
+          }),
+        });
+        expect(createdBooking.iCalUID).toBe(updatedICalUID);
+        expect((await prismaMock.booking.findFirst({ where: { uid: createdBooking.uid } }))?.iCalUID).toBe(updatedICalUID);
+        expectSuccessfulBookingRescheduledEmails({ booker, organizer, emails, iCalUID: updatedICalUID });
+      },
+      timeout
+    );
+
+    test(
+      "should sync DB iCalUID and returned booking iCalUID when reschedule creates a new calendar event on host change",
+      async () => {
+        const booker = getBooker({ email: "booker@example.com", name: "Booker" });
+        const originalHost = getOrganizer({ name: "Original Host", email: "originalhost@example.com", id: 101, schedules: [TestData.schedules.IstMorningShift], credentials: [getGoogleCalendarCredential()], selectedCalendars: [TestData.selectedCalendars.google] });
+        const newHost = getOrganizer({ name: "New Host", email: "newhost@example.com", id: 102, schedules: [TestData.schedules.IstEveningShift], credentials: [getGoogleCalendarCredential()], selectedCalendars: [TestData.selectedCalendars.google] });
+        const uid = "reschedule-host-change-icaluid";
+        const recreatedICalUID = "RECREATED_CALENDAR_ICS_ID";
+        const { dateString, calendarMock } = await createRescheduleICalUIDScenario({
+          uid,
+          organizer: originalHost,
+          usersApartFromOrganizer: [newHost],
+          schedulingType: SchedulingType.ROUND_ROBIN,
+          apps: [TestData.apps["google-calendar"], TestData.apps["daily-video"]],
+          calendarConfig: { create: { uid: "NEW_EVENT_ID", iCalUID: recreatedICalUID }, update: { uid: "UPDATED_EVENT_ID" } },
+        });
+        mockSuccessfulVideoMeetingCreation({ metadataLookupKey: "dailyvideo" });
+        const createdBooking = await getNewBookingHandler()({
+          bookingData: getMockRequestDataForBooking({
+            data: { eventTypeId: 1, rescheduleUid: uid, start: `${dateString}T14:00:00.000Z`, end: `${dateString}T14:15:00.000Z`, responses: { email: booker.email, name: booker.name, location: { optionValue: "", value: BookingLocations.CalVideo } } },
+          }),
+        });
+        expect(calendarMock.createEventCalls).toHaveLength(1);
+        expect(createdBooking.iCalUID).toBe(recreatedICalUID);
+        expect((await prismaMock.booking.findFirst({ where: { uid: createdBooking.uid } }))?.iCalUID).toBe(recreatedICalUID);
+      },
+      timeout
+    );
   });
 });

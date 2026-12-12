@@ -31,6 +31,7 @@ export async function handleConfirmation(args: {
     startTime: Date;
     id: number;
     uid: string;
+    iCalUID?: string | null;
     eventType: {
       currency: string;
       description: string | null;
@@ -186,6 +187,9 @@ export async function handleConfirmation(args: {
         },
         data: {
           status: BookingStatus.ACCEPTED,
+          ...(evt.iCalUID && (scheduleResult.referencesToCreate.length > 0 || evt.iCalUID !== booking.iCalUID)
+            ? { iCalUID: evt.iCalUID }
+            : {}),
           references: {
             create: scheduleResult.referencesToCreate,
           },
@@ -251,6 +255,8 @@ export async function handleConfirmation(args: {
       },
       data: {
         status: BookingStatus.ACCEPTED,
+        // Keep booking.iCalUID synced if the calendar provider assigned or updated it on event creation
+        ...(evt.iCalUID && evt.iCalUID !== booking.iCalUID ? { iCalUID: evt.iCalUID } : {}),
         references: {
           create: scheduleResult.referencesToCreate,
         },

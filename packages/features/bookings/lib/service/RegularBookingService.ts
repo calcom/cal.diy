@@ -2018,10 +2018,16 @@ async function handler(
       }
 
       const calendarResult = results.find((result) => result.type.includes("_calendar"));
-
-      evt.iCalUID = Array.isArray(calendarResult?.updatedEvent)
+      const calendarICalUID = Array.isArray(calendarResult?.updatedEvent)
         ? calendarResult?.updatedEvent[0]?.iCalUID
-        : calendarResult?.updatedEvent?.iCalUID || undefined;
+        : calendarResult?.updatedEvent?.iCalUID;
+
+      evt.iCalUID =
+        calendarResult?.iCalUID ||
+        calendarResult?.createdEvent?.iCalUID ||
+        calendarICalUID ||
+        evt.iCalUID ||
+        undefined;
     }
 
     evt.appsStatus = handleAppsStatus(results, booking, reqAppsStatus);
@@ -2034,7 +2040,7 @@ async function handler(
           eventType,
           additionalInformation: metadata,
           additionalNotes,
-          iCalUID,
+          iCalUID: evt.iCalUID || iCalUID,
           originalRescheduledBooking,
           rescheduleReason,
           isRescheduledByBooker: reqBody.rescheduledBy === bookerEmail,
@@ -2138,15 +2144,17 @@ async function handler(
           videoCallUrl;
 
         if (!isDryRun && evt.iCalUID !== booking.iCalUID) {
+          const syncedICalUID = evt.iCalUID || booking.iCalUID;
           // The eventManager could change the iCalUID. At this point we can update the DB record
           await deps.prismaClient.booking.update({
             where: {
               id: booking.id,
             },
             data: {
-              iCalUID: evt.iCalUID || booking.iCalUID,
+              iCalUID: syncedICalUID,
             },
           });
+          booking.iCalUID = syncedICalUID;
         }
       }
     }
@@ -2445,12 +2453,14 @@ async function handler(
 
   try {
     if (!isDryRun) {
+      const shouldSyncICalUID = Boolean(isConfirmedByDefault && evt.iCalUID && evt.iCalUID !== booking.iCalUID);
       await deps.prismaClient.booking.update({
         where: {
           uid: booking.uid,
         },
         data: {
           location: evt.location,
+          ...(shouldSyncICalUID ? { iCalUID: evt.iCalUID } : {}),
           metadata: { ...(typeof booking.metadata === "object" && booking.metadata), ...metadata },
           references: {
             createMany: {
@@ -2459,6 +2469,9 @@ async function handler(
           },
         },
       });
+      if (shouldSyncICalUID && evt.iCalUID) {
+        booking.iCalUID = evt.iCalUID;
+      }
     }
   } catch (error) {
     tracingLogger.error("Error while creating booking references", JSON.stringify({ error }));

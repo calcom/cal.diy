@@ -139,6 +139,7 @@ export const confirmHandler = async ({ ctx, input }: ConfirmOptions) => {
       },
       id: true,
       uid: true,
+      iCalUID: true,
       payment: true,
       destinationCalendar: true,
       paid: true,
@@ -256,6 +257,7 @@ export const confirmHandler = async ({ ctx, input }: ConfirmOptions) => {
     attendees: attendeesList,
     location: booking.location ?? "",
     uid: booking.uid,
+    iCalUID: booking.iCalUID || undefined,
     destinationCalendar: booking.destinationCalendar
       ? [booking.destinationCalendar]
       : booking.user?.destinationCalendar

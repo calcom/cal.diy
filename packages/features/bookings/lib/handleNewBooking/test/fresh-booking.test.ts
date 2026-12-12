@@ -1014,6 +1014,70 @@ describe("handleNewBooking", () => {
         },
         timeout
       );
+
+      test(
+        "should preserve returned iCalUID across multiple calendar integrations when a subsequent calendar omits iCalUID",
+        async () => {
+          const organizer = getOrganizer({
+            name: "Organizer",
+            email: "organizer@example.com",
+            id: 101,
+            schedules: [TestData.schedules.IstWorkHours],
+            credentials: [getGoogleCalendarCredential(), getAppleCalendarCredential()],
+            selectedCalendars: [TestData.selectedCalendars.google],
+          });
+          await createBookingScenario(
+            getScenarioData({ eventTypes: [{ id: 1, slotInterval: 30, length: 30, users: [{ id: 101 }] }], organizer, apps: [TestData.apps["google-calendar"]] })
+          );
+          await mockCalendarToHaveNoBusySlots("googlecalendar", {
+            create: { id: "GOOGLE_EVENT_ID", iCalUID: "MOCKED_GOOGLE_CALENDAR_ICS_ID" },
+          });
+          await mockCalendarToHaveNoBusySlots("applecalendar", { create: { id: "APPLE_EVENT_ID", iCalUID: undefined } });
+
+          const { credentialForCalendarServiceSelect } = await import("@calcom/prisma/selects/credential");
+          const creds = await prismaMock.credential.findMany({ where: { userId: organizer.id }, select: credentialForCalendarServiceSelect });
+          const googleCred = creds.find((cred) => cred.type === "google_calendar");
+          const appleCred = creds.find((cred) => cred.type === "apple_calendar");
+          if (!googleCred || !appleCred) throw new Error("Missing seeded calendar credentials");
+
+          const { getTranslation } = await import("@calcom/i18n/server");
+          const translate = await getTranslation("en", "common");
+          const EventManager = (await import("../../EventManager")).default;
+          const eventManager = new EventManager({ credentials: [googleCred, appleCred], destinationCalendar: null }, {});
+          const destCal = (id: number, integration: string, externalId: string, credentialId: number) => ({
+            id,
+            integration,
+            externalId,
+            primaryEmail: externalId,
+            userId: organizer.id,
+            eventTypeId: null,
+            credentialId,
+            createdAt: null,
+            updatedAt: null,
+            delegationCredentialId: null,
+            customCalendarReminder: null,
+          });
+          const { dateString: plus1 } = getDate({ dateIncrement: 1 });
+          const evt = {
+            type: "30min",
+            title: "Multi Calendar Meeting",
+            startTime: `${plus1}T05:00:00.000Z`,
+            endTime: `${plus1}T05:30:00.000Z`,
+            uid: "multi-cal-uid",
+            iCalUID: undefined,
+            organizer: { id: organizer.id, name: organizer.name ?? "Organizer", email: organizer.email, timeZone: "UTC", language: { translate, locale: "en" } },
+            attendees: [{ name: "Booker", email: "booker@example.com", timeZone: "UTC", language: { translate, locale: "en" } }],
+            destinationCalendar: [
+              destCal(1, "google_calendar", "organizer@google-calendar.com", googleCred.id),
+              destCal(2, "apple_calendar", "organizer@apple-calendar.com", appleCred.id),
+            ],
+          };
+
+          await eventManager.create(evt);
+          expect(evt.iCalUID).toBe("MOCKED_GOOGLE_CALENDAR_ICS_ID");
+        },
+        timeout
+      );
     });
 
     describe("Event's first location should be used when location is unspecied", () => {
@@ -3438,6 +3502,78 @@ describe("handleNewBooking", () => {
             subscriberUrl,
             paidEvent: true,
             eventType: scenarioData.eventTypes[0],
+          });
+        },
+        timeout
+      );
+      test(
+        "should pass booking iCalUID to calendar event creation and sync calendar-returned iCalUID on payment success",
+        async ({ emails }) => {
+          const handleNewBooking = getNewBookingHandler();
+          const booker = getBooker({ email: "booker@example.com", name: "Booker" });
+          const organizer = getOrganizer({
+            name: "Organizer",
+            email: "organizer@example.com",
+            id: 101,
+            schedules: [TestData.schedules.IstWorkHours],
+            credentials: [getGoogleCalendarCredential(), getStripeAppCredential()],
+            selectedCalendars: [TestData.selectedCalendars.google],
+          });
+          await createBookingScenario(
+            getScenarioData({
+              eventTypes: [
+                {
+                  id: 1,
+                  slotInterval: 30,
+                  length: 30,
+                  price: 100,
+                  requiresConfirmation: false,
+                  metadata: { apps: { stripe: { price: 100, enabled: true, currency: "usd" } } },
+                  users: [{ id: 101 }],
+                },
+              ],
+              organizer,
+              apps: [TestData.apps["google-calendar"], TestData.apps["daily-video"], TestData.apps["stripe-payment"]],
+            })
+          );
+          mockSuccessfulVideoMeetingCreation({ metadataLookupKey: "dailyvideo" });
+          const { externalId } = mockPaymentApp({ metadataLookupKey: "stripe", appStoreLookupKey: "stripepayment" });
+          const calendarMock = await mockCalendarToHaveNoBusySlots("googlecalendar", {
+            create: { id: "MOCKED_GOOGLE_CALENDAR_EVENT_ID", iCalUID: "MOCKED_GOOGLE_CALENDAR_ICS_ID" },
+          });
+
+          const createdBooking = await handleNewBooking({
+            bookingData: getMockRequestDataForBooking({
+              data: {
+                eventTypeId: 1,
+                responses: {
+                  email: booker.email,
+                  name: booker.name,
+                  location: { optionValue: "", value: BookingLocations.CalVideo },
+                },
+              },
+            }),
+          });
+
+          resetTestEmails();
+          const { webhookResponse } = await mockPaymentSuccessWebhookFromStripe({ externalId });
+
+          expect(webhookResponse?.statusCode).toBe(200);
+          expect(calendarMock.createEventCalls).toHaveLength(1);
+          expect(calendarMock.createEventCalls[0].args.calEvent.iCalUID).toBe(createdBooking.iCalUID);
+          await expectBookingToBeInDatabase({
+            description: "",
+            uid: createdBooking.uid!,
+            eventTypeId: 1,
+            status: BookingStatus.ACCEPTED,
+            iCalUID: "MOCKED_GOOGLE_CALENDAR_ICS_ID",
+          });
+          expectSuccessfulBookingCreationEmails({
+            booking: { uid: createdBooking.uid!, urlOrigin: WEBAPP_URL },
+            booker,
+            organizer,
+            emails,
+            iCalUID: "MOCKED_GOOGLE_CALENDAR_ICS_ID",
           });
         },
         timeout
