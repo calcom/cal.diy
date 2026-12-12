@@ -393,7 +393,8 @@ export default class EventManager {
       }
       const isCalendarType = isCalendarResult(result);
       if (isCalendarType) {
-        evt.iCalUID = result.iCalUID || event.iCalUID || undefined;
+        // Preserve an earlier calendar integration's returned iCalUID if a subsequent calendar omits one
+        evt.iCalUID = result.iCalUID || evt.iCalUID || event.iCalUID || undefined;
         thirdPartyRecurringEventId = result.createdEvent?.thirdPartyRecurringEventId;
       }
 
