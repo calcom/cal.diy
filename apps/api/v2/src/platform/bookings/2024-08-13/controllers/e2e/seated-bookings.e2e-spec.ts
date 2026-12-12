@@ -972,9 +972,9 @@ describe("Bookings Endpoints 2024-08-13", () => {
       });
 
       describe("cancel seated booking as host", () => {
-        it("should book an event type with seats", async () => {
+        it("should let another attendee rebook the same slot after the last seat is cancelled", async () => {
           const body: CreateBookingInput_2024_08_13 = {
-            start: new Date(Date.UTC(2030, 0, 8, 14, 0, 0)).toISOString(),
+            start: createdSeatedBooking.start,
             eventTypeId: seatedEventTypeId,
             attendee: {
               name: nameAttendeeOne,
@@ -1007,6 +1007,7 @@ describe("Bookings Endpoints 2024-08-13", () => {
                 const seatUid = data.seatUid;
                 expect(data.id).toBeDefined();
                 expect(data.uid).toBeDefined();
+                expect(data.uid).not.toEqual(createdSeatedBooking.uid);
                 expect(data.hosts[0].id).toEqual(user.id);
                 expect(data.status).toEqual("accepted");
                 expect(data.start).toEqual(body.start);
