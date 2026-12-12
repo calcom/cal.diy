@@ -1,4 +1,9 @@
-import { CAL_API_VERSION_HEADER, SUCCESS_STATUS, VERSION_2024_08_13 } from "@calcom/platform-constants";
+import {
+  CAL_API_VERSION_HEADER,
+  SUCCESS_STATUS,
+  VERSION_2024_08_13,
+  VERSION_2024_09_04,
+} from "@calcom/platform-constants";
 import type {
   CancelBookingInput_2024_08_13,
   CancelSeatedBookingInput_2024_08_13,
@@ -24,14 +29,15 @@ import { UserRepositoryFixture } from "test/fixtures/repository/users.repository
 import { randomString } from "test/utils/randomString";
 import { AppModule } from "@/app.module";
 import { bootstrap } from "@/bootstrap";
+import { PermissionsGuard } from "@/modules/auth/guards/permissions/permissions.guard";
+import { PrismaModule } from "@/modules/prisma/prisma.module";
+import { PrismaWriteService } from "@/modules/prisma/prisma-write.service";
+import { UsersModule } from "@/modules/users/users.module";
 import { CreateBookingOutput_2024_08_13 } from "@/platform/bookings/2024-08-13/outputs/create-booking.output";
 import { RescheduleBookingOutput_2024_08_13 } from "@/platform/bookings/2024-08-13/outputs/reschedule-booking.output";
 import { CreateScheduleInput_2024_04_15 } from "@/platform/schedules/schedules_2024_04_15/inputs/create-schedule.input";
 import { SchedulesModule_2024_04_15 } from "@/platform/schedules/schedules_2024_04_15/schedules.module";
 import { SchedulesService_2024_04_15 } from "@/platform/schedules/schedules_2024_04_15/services/schedules.service";
-import { PermissionsGuard } from "@/modules/auth/guards/permissions/permissions.guard";
-import { PrismaModule } from "@/modules/prisma/prisma.module";
-import { UsersModule } from "@/modules/users/users.module";
 
 describe("Bookings Endpoints 2024-08-13", () => {
   describe("Seated bookings", () => {
@@ -45,6 +51,7 @@ describe("Bookings Endpoints 2024-08-13", () => {
     let teamRepositoryFixture: TeamRepositoryFixture;
     let apiKeysRepositoryFixture: ApiKeysRepositoryFixture;
     let bookingSeatRepositoryFixture: BookingSeatRepositoryFixture;
+    let prismaWrite: PrismaWriteService;
 
     const userEmail = `seated-bookings-user-${randomString()}@api.com`;
     let user: User;
@@ -81,6 +88,7 @@ describe("Bookings Endpoints 2024-08-13", () => {
       apiKeysRepositoryFixture = new ApiKeysRepositoryFixture(moduleRef);
       schedulesService = moduleRef.get<SchedulesService_2024_04_15>(SchedulesService_2024_04_15);
       bookingSeatRepositoryFixture = new BookingSeatRepositoryFixture(moduleRef);
+      prismaWrite = moduleRef.get(PrismaWriteService);
 
       organization = await teamRepositoryFixture.create({
         name: `seated-bookings-organization-${randomString()}`,
@@ -104,7 +112,8 @@ describe("Bookings Endpoints 2024-08-13", () => {
           title: `seated-bookings-2024-08-13-event-type-${randomString()}`,
           slug: seatedEventSlug,
           length: 60,
-          seatsPerTimeSlot: 5,
+          slotInterval: 30,
+          seatsPerTimeSlot: 6,
           seatsShowAttendees: true,
           seatsShowAvailabilityCount: true,
           locations: [{ type: "inPerson", address: "via 10, rome, italy" }],
@@ -559,6 +568,28 @@ describe("Bookings Endpoints 2024-08-13", () => {
       );
     });
 
+    it("should require a seatUid for an existing seated booking after seats are disabled", async () => {
+      await prismaWrite.prisma.eventType.update({
+        where: { id: seatedEventTypeId },
+        data: { seatsPerTimeSlot: null },
+      });
+
+      try {
+        const response = await request(app.getHttpServer())
+          .post(`/v2/bookings/${createdSeatedBooking.uid}/reschedule`)
+          .send({ start: new Date(Date.UTC(2030, 0, 8, 15)).toISOString() })
+          .set(CAL_API_VERSION_HEADER, VERSION_2024_08_13)
+          .expect(400);
+
+        expect(response.body.error.message).toContain("you have to provide seatUid");
+      } finally {
+        await prismaWrite.prisma.eventType.update({
+          where: { id: seatedEventTypeId },
+          data: { seatsPerTimeSlot: 6 },
+        });
+      }
+    });
+
     it("should reschedule seated booking", async () => {
       const body: RescheduleSeatedBookingInput_2024_08_13 = {
         start: new Date(Date.UTC(2030, 0, 8, 15, 0, 0)).toISOString(),
@@ -971,10 +1002,26 @@ describe("Bookings Endpoints 2024-08-13", () => {
         });
       });
 
+      it("should list all six seats as available after the last attendee cancels", async () => {
+        const day = createdSeatedBooking.start.slice(0, 10);
+        const response = await request(app.getHttpServer())
+          .get("/v2/slots")
+          .query({ eventTypeId: seatedEventTypeId, start: day, end: day })
+          .set(CAL_API_VERSION_HEADER, VERSION_2024_09_04)
+          .expect(200);
+
+        expect(response.body.data[day]).toContainEqual({
+          start: createdSeatedBooking.start,
+          seatsBooked: 0,
+          seatsRemaining: 6,
+          seatsTotal: 6,
+        });
+      });
+
       describe("cancel seated booking as host", () => {
-        it("should book an event type with seats", async () => {
+        it("should let another attendee rebook the same slot after the last seat is cancelled", async () => {
           const body: CreateBookingInput_2024_08_13 = {
-            start: new Date(Date.UTC(2030, 0, 8, 14, 0, 0)).toISOString(),
+            start: createdSeatedBooking.start,
             eventTypeId: seatedEventTypeId,
             attendee: {
               name: nameAttendeeOne,
@@ -1007,6 +1054,7 @@ describe("Bookings Endpoints 2024-08-13", () => {
                 const seatUid = data.seatUid;
                 expect(data.id).toBeDefined();
                 expect(data.uid).toBeDefined();
+                expect(data.uid).not.toEqual(createdSeatedBooking.uid);
                 expect(data.hosts[0].id).toEqual(user.id);
                 expect(data.status).toEqual("accepted");
                 expect(data.start).toEqual(body.start);
