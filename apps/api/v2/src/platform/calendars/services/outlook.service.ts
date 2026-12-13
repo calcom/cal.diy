@@ -9,7 +9,6 @@ import { BadRequestException, UnauthorizedException } from "@nestjs/common";
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Request } from "express";
-import { stringify } from "querystring";
 import { z } from "zod";
 
 import {
@@ -78,7 +77,7 @@ export class OutlookService implements OAuthCalendarApp {
       state: JSON.stringify(state),
     };
 
-    const query = stringify(params);
+    const query = new URLSearchParams(params).toString();
 
     const url = `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${query}`;
 
