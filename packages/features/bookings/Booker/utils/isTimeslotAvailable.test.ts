@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import type { QuickAvailabilityCheck } from "../types";
 import { isTimeSlotAvailable } from "./isTimeslotAvailable";
 
@@ -10,7 +9,8 @@ describe("isTimeSlotAvailable", () => {
     const quickAvailabilityChecks: QuickAvailabilityCheck[] = [
       {
         utcStartIso: slotToCheckInIso,
-        status: "unavailable",
+        utcEndIso: "2024-02-08T11:00:00.000Z",
+        status: "reserved",
       },
     ];
 
@@ -57,7 +57,37 @@ describe("isTimeSlotAvailable", () => {
     expect(result).toBe(false);
   });
 
+  it("keeps the slot available when an ISO-shaped selection cannot be parsed", () => {
+    const result = isTimeSlotAvailable({
+      scheduleData: { slots: {} },
+      slotToCheckInIso: "2026-12-06T25:30:00Z",
+      quickAvailabilityChecks: [],
+    });
+
+    expect(result).toBe(true);
+  });
+
   describe("Different day due to timezone", () => {
+    it("finds a UTC+14 selection under the UTC-12 booker's date across New Year", () => {
+      const result = isTimeSlotAvailable({
+        scheduleData: { slots: { "2026-12-30": [{ time: "2026-12-31T10:30:00Z" }] } },
+        slotToCheckInIso: "2027-01-01T00:30:00+14:00",
+        quickAvailabilityChecks: [],
+      });
+
+      expect(result).toBe(true);
+    });
+
+    it("finds a UTC-12 selection under the UTC+14 booker's date across New Year", () => {
+      const result = isTimeSlotAvailable({
+        scheduleData: { slots: { "2027-01-02": [{ time: "2027-01-01T11:30:00Z" }] } },
+        slotToCheckInIso: "2026-12-31T23:30:00-12:00",
+        quickAvailabilityChecks: [],
+      });
+
+      expect(result).toBe(true);
+    });
+
     it("should correctly lookup on appropriate date when the day in which to show the slot is before the date in the ISO string", () => {
       const slotToCheckInIso1 = "2024-02-08T10:30:00.000Z";
       const dateToShowSlot1 = "2024-02-07";
@@ -167,6 +197,7 @@ describe("isTimeSlotAvailable", () => {
     const quickAvailabilityChecks: QuickAvailabilityCheck[] = [
       {
         utcStartIso: slotToCheckInIso,
+        utcEndIso: "2024-02-08T11:00:00.000Z",
         status: "available",
       },
     ];
