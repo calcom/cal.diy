@@ -1,39 +1,53 @@
 import { Logger } from "@nestjs/common";
 import { ApiProperty, ApiProperty as DocsProperty } from "@nestjs/swagger";
 import { plainToInstance } from "class-transformer";
-import { IsBoolean, IsOptional, IsString } from "class-validator";
 import type { ValidationOptions, ValidatorConstraintInterface } from "class-validator";
-import { registerDecorator, validate, ValidatorConstraint } from "class-validator";
-
 import {
-  PhoneFieldInput_2024_06_14,
+  IsBoolean,
+  IsOptional,
+  IsString,
+  registerDecorator,
+  ValidatorConstraint,
+  validate,
+} from "class-validator";
+import {
   AddressFieldInput_2024_06_14,
-  TextFieldInput_2024_06_14,
-  NumberFieldInput_2024_06_14,
-  TextAreaFieldInput_2024_06_14,
-  SelectFieldInput_2024_06_14,
-  MultiSelectFieldInput_2024_06_14,
-  MultiEmailFieldInput_2024_06_14,
-  CheckboxGroupFieldInput_2024_06_14,
-  RadioGroupFieldInput_2024_06_14,
   BooleanFieldInput_2024_06_14,
-  NameDefaultFieldInput_2024_06_14,
+  CheckboxGroupFieldInput_2024_06_14,
   EmailDefaultFieldInput_2024_06_14,
   GuestsDefaultFieldInput_2024_06_14,
+  MultiEmailFieldInput_2024_06_14,
+  MultiSelectFieldInput_2024_06_14,
+  NameDefaultFieldInput_2024_06_14,
   NotesDefaultFieldInput_2024_06_14,
+  NumberFieldInput_2024_06_14,
+  PhoneFieldInput_2024_06_14,
+  RadioGroupFieldInput_2024_06_14,
   RescheduleReasonDefaultFieldInput_2024_06_14,
-  TitleDefaultFieldInput_2024_06_14,
+  SelectFieldInput_2024_06_14,
   SplitNameDefaultFieldInput_2024_06_14,
+  TextAreaFieldInput_2024_06_14,
+  TextFieldInput_2024_06_14,
+  TitleDefaultFieldInput_2024_06_14,
   UrlFieldInput_2024_06_14,
-} from "../inputs";
+} from "../inputs/booking-fields.input";
+
+function DocsIsDefault(value: boolean): PropertyDecorator {
+  return DocsProperty({
+    type: Boolean,
+    // Nest Swagger 7 infers a number for a top-level boolean enum. Exclude the opposite value instead.
+    not: { enum: [!value] },
+    description: value
+      ? "This property is always true because it's a default field"
+      : "This property is always false because it's not default field but custom field",
+    example: value,
+    default: value,
+  });
+}
 
 export class NameDefaultFieldOutput_2024_06_14 extends NameDefaultFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always true because it's a default field",
-    example: true,
-    default: true,
-  })
+  @DocsIsDefault(true)
   isDefault = true;
 
   @IsString()
@@ -55,11 +69,7 @@ export class NameDefaultFieldOutput_2024_06_14 extends NameDefaultFieldInput_202
 
 export class SplitNameDefaultFieldOutput_2024_06_14 extends SplitNameDefaultFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always true because it's a default field",
-    example: true,
-    default: true,
-  })
+  @DocsIsDefault(true)
   isDefault = true;
 
   @IsString()
@@ -77,11 +87,7 @@ export class SplitNameDefaultFieldOutput_2024_06_14 extends SplitNameDefaultFiel
 
 export class EmailDefaultFieldOutput_2024_06_14 extends EmailDefaultFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always true because it's a default field",
-    example: true,
-    default: true,
-  })
+  @DocsIsDefault(true)
   isDefault = true;
 
   @IsString()
@@ -110,11 +116,7 @@ export class EmailDefaultFieldOutput_2024_06_14 extends EmailDefaultFieldInput_2
 
 export class LocationDefaultFieldOutput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always true because it's a default field",
-    example: true,
-    default: true,
-  })
+  @DocsIsDefault(true)
   isDefault = true;
 
   @IsString()
@@ -150,11 +152,7 @@ export class LocationDefaultFieldOutput_2024_06_14 {
 
 export class RescheduleReasonDefaultFieldOutput_2024_06_14 extends RescheduleReasonDefaultFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always true because it's a default field",
-    example: true,
-    default: true,
-  })
+  @DocsIsDefault(true)
   isDefault = true;
 
   @IsString()
@@ -203,11 +201,7 @@ export class RescheduleReasonDefaultFieldOutput_2024_06_14 extends RescheduleRea
 
 export class TitleDefaultFieldOutput_2024_06_14 extends TitleDefaultFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always true because it's a default field",
-    example: true,
-    default: true,
-  })
+  @DocsIsDefault(true)
   isDefault = true;
 
   @IsString()
@@ -256,11 +250,7 @@ export class TitleDefaultFieldOutput_2024_06_14 extends TitleDefaultFieldInput_2
 
 export class NotesDefaultFieldOutput_2024_06_14 extends NotesDefaultFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always true because it's a default field",
-    example: true,
-    default: true,
-  })
+  @DocsIsDefault(true)
   isDefault = true;
 
   @IsString()
@@ -309,11 +299,7 @@ export class NotesDefaultFieldOutput_2024_06_14 extends NotesDefaultFieldInput_2
 
 export class GuestsDefaultFieldOutput_2024_06_14 extends GuestsDefaultFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always true because it's a default field",
-    example: true,
-    default: true,
-  })
+  @DocsIsDefault(true)
   isDefault = true;
 
   @IsString()
@@ -362,11 +348,7 @@ export class GuestsDefaultFieldOutput_2024_06_14 extends GuestsDefaultFieldInput
 
 export class PhoneDefaultFieldOutput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always true because it's a default field",
-    example: true,
-    default: true,
-  })
+  @DocsIsDefault(true)
   isDefault = true;
 
   @IsString()
@@ -415,11 +397,7 @@ export class PhoneDefaultFieldOutput_2024_06_14 {
 
 export class PhoneFieldOutput_2024_06_14 extends PhoneFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always false because it's not default field but custom field",
-    example: false,
-    default: false,
-  })
+  @DocsIsDefault(false)
   isDefault = false;
 
   @IsBoolean()
@@ -432,11 +410,7 @@ export class PhoneFieldOutput_2024_06_14 extends PhoneFieldInput_2024_06_14 {
 
 export class AddressFieldOutput_2024_06_14 extends AddressFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always false because it's not default field but custom field",
-    example: false,
-    default: false,
-  })
+  @DocsIsDefault(false)
   isDefault = false;
 
   @IsBoolean()
@@ -449,11 +423,7 @@ export class AddressFieldOutput_2024_06_14 extends AddressFieldInput_2024_06_14 
 
 export class TextFieldOutput_2024_06_14 extends TextFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always false because it's not default field but custom field",
-    example: false,
-    default: false,
-  })
+  @DocsIsDefault(false)
   isDefault = false;
 
   @IsBoolean()
@@ -466,11 +436,7 @@ export class TextFieldOutput_2024_06_14 extends TextFieldInput_2024_06_14 {
 
 export class UrlFieldOutput_2024_06_14 extends UrlFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always false because it's not default field but custom field",
-    example: false,
-    default: false,
-  })
+  @DocsIsDefault(false)
   isDefault = false;
 
   @IsBoolean()
@@ -483,11 +449,7 @@ export class UrlFieldOutput_2024_06_14 extends UrlFieldInput_2024_06_14 {
 
 export class NumberFieldOutput_2024_06_14 extends NumberFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always false because it's not default field but custom field",
-    example: false,
-    default: false,
-  })
+  @DocsIsDefault(false)
   isDefault = false;
 
   @IsBoolean()
@@ -500,11 +462,7 @@ export class NumberFieldOutput_2024_06_14 extends NumberFieldInput_2024_06_14 {
 
 export class TextAreaFieldOutput_2024_06_14 extends TextAreaFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always false because it's not default field but custom field",
-    example: false,
-    default: false,
-  })
+  @DocsIsDefault(false)
   isDefault = false;
 
   @IsBoolean()
@@ -517,11 +475,7 @@ export class TextAreaFieldOutput_2024_06_14 extends TextAreaFieldInput_2024_06_1
 
 export class SelectFieldOutput_2024_06_14 extends SelectFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always false because it's not default field but custom field",
-    example: false,
-    default: false,
-  })
+  @DocsIsDefault(false)
   isDefault = false;
 
   @IsBoolean()
@@ -534,11 +488,7 @@ export class SelectFieldOutput_2024_06_14 extends SelectFieldInput_2024_06_14 {
 
 export class MultiSelectFieldOutput_2024_06_14 extends MultiSelectFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always false because it's not default field but custom field",
-    example: false,
-    default: false,
-  })
+  @DocsIsDefault(false)
   isDefault = false;
 
   @IsBoolean()
@@ -551,11 +501,7 @@ export class MultiSelectFieldOutput_2024_06_14 extends MultiSelectFieldInput_202
 
 export class MultiEmailFieldOutput_2024_06_14 extends MultiEmailFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always false because it's not default field but custom field",
-    example: false,
-    default: false,
-  })
+  @DocsIsDefault(false)
   isDefault = false;
 
   @IsBoolean()
@@ -568,11 +514,7 @@ export class MultiEmailFieldOutput_2024_06_14 extends MultiEmailFieldInput_2024_
 
 export class CheckboxGroupFieldOutput_2024_06_14 extends CheckboxGroupFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always false because it's not default field but custom field",
-    example: false,
-    default: false,
-  })
+  @DocsIsDefault(false)
   isDefault = false;
 
   @IsBoolean()
@@ -585,11 +527,7 @@ export class CheckboxGroupFieldOutput_2024_06_14 extends CheckboxGroupFieldInput
 
 export class RadioGroupFieldOutput_2024_06_14 extends RadioGroupFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always false because it's not default field but custom field",
-    example: false,
-    default: false,
-  })
+  @DocsIsDefault(false)
   isDefault = false;
 
   @IsBoolean()
@@ -602,11 +540,7 @@ export class RadioGroupFieldOutput_2024_06_14 extends RadioGroupFieldInput_2024_
 
 export class BooleanFieldOutput_2024_06_14 extends BooleanFieldInput_2024_06_14 {
   @IsBoolean()
-  @DocsProperty({
-    description: "This property is always false because it's not default field but custom field",
-    example: false,
-    default: false,
-  })
+  @DocsIsDefault(false)
   isDefault = false;
 
   @IsBoolean()
@@ -767,7 +701,7 @@ class OutputBookingFieldValidator_2024_06_14 implements ValidatorConstraintInter
 
 export function ValidateOutputBookingFields_2024_06_14(validationOptions?: ValidationOptions) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return function (object: any, propertyName: string) {
+  return (object: any, propertyName: string) => {
     registerDecorator({
       name: "ValidateOutputBookingFields",
       target: object.constructor,
