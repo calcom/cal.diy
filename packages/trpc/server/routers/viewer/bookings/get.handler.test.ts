@@ -113,6 +113,7 @@ describe("getBookings - stub PermissionCheckService behavior", () => {
     },
     booking: {
       findUnique: vi.fn(),
+      findMany: vi.fn(),
       groupBy: vi.fn(),
     },
     $queryRaw: vi.fn().mockResolvedValue([]),
@@ -272,5 +273,54 @@ describe("getBookings - stub PermissionCheckService behavior", () => {
     });
 
     expect(mockKysely._mockQueryBuilder.distinct).toHaveBeenCalled();
+  });
+
+  it("should fetch reschedulers for all rescheduled bookings in a single query", async () => {
+    const makeBooking = (id: number, fromReschedule: string | null) => ({
+      id,
+      uid: `booking-${id}`,
+      fromReschedule,
+      startTime: new Date("2026-01-01T10:00:00Z"),
+      endTime: new Date("2026-01-01T10:30:00Z"),
+      attendees: [],
+      seatsReferences: [],
+      user: { id: 1 },
+      eventType: null,
+    });
+
+    (mockKysely as unknown as { executeQuery: ReturnType<typeof vi.fn> }).executeQuery.mockResolvedValue({
+      rows: [{ id: 1 }, { id: 2 }, { id: 3 }],
+    });
+    mockKysely._mockQueryBuilder.execute.mockResolvedValueOnce([
+      makeBooking(1, "original-a"),
+      makeBooking(2, "original-a"),
+      makeBooking(3, null),
+    ]);
+    mockPrisma.booking.groupBy = vi.fn().mockResolvedValue([]);
+    mockPrisma.booking.findMany = vi
+      .fn()
+      .mockResolvedValue([{ uid: "original-a", rescheduledBy: "organizer@example.com" }]);
+
+    const result = await getBookings({
+      user: mockUser,
+      prisma: mockPrisma,
+      kysely: mockKysely as unknown as Kysely<DB>,
+      bookingListingByStatus: ["upcoming"],
+      filters: {},
+      take: 10,
+      skip: 0,
+    });
+
+    expect(mockPrisma.booking.findMany).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.booking.findMany).toHaveBeenCalledWith({
+      where: { uid: { in: ["original-a"] } },
+      select: { uid: true, rescheduledBy: true },
+    });
+    expect(mockPrisma.booking.findUnique).not.toHaveBeenCalled();
+    expect(result.bookings.map((booking) => booking.rescheduler)).toEqual([
+      "organizer@example.com",
+      "organizer@example.com",
+      null,
+    ]);
   });
 });
