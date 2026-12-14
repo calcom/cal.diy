@@ -77,9 +77,11 @@ export const isTimeSlotAvailable = ({
   slotToCheckInIso: SlotInIsoFormat;
   quickAvailabilityChecks: QuickAvailabilityCheck[];
 }) => {
-  const isUnavailableAsPerQuickCheck = quickAvailabilityChecks?.some(
-    (slot) => slot.utcStartIso === slotToCheckInIso && slot.status !== "available"
-  );
+  const isUnavailableAsPerQuickCheck =
+    quickAvailabilityChecks &&
+    quickAvailabilityChecks.some(
+      (slot) => slot.utcStartIso === slotToCheckInIso && slot.status !== "available"
+    );
 
   if (isUnavailableAsPerQuickCheck) return false;
 

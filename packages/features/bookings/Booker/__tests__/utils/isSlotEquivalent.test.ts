@@ -32,6 +32,12 @@ describe("isSlotEquivalent", () => {
     expect(isSlotEquivalent({ slotTimeInIso, slotToCheckInIso })).toBe(true);
   });
 
+  it("distinguishes adjacent UTC minutes one second apart across offsets", () => {
+    const slotTimeInIso = "2026-12-06T10:30:59Z";
+    const slotToCheckInIso = "2026-12-06T16:01:00+05:30";
+    expect(isSlotEquivalent({ slotTimeInIso, slotToCheckInIso })).toBe(false);
+  });
+
   it("should return false for different minutes", () => {
     const slotTimeInIso = "2024-02-08T10:30:00.000Z";
     const slotToCheckInIso = "2024-02-08T10:31:00.000Z";
