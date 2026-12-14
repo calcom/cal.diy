@@ -31,6 +31,7 @@ describe("whatsapp location link validation", () => {
     ["a number that is too long", "https://wa.me/1234567890123456"],
     ["an unrelated host that merely resembles wa.me", "https://waXme/4712345678"],
     ["extra path segments", "https://wa.me/4712345678/anything"],
+    ["a trailing newline", "https://wa.me/4712345678\n"],
     ["wa.me only inside a fragment of another host", "https://evil.example/#https://wa.me/4712345678"],
   ])("rejects %s", (_label, link) => {
     expect(linkPattern.test(link)).toBe(false);
