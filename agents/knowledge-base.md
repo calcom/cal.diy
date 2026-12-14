@@ -77,7 +77,7 @@ Check if existing functions can be extended before creating new implementations.
 
 ### Calendar Cache System
 
-The calendar cache system follows specific patterns in `packages/features/calendar-cache-sql`. When implementing provider-specific calendar cache services (like for Outlook/Office365), place the provider-specific code in the corresponding provider directory (e.g., `packages/app-store/office365calendar`).
+The calendar cache and sync system lives in `packages/features/calendar-subscription`. The cache code is in `lib/cache/`, and each provider has an adapter in `adapters/` (e.g., `Office365CalendarSubscription.adapter.ts`). See the README in that directory.
 
 ### API Documentation
 
@@ -85,10 +85,3 @@ The OpenAPI specification at `docs/api-reference/v2/openapi.json` is auto-genera
 
 To make persistent changes to API documentation, use NestJS decorators (`@ApiQuery`, `@ApiOperation`, etc.) in the controller files at `apps/api/v2/src/modules/*/controllers/*.controller.ts`.
 
-### Workflows vs Webhooks
-
-Workflows and webhooks are two completely separate features in Cal.diy with different implementations and file structures:
-- Workflow constants: `packages/features/ee/workflows/lib/constants.ts`
-- NOT in the webhooks directory
-
-When working on workflow triggers, do not reference or use webhook trigger implementations - they are distinct systems.
