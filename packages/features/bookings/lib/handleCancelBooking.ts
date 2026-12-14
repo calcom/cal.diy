@@ -508,7 +508,7 @@ async function handler(input: CancelBookingInput, dependencies?: Dependencies) {
     if (!platformClientId || (platformClientId && arePlatformEmailsEnabled))
       await sendCancelledEmailsAndSMS(
         evt,
-        { eventName: bookingToDelete?.eventType?.eventName },
+        { eventName: bookingToDelete?.eventType?.eventName, eventType: bookingToDelete?.eventType?.title },
         bookingToDelete?.eventType?.metadata as EventTypeMetadata
       );
   } catch (error) {
