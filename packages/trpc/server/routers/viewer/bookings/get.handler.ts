@@ -744,6 +744,21 @@ export async function getBookings({
     });
   };
 
+  // Fetch who rescheduled each original booking in a single query instead of one query per booking
+  const fromRescheduleUids = Array.from(
+    new Set(plainBookings.map((booking) => booking.fromReschedule).filter((uid): uid is string => !!uid))
+  );
+  const rescheduledByByUid = new Map<string, string | null>();
+  if (fromRescheduleUids.length > 0) {
+    const rescheduledBookings = await prisma.booking.findMany({
+      where: { uid: { in: fromRescheduleUids } },
+      select: { uid: true, rescheduledBy: true },
+    });
+    for (const rescheduledBooking of rescheduledBookings) {
+      rescheduledByByUid.set(rescheduledBooking.uid, rescheduledBooking.rescheduledBy);
+    }
+  }
+
   const bookings = await Promise.all(
     plainBookings.map(async (booking) => {
       // If seats are enabled, the event is not set to show attendees, and the current user is not the host, filter out attendees who are not the current user
@@ -755,19 +770,9 @@ export async function getBookings({
         booking.attendees = booking.attendees.filter((attendee) => attendee.email === user.email);
       }
 
-      let rescheduler = null;
+      let rescheduler: string | null = null;
       if (booking.fromReschedule) {
-        const rescheduledBooking = await prisma.booking.findUnique({
-          where: {
-            uid: booking.fromReschedule,
-          },
-          select: {
-            rescheduledBy: true,
-          },
-        });
-        if (rescheduledBooking) {
-          rescheduler = rescheduledBooking.rescheduledBy;
-        }
+        rescheduler = rescheduledByByUid.get(booking.fromReschedule) ?? null;
       }
 
       return {
