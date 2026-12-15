@@ -1,6 +1,12 @@
 import { expect, beforeEach, afterEach, it, vi, describe } from "vitest";
 
-import { addTimezonesToDropdown, handleOptionLabel, filterBySearchText } from "@calcom/lib/timezone";
+import {
+  addTimezonesToDropdown,
+  handleOptionLabel,
+  filterBySearchText,
+  toIanaTimezone,
+  toTimezoneSelectValue,
+} from "@calcom/lib/timezone";
 
 const timezonesFixture = [
   { label: "San Francisco", timezone: "America/Argentina/Cordoba" },
@@ -105,5 +111,23 @@ describe("getTimezone", () => {
     expect(handleOptionLabel(option, [])).toMatchInlineSnapshot(`"America/Los Angeles GMT -8:00"`);
     vi.setSystemTime(new Date("2020-06-01"));
     expect(handleOptionLabel(option, [])).toMatchInlineSnapshot(`"America/Los Angeles GMT -7:00"`);
+  });
+
+  it("should label UTC with its IANA id rather than spacetime's casing", () => {
+    expect(handleOptionLabel({ ...option, value: "Utc", label: "(GMT+0:00) UTC" }, [])).toBe("UTC GMT +0:00");
+  });
+});
+
+describe("timezone select value translation", () => {
+  it("should map spacetime's title-cased names back to IANA ids", () => {
+    expect(toIanaTimezone("Utc")).toBe("UTC");
+    expect(toIanaTimezone("America/Port_Of_Spain")).toBe("America/Port_of_Spain");
+    expect(toIanaTimezone("Europe/London")).toBe("Europe/London");
+  });
+
+  it("should map IANA ids to the values the select options use", () => {
+    expect(toTimezoneSelectValue("UTC")).toBe("Utc");
+    expect(toTimezoneSelectValue("Africa/Dar_es_Salaam")).toBe("Africa/Dar_Es_Salaam");
+    expect(toTimezoneSelectValue("Europe/London")).toBe("Europe/London");
   });
 });

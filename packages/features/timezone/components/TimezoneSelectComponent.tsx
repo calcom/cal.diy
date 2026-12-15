@@ -1,7 +1,13 @@
 "use client";
 
 import type { Timezones } from "@calcom/lib/timezone";
-import { addTimezonesToDropdown, filterBySearchText, handleOptionLabel } from "@calcom/lib/timezone";
+import {
+  addTimezonesToDropdown,
+  filterBySearchText,
+  handleOptionLabel,
+  toIanaTimezone,
+  toTimezoneSelectValue,
+} from "@calcom/lib/timezone";
 import classNames from "@calcom/ui/classNames";
 import { getReactSelectProps, inputStyles } from "@calcom/ui/components/form";
 import { useCallback, useMemo, useState } from "react";
@@ -69,20 +75,15 @@ export function TimezoneSelectComponent({
         return;
       }
 
-      const corrections: Record<string, string> = {
-        "America/Port_Of_Spain": "America/Port_of_Spain",
-        "Africa/Porto-novo": "Africa/Porto-Novo",
-        "Africa/Dar_Es_Salaam": "Africa/Dar_es_Salaam",
-      };
-
-      const correctedValue = corrections[selectedOption.value] || selectedOption.value;
-      props.onChange({ ...selectedOption, value: correctedValue });
+      props.onChange({ ...selectedOption, value: toIanaTimezone(selectedOption.value) });
     },
     [props.onChange]
   );
 
   const formatOption = useCallback(
-    (option: unknown) => <p className="truncate">{(option as ITimezoneOption).value.replace(/_/g, " ")}</p>,
+    (option: unknown) => (
+      <p className="truncate">{toIanaTimezone((option as ITimezoneOption).value).replace(/_/g, " ")}</p>
+    ),
     []
   );
 
@@ -93,7 +94,7 @@ export function TimezoneSelectComponent({
 
   return (
     <BaseSelect
-      value={value}
+      value={typeof value === "string" ? toTimezoneSelectValue(value) : value}
       className={`${className} ${timezoneSelectCustomClassname}`}
       aria-label="Timezone Select"
       isLoading={isPending}
