@@ -30,7 +30,7 @@ export async function assertWebhookManagementPermission(
   const { id, webhookId, eventTypeId, teamId } = input;
   const lookupId = id || webhookId;
 
-  let owningTeamId: number | null = teamId ?? null;
+  let owningTeamId: number | null = null;
 
   if (lookupId) {
     const webhook = await prisma.webhook.findUnique({
@@ -46,8 +46,17 @@ export async function assertWebhookManagementPermission(
       throw new TRPCError({ code: "UNAUTHORIZED" });
     }
 
-    if (webhook.teamId) {
+    // If the edit changes the webhook's team, authorize the destination team,
+    // not the webhook's current team. The edit handler persists `teamId` from
+    // the input, so authorizing only the current team would let a caller move
+    // a webhook into a team they do not manage.
+    const destinationTeamId =
+      teamId !== undefined && teamId !== webhook.teamId ? teamId : null;
+
+    if (webhook.teamId && !destinationTeamId) {
       owningTeamId = webhook.teamId;
+    } else if (destinationTeamId) {
+      owningTeamId = destinationTeamId;
     } else if (webhook.eventTypeId) {
       const eventType = await prisma.eventType.findUnique({
         where: { id: webhook.eventTypeId },
@@ -80,9 +89,13 @@ export async function assertWebhookManagementPermission(
       throw new TRPCError({ code: "NOT_FOUND" });
     }
 
-    if (!eventType.teamId && eventType.userId !== user.id) {
+    if (eventType.teamId) {
+      owningTeamId = eventType.teamId;
+    } else if (eventType.userId !== user.id) {
       throw new TRPCError({ code: "FORBIDDEN" });
     }
+  } else if (teamId) {
+    owningTeamId = teamId;
   }
 
   if (owningTeamId) {
