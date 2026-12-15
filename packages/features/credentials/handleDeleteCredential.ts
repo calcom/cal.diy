@@ -380,6 +380,7 @@ const handleDeleteCredential = async ({
               },
               {
                 eventName: booking?.eventType?.eventName,
+                eventType: booking?.eventType?.title,
               },
               booking?.eventType?.metadata as EventTypeMetadata
             );
