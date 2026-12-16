@@ -3,7 +3,7 @@
 import { revalidateAvailabilityList } from "app/(use-page-wrapper)/(main-nav)/availability/actions";
 import { revalidateSchedulePage } from "app/(use-page-wrapper)/availability/[schedule]/actions";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { AvailabilitySettings } from "@calcom/atoms/availability/AvailabilitySettings";
 import type { BulkUpdatParams } from "@calcom/features/eventtypes/components/BulkEditDefaultForEventsModal";
@@ -51,6 +51,7 @@ export const AvailabilitySettingsWebWrapper = ({
   const [lastSyncedOverridesSignature, setLastSyncedOverridesSignature] = useState<string | null>(() =>
     getScheduleOverridesSignature(schedule)
   );
+  const pendingOverrideChangeRef = useRef(false);
 
   const bulkUpdateDefaultAvailabilityMutation =
     trpc.viewer.availability.schedule.bulkUpdateToDefaultAvailability.useMutation();
@@ -83,10 +84,10 @@ export const AvailabilitySettingsWebWrapper = ({
 
   const updateMutation = trpc.viewer.availability.schedule.update.useMutation({
     onSuccess: async ({ prevDefaultId, currentDefaultId, ...data }, variables) => {
-      // Only commit the baseline signature once the save is confirmed by the server.
-      if (variables.dateOverrides) {
+      if (variables.overridesModified && variables.dateOverrides) {
         setLastSyncedOverridesSignature(JSON.stringify(normalizeOverrideRanges(variables.dateOverrides)));
       }
+      pendingOverrideChangeRef.current = false;
 
       if (prevDefaultId && currentDefaultId) {
         // check weather the default schedule has been changed by comparing previous default schedule id and current default schedule id.
@@ -108,8 +109,11 @@ export const AvailabilitySettingsWebWrapper = ({
       );
     },
     onError: (err) => {
-      // Keep baseline unconfirmed so a later save reconciles overrides instead of treating a return to prior state as a no-op.
-      setLastSyncedOverridesSignature(null);
+      // Only mark signature uncertain if this request was attempting to modify overrides.
+      if (pendingOverrideChangeRef.current) {
+        setLastSyncedOverridesSignature(null);
+      }
+      pendingOverrideChangeRef.current = false;
       utils.viewer.availability.schedule.get.invalidate({ scheduleId });
       if (err instanceof HttpError) {
         const message = `${err.statusCode}: ${err.message}`;
@@ -160,7 +164,10 @@ export const AvailabilitySettingsWebWrapper = ({
           currentOverridesSignature !== lastSyncedOverridesSignature;
 
         if (scheduleId) {
-          setLastSyncedOverridesSignature(null);
+          pendingOverrideChangeRef.current = overridesModified;
+          if (overridesModified) {
+            setLastSyncedOverridesSignature(null);
+          }
           updateMutation.mutate({
             scheduleId,
             dateOverrides: flattenedOverrides,
