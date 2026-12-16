@@ -3,7 +3,7 @@
 import { revalidateAvailabilityList } from "app/(use-page-wrapper)/(main-nav)/availability/actions";
 import { revalidateSchedulePage } from "app/(use-page-wrapper)/availability/[schedule]/actions";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { AvailabilitySettings } from "@calcom/atoms/availability/AvailabilitySettings";
 import type { BulkUpdatParams } from "@calcom/features/eventtypes/components/BulkEditDefaultForEventsModal";
@@ -30,22 +30,10 @@ const normalizeOverrideRanges = (
     }))
     .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
 
-const getScheduleOverridesSignature = (
-  schedule: PageProps["scheduleData"]
-) => {
-  const availabilityItems = Array.isArray((schedule as { availability?: unknown[] }).availability)
-    ? ((schedule as { availability?: Array<{ date?: Date | string | null; startTime: Date | string; endTime: Date | string }> }).availability || [])
-    : [];
-
-  const ranges = availabilityItems
-    .filter((item) => Boolean(item.date))
-    .map((item) => ({
-      start: item.startTime,
-      end: item.endTime,
-    }));
-
-  return JSON.stringify(normalizeOverrideRanges(ranges));
-};
+const getScheduleOverridesSignature = (schedule: PageProps["scheduleData"]) =>
+  JSON.stringify(
+    normalizeOverrideRanges((schedule.dateOverrides ?? []).flatMap((override) => override.ranges))
+  );
 
 export const AvailabilitySettingsWebWrapper = ({
   scheduleData: schedule,
@@ -63,10 +51,6 @@ export const AvailabilitySettingsWebWrapper = ({
   const [lastSyncedOverridesSignature, setLastSyncedOverridesSignature] = useState<string>(() =>
     getScheduleOverridesSignature(schedule)
   );
-
-  useEffect(() => {
-    setLastSyncedOverridesSignature(getScheduleOverridesSignature(schedule));
-  }, [schedule]);
 
   const bulkUpdateDefaultAvailabilityMutation =
     trpc.viewer.availability.schedule.bulkUpdateToDefaultAvailability.useMutation();
@@ -98,21 +82,11 @@ export const AvailabilitySettingsWebWrapper = ({
   const isDefaultSchedule = me.data?.defaultScheduleId === scheduleId;
 
   const updateMutation = trpc.viewer.availability.schedule.update.useMutation({
-    onSuccess: async ({ prevDefaultId, currentDefaultId, ...data }) => {
-      const updatedAvailability = Array.isArray((data.schedule as { availability?: unknown[] }).availability)
-        ? ((data.schedule as { availability?: Array<{ date?: Date | string | null; startTime: Date | string; endTime: Date | string }> }).availability || [])
-        : [];
-      const nextSignature = JSON.stringify(
-        normalizeOverrideRanges(
-          updatedAvailability
-            .filter((item) => Boolean(item.date))
-            .map((item) => ({
-              start: item.startTime,
-              end: item.endTime,
-            }))
-        )
-      );
-      setLastSyncedOverridesSignature(nextSignature);
+    onSuccess: async ({ prevDefaultId, currentDefaultId, ...data }, variables) => {
+      // The form is not reset after a save, so the baseline must be what this tab submitted.
+      if (variables.dateOverrides) {
+        setLastSyncedOverridesSignature(JSON.stringify(normalizeOverrideRanges(variables.dateOverrides)));
+      }
 
       if (prevDefaultId && currentDefaultId) {
         // check weather the default schedule has been changed by comparing previous default schedule id and current default schedule id.

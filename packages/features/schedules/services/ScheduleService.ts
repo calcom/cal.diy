@@ -114,30 +114,9 @@ export class ScheduleService {
 
     const shouldPreserveExistingOverrides = input.overridesModified === false && Boolean(input.schedule);
 
-    const existingOverrides = shouldPreserveExistingOverrides
-      ? await this.prisma.availability.findMany({
-          where: {
-            scheduleId: input.scheduleId,
-            date: {
-              not: null,
-            },
-          },
-          select: {
-            date: true,
-            startTime: true,
-            endTime: true,
-          },
-        })
-      : [];
-
+    // When overrides are untouched, dated rows are neither read nor replaced.
     const dateOverridesToCreate = shouldPreserveExistingOverrides
-      ? existingOverrides
-          .filter((row): row is { date: Date; startTime: Date; endTime: Date } => row.date !== null)
-          .map((row) => ({
-            date: row.date,
-            startTime: row.startTime,
-            endTime: row.endTime,
-          }))
+      ? []
       : (input.dateOverrides || []).map((override) => ({
           date: override.start,
           startTime: override.start,
@@ -156,6 +135,7 @@ export class ScheduleService {
             scheduleId: {
               equals: input.scheduleId,
             },
+            ...(shouldPreserveExistingOverrides ? { date: null } : {}),
           },
           createMany: {
             data: [...availability, ...dateOverridesToCreate],
