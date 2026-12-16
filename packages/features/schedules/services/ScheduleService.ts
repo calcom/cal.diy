@@ -31,6 +31,7 @@ export const ZUpdateInputSchema = z.object({
       })
     )
     .optional(),
+  overridesModified: z.boolean().optional(),
 });
 
 export type TUpdateInputSchema = z.infer<typeof ZUpdateInputSchema>;
@@ -111,6 +112,38 @@ export class ScheduleService {
       };
     }
 
+    const shouldPreserveExistingOverrides = input.overridesModified === false && Boolean(input.schedule);
+
+    const existingOverrides = shouldPreserveExistingOverrides
+      ? await this.prisma.availability.findMany({
+          where: {
+            scheduleId: input.scheduleId,
+            date: {
+              not: null,
+            },
+          },
+          select: {
+            date: true,
+            startTime: true,
+            endTime: true,
+          },
+        })
+      : [];
+
+    const dateOverridesToCreate = shouldPreserveExistingOverrides
+      ? existingOverrides
+          .filter((row): row is { date: Date; startTime: Date; endTime: Date } => row.date !== null)
+          .map((row) => ({
+            date: row.date,
+            startTime: row.startTime,
+            endTime: row.endTime,
+          }))
+      : (input.dateOverrides || []).map((override) => ({
+          date: override.start,
+          startTime: override.start,
+          endTime: override.end,
+        }));
+
     const schedule = await this.prisma.schedule.update({
       where: {
         id: input.scheduleId,
@@ -125,14 +158,7 @@ export class ScheduleService {
             },
           },
           createMany: {
-            data: [
-              ...availability,
-              ...(input.dateOverrides || []).map((override) => ({
-                date: override.start,
-                startTime: override.start,
-                endTime: override.end,
-              })),
-            ],
+            data: [...availability, ...dateOverridesToCreate],
           },
         },
       },
