@@ -41,6 +41,7 @@ const DateOverrideList = ({
   weekStart = 0,
   handleAvailabilityUpdate = noop,
   isDryRun = false,
+  disabled = false,
 }: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   replace: any;
@@ -53,6 +54,7 @@ const DateOverrideList = ({
   weekStart?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   handleAvailabilityUpdate?: VoidFunction;
   isDryRun?: boolean;
+  disabled?: boolean;
 }) => {
   const { t, i18n } = useLocale();
   const isPlatform = useIsPlatform();
@@ -134,14 +136,15 @@ const DateOverrideList = ({
                 }))}
                 weekStart={weekStart}
                 onChange={(ranges) => {
-                  if (!isDryRun) {
-                    // `update` has side-effects with sorting, so replace the filtered list instead.
-                    replace([
-                      ...fields.filter((currentItem) => currentItem.id !== item.id),
-                      { ranges },
-                    ]);
-                    handleAvailabilityUpdate();
+                  if (disabled || isDryRun) {
+                    return;
                   }
+                  // `update` has side-effects with sorting, so replace the filtered list instead.
+                  replace([
+                    ...fields.filter((currentItem) => currentItem.id !== item.id),
+                    { ranges },
+                  ]);
+                  handleAvailabilityUpdate();
                 }}
                 Trigger={
                   <DialogTrigger asChild>
@@ -151,6 +154,7 @@ const DateOverrideList = ({
                       color="minimal"
                       variant="icon"
                       StartIcon="pencil"
+                      disabled={disabled}
                     />
                   </DialogTrigger>
                 }
@@ -165,7 +169,11 @@ const DateOverrideList = ({
                   color="destructive"
                   variant="icon"
                   StartIcon="trash-2"
+                  disabled={disabled}
                   onClick={() => {
+                    if (disabled) {
+                      return;
+                    }
                     replace([...fields.filter((currentItem) => currentItem.id !== item.id)]);
                     if (!isDryRun) {
                       handleAvailabilityUpdate();
