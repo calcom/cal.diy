@@ -3,7 +3,7 @@
 import { revalidateAvailabilityList } from "app/(use-page-wrapper)/(main-nav)/availability/actions";
 import { revalidateSchedulePage } from "app/(use-page-wrapper)/availability/[schedule]/actions";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { AvailabilitySettings } from "@calcom/atoms/availability/AvailabilitySettings";
 import type { BulkUpdatParams } from "@calcom/features/eventtypes/components/BulkEditDefaultForEventsModal";
@@ -20,6 +20,21 @@ type PageProps = {
   travelSchedulesData: RouterOutputs["viewer"]["travelSchedules"]["get"];
 };
 
+const normalizeOverrideRanges = (
+  ranges: Array<{ start: Date | string; end: Date | string }>
+) =>
+  ranges
+    .map((range) => ({
+      start: new Date(range.start).toISOString(),
+      end: new Date(range.end).toISOString(),
+    }))
+    .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+
+const getScheduleOverridesSignature = (schedule: PageProps["scheduleData"]) =>
+  JSON.stringify(
+    normalizeOverrideRanges((schedule.dateOverrides ?? []).flatMap((override) => override.ranges))
+  );
+
 export const AvailabilitySettingsWebWrapper = ({
   scheduleData: schedule,
   travelSchedulesData: travelSchedules,
@@ -33,6 +48,11 @@ export const AvailabilitySettingsWebWrapper = ({
   const scheduleId = schedule.id;
   const { timeFormat } = me.data || { timeFormat: null };
   const [isBulkUpdateModalOpen, setIsBulkUpdateModalOpen] = useState(false);
+  const [lastSyncedOverridesSignature, setLastSyncedOverridesSignature] = useState<string | null>(() =>
+    getScheduleOverridesSignature(schedule)
+  );
+  const pendingOverrideChangeRef = useRef(false);
+
   const bulkUpdateDefaultAvailabilityMutation =
     trpc.viewer.availability.schedule.bulkUpdateToDefaultAvailability.useMutation();
 
@@ -63,9 +83,14 @@ export const AvailabilitySettingsWebWrapper = ({
   const isDefaultSchedule = me.data?.defaultScheduleId === scheduleId;
 
   const updateMutation = trpc.viewer.availability.schedule.update.useMutation({
-    onSuccess: async ({ prevDefaultId, currentDefaultId, ...data }) => {
+    onSuccess: async ({ prevDefaultId, currentDefaultId, ...data }, variables) => {
+      if (variables.overridesModified && variables.dateOverrides) {
+        setLastSyncedOverridesSignature(JSON.stringify(normalizeOverrideRanges(variables.dateOverrides)));
+      }
+      pendingOverrideChangeRef.current = false;
+
       if (prevDefaultId && currentDefaultId) {
-        // check weather the default schedule has been changed by comparing  previous default schedule id and current default schedule id.
+        // check weather the default schedule has been changed by comparing previous default schedule id and current default schedule id.
         if (prevDefaultId !== currentDefaultId) {
           // if not equal, invalidate previous default schedule id and refetch previous default schedule id.
           utils.viewer.availability.schedule.get.invalidate({ scheduleId: prevDefaultId });
@@ -84,6 +109,12 @@ export const AvailabilitySettingsWebWrapper = ({
       );
     },
     onError: (err) => {
+      // Only mark signature uncertain if this request was attempting to modify overrides.
+      if (pendingOverrideChangeRef.current) {
+        setLastSyncedOverridesSignature(null);
+      }
+      pendingOverrideChangeRef.current = false;
+      utils.viewer.availability.schedule.get.invalidate({ scheduleId });
       if (err instanceof HttpError) {
         const message = `${err.statusCode}: ${err.message}`;
         showToast(message, "error");
@@ -124,12 +155,26 @@ export const AvailabilitySettingsWebWrapper = ({
           showToast(t("schedule_name_cannot_be_empty"), "error");
           return;
         }
-        scheduleId &&
+        const flattenedOverrides = dateOverrides.flatMap((override) => override.ranges);
+        const currentOverridesSignature = JSON.stringify(
+          normalizeOverrideRanges(flattenedOverrides)
+        );
+        const overridesModified =
+          lastSyncedOverridesSignature === null ||
+          currentOverridesSignature !== lastSyncedOverridesSignature;
+
+        if (scheduleId) {
+          pendingOverrideChangeRef.current = overridesModified;
+          if (overridesModified) {
+            setLastSyncedOverridesSignature(null);
+          }
           updateMutation.mutate({
             scheduleId,
-            dateOverrides: dateOverrides.flatMap((override) => override.ranges),
+            dateOverrides: flattenedOverrides,
+            overridesModified,
             ...values,
           });
+        }
       }}
       bulkUpdateModalProps={{
         isOpen: isBulkUpdateModalOpen,

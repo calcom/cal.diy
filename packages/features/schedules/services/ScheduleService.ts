@@ -31,6 +31,7 @@ export const ZUpdateInputSchema = z.object({
       })
     )
     .optional(),
+  overridesModified: z.boolean().optional(),
 });
 
 export type TUpdateInputSchema = z.infer<typeof ZUpdateInputSchema>;
@@ -111,6 +112,17 @@ export class ScheduleService {
       };
     }
 
+    const shouldPreserveExistingOverrides = input.overridesModified === false && Boolean(input.schedule);
+
+    // When overrides are untouched, dated rows are neither read nor replaced.
+    const dateOverridesToCreate = shouldPreserveExistingOverrides
+      ? []
+      : (input.dateOverrides || []).map((override) => ({
+          date: override.start,
+          startTime: override.start,
+          endTime: override.end,
+        }));
+
     const schedule = await this.prisma.schedule.update({
       where: {
         id: input.scheduleId,
@@ -123,16 +135,10 @@ export class ScheduleService {
             scheduleId: {
               equals: input.scheduleId,
             },
+            ...(shouldPreserveExistingOverrides ? { date: null } : {}),
           },
           createMany: {
-            data: [
-              ...availability,
-              ...(input.dateOverrides || []).map((override) => ({
-                date: override.start,
-                startTime: override.start,
-                endTime: override.end,
-              })),
-            ],
+            data: [...availability, ...dateOverridesToCreate],
           },
         },
       },

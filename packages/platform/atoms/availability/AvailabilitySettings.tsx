@@ -194,6 +194,7 @@ const DateOverride = ({
   classNames,
   handleSubmit,
   isDryRun = false,
+  isSaving = false,
 }: {
   workingHours: WorkingHours[];
   userTimeFormat: number | null;
@@ -208,6 +209,7 @@ const DateOverride = ({
   };
   handleSubmit: (data: AvailabilityFormValues) => Promise<void>;
   isDryRun?: boolean;
+  isSaving?: boolean;
 }) => {
   const { append, replace, fields } = useFieldArray<AvailabilityFormValues, "dateOverrides">({
     name: "dateOverrides",
@@ -248,6 +250,7 @@ const DateOverride = ({
           travelSchedules={travelSchedules}
           handleAvailabilityUpdate={handleAvailabilityUpdate}
           isDryRun={isDryRun}
+          disabled={isSaving}
         />
         <DateOverrideInputDialog
           className={overridesModalClassNames}
@@ -265,6 +268,7 @@ const DateOverride = ({
               className={classNames?.button}
               color="secondary"
               StartIcon="plus"
+              disabled={isSaving}
               data-testid="add-override">
               {t("add_an_override")}
             </Button>
@@ -643,7 +647,7 @@ export const AvailabilitySettings = forwardRef<AvailabilitySettingsFormRef, Avai
               type="submit"
               form="availability-form"
               loading={isSaving}
-              disabled={isLoading || !formHasChanges}
+              disabled={isLoading || isSaving || !formHasChanges}
             >
               {t("save")}
             </Button>
@@ -704,6 +708,7 @@ export const AvailabilitySettings = forwardRef<AvailabilitySettingsFormRef, Avai
                   <BookerStoreProvider>
                     <DateOverride
                       isDryRun={isDryRun}
+                      isSaving={isSaving}
                       workingHours={schedule.workingHours}
                       userTimeFormat={timeFormat}
                       handleSubmit={handleSubmit}
