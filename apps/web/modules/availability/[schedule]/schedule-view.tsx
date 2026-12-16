@@ -48,7 +48,7 @@ export const AvailabilitySettingsWebWrapper = ({
   const scheduleId = schedule.id;
   const { timeFormat } = me.data || { timeFormat: null };
   const [isBulkUpdateModalOpen, setIsBulkUpdateModalOpen] = useState(false);
-  const [lastSyncedOverridesSignature, setLastSyncedOverridesSignature] = useState<string>(() =>
+  const [lastSyncedOverridesSignature, setLastSyncedOverridesSignature] = useState<string | null>(() =>
     getScheduleOverridesSignature(schedule)
   );
 
@@ -83,7 +83,7 @@ export const AvailabilitySettingsWebWrapper = ({
 
   const updateMutation = trpc.viewer.availability.schedule.update.useMutation({
     onSuccess: async ({ prevDefaultId, currentDefaultId, ...data }, variables) => {
-      // The form is not reset after a save, so the baseline must be what this tab submitted.
+      // Only commit the baseline signature once the save is confirmed by the server.
       if (variables.dateOverrides) {
         setLastSyncedOverridesSignature(JSON.stringify(normalizeOverrideRanges(variables.dateOverrides)));
       }
@@ -108,6 +108,9 @@ export const AvailabilitySettingsWebWrapper = ({
       );
     },
     onError: (err) => {
+      // Keep baseline unconfirmed so a later save reconciles overrides instead of treating a return to prior state as a no-op.
+      setLastSyncedOverridesSignature(null);
+      utils.viewer.availability.schedule.get.invalidate({ scheduleId });
       if (err instanceof HttpError) {
         const message = `${err.statusCode}: ${err.message}`;
         showToast(message, "error");
@@ -152,15 +155,19 @@ export const AvailabilitySettingsWebWrapper = ({
         const currentOverridesSignature = JSON.stringify(
           normalizeOverrideRanges(flattenedOverrides)
         );
-        const overridesModified = currentOverridesSignature !== lastSyncedOverridesSignature;
+        const overridesModified =
+          lastSyncedOverridesSignature === null ||
+          currentOverridesSignature !== lastSyncedOverridesSignature;
 
-        scheduleId &&
+        if (scheduleId) {
+          setLastSyncedOverridesSignature(null);
           updateMutation.mutate({
             scheduleId,
             dateOverrides: flattenedOverrides,
             overridesModified,
             ...values,
           });
+        }
       }}
       bulkUpdateModalProps={{
         isOpen: isBulkUpdateModalOpen,
