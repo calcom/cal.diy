@@ -2617,6 +2617,63 @@ describe("handleNewBooking", () => {
         timeout
       );
 
+      test(
+        "should sync DB iCalUID when confirming a pending booking via handleConfirmation",
+        async () => {
+          const booker = getBooker({ email: "booker@example.com", name: "Booker" });
+          const organizer = getOrganizer({ name: "Organizer", email: "organizer@example.com", id: 101, schedules: [TestData.schedules.IstWorkHours], credentials: [getGoogleCalendarCredential()], selectedCalendars: [TestData.selectedCalendars.google] });
+          await createBookingScenario(
+            getScenarioData({
+              eventTypes: [{ id: 1, slotInterval: 30, length: 30, requiresConfirmation: true, users: [{ id: 101 }] }],
+              organizer,
+              apps: [TestData.apps["google-calendar"], TestData.apps["daily-video"]],
+            })
+          );
+          mockSuccessfulVideoMeetingCreation({ metadataLookupKey: "dailyvideo" });
+          const calendarMock = await mockCalendarToHaveNoBusySlots("googlecalendar", {
+            create: { id: "MOCKED_GOOGLE_CALENDAR_EVENT_ID", iCalUID: "MOCKED_GOOGLE_CALENDAR_ICS_ID" },
+          });
+          const createdBooking = await getNewBookingHandler()({
+            bookingData: getMockRequestDataForBooking({
+              data: { eventTypeId: 1, responses: { email: booker.email, name: booker.name, location: { optionValue: "", value: BookingLocations.CalVideo } } },
+            }),
+          });
+          const dbBooking = await prismaMock.booking.findUniqueOrThrow({
+            where: { id: createdBooking.id },
+            select: {
+              id: true, uid: true, iCalUID: true, title: true, description: true, customInputs: true, startTime: true, endTime: true, location: true, status: true, metadata: true, smsReminderNumber: true, userId: true, userPrimaryEmail: true, eventTypeId: true,
+              eventType: { select: { id: true, title: true, description: true, length: true, price: true, currency: true, requiresConfirmation: true, metadata: true, slug: true, bookingFields: true, hideOrganizerEmail: true } },
+              user: { select: { id: true, username: true, email: true, name: true, timeZone: true, locale: true, destinationCalendar: true } },
+              attendees: { select: { name: true, email: true, timeZone: true, locale: true, phoneNumber: true } },
+            },
+          });
+          const tOrganizer = await getTranslation(dbBooking.user?.locale ?? "en", "common");
+          await handleConfirmation({
+            user: { ...dbBooking.user!, credentials: organizer.credentials, destinationCalendar: organizer.destinationCalendar },
+            evt: {
+              type: dbBooking.eventType?.slug ?? "30min",
+              title: dbBooking.title,
+              startTime: dbBooking.startTime.toISOString(),
+              endTime: dbBooking.endTime.toISOString(),
+              organizer: { id: organizer.id, email: organizer.email, name: organizer.name ?? "", timeZone: organizer.timeZone, language: { translate: tOrganizer, locale: "en" } },
+              attendees: dbBooking.attendees.map((a) => ({ name: a.name, email: a.email, timeZone: a.timeZone, language: { translate: tOrganizer, locale: "en" } })),
+              location: dbBooking.location,
+              destinationCalendar: dbBooking.user?.destinationCalendar ? [dbBooking.user.destinationCalendar] : [],
+              uid: dbBooking.uid,
+              iCalUID: dbBooking.iCalUID,
+            },
+            bookingId: dbBooking.id,
+            booking: dbBooking,
+            prisma: prismaMock as unknown as PrismaClient,
+            traceContext: distributedTracing.createTrace("test_confirm_booking_icaluid"),
+          });
+
+          expect(calendarMock.createEventCalls[0].args.calEvent.iCalUID).toBe(dbBooking.iCalUID);
+          await expectBookingToBeInDatabase({ uid: createdBooking.uid!, eventTypeId: 1, status: BookingStatus.ACCEPTED, iCalUID: "MOCKED_GOOGLE_CALENDAR_ICS_ID" });
+        },
+        timeout
+      );
+
       /**
        * NOTE: We might want to think about making the bookings get ACCEPTED automatically if the booker is the organizer of the event-type. This is a design decision it seems for now.
        */
@@ -3438,6 +3495,78 @@ describe("handleNewBooking", () => {
             subscriberUrl,
             paidEvent: true,
             eventType: scenarioData.eventTypes[0],
+          });
+        },
+        timeout
+      );
+      test(
+        "should pass booking iCalUID to calendar event creation and sync calendar-returned iCalUID on payment success",
+        async ({ emails }) => {
+          const handleNewBooking = getNewBookingHandler();
+          const booker = getBooker({ email: "booker@example.com", name: "Booker" });
+          const organizer = getOrganizer({
+            name: "Organizer",
+            email: "organizer@example.com",
+            id: 101,
+            schedules: [TestData.schedules.IstWorkHours],
+            credentials: [getGoogleCalendarCredential(), getStripeAppCredential()],
+            selectedCalendars: [TestData.selectedCalendars.google],
+          });
+          await createBookingScenario(
+            getScenarioData({
+              eventTypes: [
+                {
+                  id: 1,
+                  slotInterval: 30,
+                  length: 30,
+                  price: 100,
+                  requiresConfirmation: false,
+                  metadata: { apps: { stripe: { price: 100, enabled: true, currency: "usd" } } },
+                  users: [{ id: 101 }],
+                },
+              ],
+              organizer,
+              apps: [TestData.apps["google-calendar"], TestData.apps["daily-video"], TestData.apps["stripe-payment"]],
+            })
+          );
+          mockSuccessfulVideoMeetingCreation({ metadataLookupKey: "dailyvideo" });
+          const { externalId } = mockPaymentApp({ metadataLookupKey: "stripe", appStoreLookupKey: "stripepayment" });
+          const calendarMock = await mockCalendarToHaveNoBusySlots("googlecalendar", {
+            create: { id: "MOCKED_GOOGLE_CALENDAR_EVENT_ID", iCalUID: "MOCKED_GOOGLE_CALENDAR_ICS_ID" },
+          });
+
+          const createdBooking = await handleNewBooking({
+            bookingData: getMockRequestDataForBooking({
+              data: {
+                eventTypeId: 1,
+                responses: {
+                  email: booker.email,
+                  name: booker.name,
+                  location: { optionValue: "", value: BookingLocations.CalVideo },
+                },
+              },
+            }),
+          });
+
+          resetTestEmails();
+          const { webhookResponse } = await mockPaymentSuccessWebhookFromStripe({ externalId });
+
+          expect(webhookResponse?.statusCode).toBe(200);
+          expect(calendarMock.createEventCalls).toHaveLength(1);
+          expect(calendarMock.createEventCalls[0].args.calEvent.iCalUID).toBe(createdBooking.iCalUID);
+          await expectBookingToBeInDatabase({
+            description: "",
+            uid: createdBooking.uid!,
+            eventTypeId: 1,
+            status: BookingStatus.ACCEPTED,
+            iCalUID: "MOCKED_GOOGLE_CALENDAR_ICS_ID",
+          });
+          expectSuccessfulBookingCreationEmails({
+            booking: { uid: createdBooking.uid!, urlOrigin: WEBAPP_URL },
+            booker,
+            organizer,
+            emails,
+            iCalUID: "MOCKED_GOOGLE_CALENDAR_ICS_ID",
           });
         },
         timeout

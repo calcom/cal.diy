@@ -77,6 +77,9 @@ export async function handlePaymentSuccess(params: {
       ? await eventManager.create(evt)
       : placeholderCreatedEvent;
     bookingData.references = { create: scheduleResult.referencesToCreate };
+    if (evt.iCalUID && evt.iCalUID !== booking.iCalUID) {
+      bookingData.iCalUID = evt.iCalUID;
+    }
   }
 
   const requiresConfirmation = doesBookingRequireConfirmation({
