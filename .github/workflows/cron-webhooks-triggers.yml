@@ -14,6 +14,7 @@ jobs:
       CRON_API_KEY_US: ${{ secrets.CRON_API_KEY }}
       CRON_API_KEY_EU: ${{ secrets.CRON_API_KEY_EU }}
     runs-on: ubuntu-latest
+    if: github.event_name != 'schedule' || github.repository == 'calcom/cal.diy'
     steps:
       - name: cURL request US
         if: ${{ env.APP_URL_US && env.CRON_API_KEY_US }}
