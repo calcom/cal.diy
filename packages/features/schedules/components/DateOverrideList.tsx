@@ -11,16 +11,23 @@ import { Tooltip } from "@calcom/ui/components/tooltip";
 
 import DateOverrideInputDialog from "./DateOverrideInputDialog";
 
-const sortByDate = (a: { ranges: TimeRange[]; id: string }, b: { ranges: TimeRange[]; id: string }) => {
-  return a.ranges[0].start > b.ranges[0].start ? 1 : -1;
-};
-
 interface TravelSchedule {
   id: number;
   startDate: Date;
   endDate: Date | null;
   timeZone: string;
 }
+
+const getStartTimestamp = (item: { ranges: TimeRange[] }) => {
+  const start = item.ranges[0]?.start;
+  return start ? new Date(start).getTime() : 0;
+};
+
+const sortByDate = (a: { ranges: TimeRange[]; id: string }, b: { ranges: TimeRange[]; id: string }) => {
+  const diff = getStartTimestamp(a) - getStartTimestamp(b);
+  if (diff !== 0) return diff;
+  return a.id.localeCompare(b.id);
+};
 
 // I would like this to be decoupled, but RHF really doesn't support this.
 const DateOverrideList = ({
@@ -50,120 +57,126 @@ const DateOverrideList = ({
   const { t, i18n } = useLocale();
   const isPlatform = useIsPlatform();
 
-  const unsortedFieldArrayMap = fields.reduce(
-    (map: { [id: string]: number }, { id }, index) => ({ ...map, [id]: index }),
-    {}
-  );
-
   if (!fields.length) {
-    return <></>;
+    return null;
   }
 
   const timeSpan = ({ start, end }: TimeRange) => {
+    const startDate = new Date(start);
+    const endDate = new Date(end);
+
     if (isPlatform) {
-      return `${formatInTimeZone(start, "UTC", "h:mm a")} - ${formatInTimeZone(end, "UTC", "h:mm a")}`;
+      return `${formatInTimeZone(startDate, "UTC", "h:mm a")} - ${formatInTimeZone(endDate, "UTC", "h:mm a")}`;
     }
 
     return `${new Intl.DateTimeFormat(i18n.language, { hour: "numeric", minute: "numeric", hour12 }).format(
-      new Date(start.toISOString().slice(0, -1))
+      new Date(startDate.toISOString().slice(0, -1))
     )} - ${new Intl.DateTimeFormat(i18n.language, { hour: "numeric", minute: "numeric", hour12 }).format(
-      new Date(end.toISOString().slice(0, -1))
+      new Date(endDate.toISOString().slice(0, -1))
     )}`;
   };
 
+  const sortedFields = [...fields].sort(sortByDate);
+
   return (
     <ul className="border-subtle rounded border" data-testid="date-overrides-list">
-      {fields.sort(sortByDate).map((item) => (
-        <li key={item.id} className="border-subtle flex justify-between border-b px-5 py-4 last:border-b-0">
-          <div>
-            <h3 className="text-emphasis text-sm">
-              {!isPlatform &&
-                new Intl.DateTimeFormat(i18n.language, {
-                  weekday: "long",
-                  month: "long",
-                  day: "numeric",
-                  timeZone: "UTC",
-                }).format(item.ranges[0].start)}
-              {isPlatform && formatInTimeZone(new Date(item.ranges[0].start), "UTC", "EEE MMM dd")}
-            </h3>
-            {item.ranges[0].start.valueOf() - item.ranges[0].end.valueOf() === 0 ? (
-              <p className="text-subtle text-xs">{t("unavailable")}</p>
-            ) : (
-              item.ranges.map((range, i) => (
-                <p key={i} className="text-subtle text-xs">
-                  {`${timeSpan(range)} ${
-                    travelSchedules
-                      .find(
-                        (travelSchedule) =>
-                          !dayjs(item.ranges[0].start).isBefore(travelSchedule.startDate) &&
-                          (!dayjs(item.ranges[0].end).isAfter(travelSchedule.endDate) ||
-                            !travelSchedule.endDate)
-                      )
-                      ?.timeZone.replace(/_/g, " ") || ""
-                  }`}
-                  <></>
-                </p>
-              ))
-            )}
-          </div>
-          <div className="flex flex-row-reverse gap-5 space-x-2 rtl:space-x-reverse">
-            <DateOverrideInputDialog
-              userTimeFormat={userTimeFormat}
-              excludedDates={excludedDates}
-              workingHours={workingHours}
-              value={item.ranges.map((range) => ({
-                start: new Date(range.start),
-                end: new Date(range.end),
-              }))}
-              weekStart={weekStart}
-              onChange={(ranges) => {
-                if (!isDryRun) {
-                  // update has very weird side-effects with sorting.
-                  replace([...fields.filter((currentItem) => currentItem.id !== item.id), { ranges }]);
-                  delete unsortedFieldArrayMap[item.id];
-                  handleAvailabilityUpdate();
-                }
-              }}
-              Trigger={
-                <DialogTrigger asChild>
-                  <Button
-                    tooltip={t("edit")}
-                    className="text-default h-5"
-                    color="minimal"
-                    variant="icon"
-                    StartIcon="pencil"
-                  />
-                </DialogTrigger>
-              }
-            />
-            <Tooltip content="Delete">
-              <Button
-                className="text-default h-5"
-                data-testid="delete-button"
-                title={t("date_overrides_delete_on_date", {
-                  date: isPlatform
-                    ? formatInTimeZone(new Date(item.ranges[0].start), "UTC", "h:mm a")
-                    : new Intl.DateTimeFormat(i18n.language, {
-                        weekday: "long",
-                        month: "long",
-                        day: "numeric",
-                        timeZone: "UTC",
-                      }).format(item.ranges[0].start),
-                })}
-                color="destructive"
-                variant="icon"
-                StartIcon="trash-2"
-                onClick={() => {
-                  replace([...fields.filter((currentItem) => currentItem.id !== item.id)]);
+      {sortedFields.map((item) => {
+        const firstRange = item.ranges[0];
+        if (!firstRange) return null;
+
+        const startDate = new Date(firstRange.start);
+        const endDate = new Date(firstRange.end);
+        const isUnavailable = startDate.valueOf() === endDate.valueOf();
+
+        const formattedDateLabel = isPlatform
+          ? formatInTimeZone(startDate, "UTC", "EEE MMM dd")
+          : new Intl.DateTimeFormat(i18n.language, {
+              weekday: "long",
+              month: "long",
+              day: "numeric",
+              timeZone: "UTC",
+            }).format(startDate);
+
+        const deleteLabelDate = isPlatform
+          ? formatInTimeZone(startDate, "UTC", "h:mm a")
+          : formattedDateLabel;
+
+        return (
+          <li key={item.id} className="border-subtle flex justify-between border-b px-5 py-4 last:border-b-0">
+            <div>
+              <h3 className="text-emphasis text-sm">{formattedDateLabel}</h3>
+              {isUnavailable ? (
+                <p className="text-subtle text-xs">{t("unavailable")}</p>
+              ) : (
+                item.ranges.map((range, i) => {
+                  const matchedTravelSchedule = travelSchedules.find(
+                    (travelSchedule) =>
+                      !dayjs(firstRange.start).isBefore(travelSchedule.startDate) &&
+                      (!dayjs(firstRange.end).isAfter(travelSchedule.endDate) || !travelSchedule.endDate)
+                  );
+
+                  return (
+                    <p key={i} className="text-subtle text-xs">
+                      {`${timeSpan(range)} ${matchedTravelSchedule?.timeZone.replace(/_/g, " ") || ""}`.trim()}
+                    </p>
+                  );
+                })
+              )}
+            </div>
+            <div className="flex flex-row-reverse gap-5 space-x-2 rtl:space-x-reverse">
+              <DateOverrideInputDialog
+                userTimeFormat={userTimeFormat}
+                excludedDates={excludedDates}
+                workingHours={workingHours}
+                value={item.ranges.map((range) => ({
+                  start: new Date(range.start),
+                  end: new Date(range.end),
+                }))}
+                weekStart={weekStart}
+                onChange={(ranges) => {
                   if (!isDryRun) {
+                    // `update` has side-effects with sorting, so replace the filtered list instead.
+                    replace([
+                      ...fields.filter((currentItem) => currentItem.id !== item.id),
+                      { ranges },
+                    ]);
                     handleAvailabilityUpdate();
                   }
                 }}
+                Trigger={
+                  <DialogTrigger asChild>
+                    <Button
+                      tooltip={t("edit")}
+                      className="text-default h-5"
+                      color="minimal"
+                      variant="icon"
+                      StartIcon="pencil"
+                    />
+                  </DialogTrigger>
+                }
               />
-            </Tooltip>
-          </div>
-        </li>
-      ))}
+              <Tooltip content="Delete">
+                <Button
+                  className="text-default h-5"
+                  data-testid="delete-button"
+                  title={t("date_overrides_delete_on_date", {
+                    date: deleteLabelDate,
+                  })}
+                  color="destructive"
+                  variant="icon"
+                  StartIcon="trash-2"
+                  onClick={() => {
+                    replace([...fields.filter((currentItem) => currentItem.id !== item.id)]);
+                    if (!isDryRun) {
+                      handleAvailabilityUpdate();
+                    }
+                  }}
+                />
+              </Tooltip>
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 };
