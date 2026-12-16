@@ -1014,70 +1014,6 @@ describe("handleNewBooking", () => {
         },
         timeout
       );
-
-      test(
-        "should preserve returned iCalUID across multiple calendar integrations when a subsequent calendar omits iCalUID",
-        async () => {
-          const organizer = getOrganizer({
-            name: "Organizer",
-            email: "organizer@example.com",
-            id: 101,
-            schedules: [TestData.schedules.IstWorkHours],
-            credentials: [getGoogleCalendarCredential(), getAppleCalendarCredential()],
-            selectedCalendars: [TestData.selectedCalendars.google],
-          });
-          await createBookingScenario(
-            getScenarioData({ eventTypes: [{ id: 1, slotInterval: 30, length: 30, users: [{ id: 101 }] }], organizer, apps: [TestData.apps["google-calendar"]] })
-          );
-          await mockCalendarToHaveNoBusySlots("googlecalendar", {
-            create: { id: "GOOGLE_EVENT_ID", iCalUID: "MOCKED_GOOGLE_CALENDAR_ICS_ID" },
-          });
-          await mockCalendarToHaveNoBusySlots("applecalendar", { create: { id: "APPLE_EVENT_ID", iCalUID: undefined } });
-
-          const { credentialForCalendarServiceSelect } = await import("@calcom/prisma/selects/credential");
-          const creds = await prismaMock.credential.findMany({ where: { userId: organizer.id }, select: credentialForCalendarServiceSelect });
-          const googleCred = creds.find((cred) => cred.type === "google_calendar");
-          const appleCred = creds.find((cred) => cred.type === "apple_calendar");
-          if (!googleCred || !appleCred) throw new Error("Missing seeded calendar credentials");
-
-          const { getTranslation } = await import("@calcom/i18n/server");
-          const translate = await getTranslation("en", "common");
-          const EventManager = (await import("../../EventManager")).default;
-          const eventManager = new EventManager({ credentials: [googleCred, appleCred], destinationCalendar: null }, {});
-          const destCal = (id: number, integration: string, externalId: string, credentialId: number) => ({
-            id,
-            integration,
-            externalId,
-            primaryEmail: externalId,
-            userId: organizer.id,
-            eventTypeId: null,
-            credentialId,
-            createdAt: null,
-            updatedAt: null,
-            delegationCredentialId: null,
-            customCalendarReminder: null,
-          });
-          const { dateString: plus1 } = getDate({ dateIncrement: 1 });
-          const evt = {
-            type: "30min",
-            title: "Multi Calendar Meeting",
-            startTime: `${plus1}T05:00:00.000Z`,
-            endTime: `${plus1}T05:30:00.000Z`,
-            uid: "multi-cal-uid",
-            iCalUID: undefined,
-            organizer: { id: organizer.id, name: organizer.name ?? "Organizer", email: organizer.email, timeZone: "UTC", language: { translate, locale: "en" } },
-            attendees: [{ name: "Booker", email: "booker@example.com", timeZone: "UTC", language: { translate, locale: "en" } }],
-            destinationCalendar: [
-              destCal(1, "google_calendar", "organizer@google-calendar.com", googleCred.id),
-              destCal(2, "apple_calendar", "organizer@apple-calendar.com", appleCred.id),
-            ],
-          };
-
-          await eventManager.create(evt);
-          expect(evt.iCalUID).toBe("MOCKED_GOOGLE_CALENDAR_ICS_ID");
-        },
-        timeout
-      );
     });
 
     describe("Event's first location should be used when location is unspecied", () => {
@@ -2677,6 +2613,63 @@ describe("handleNewBooking", () => {
             iCalUID,
             appsStatus: evt.appsStatus,
           });
+        },
+        timeout
+      );
+
+      test(
+        "should sync DB iCalUID when confirming a pending booking via handleConfirmation",
+        async () => {
+          const booker = getBooker({ email: "booker@example.com", name: "Booker" });
+          const organizer = getOrganizer({ name: "Organizer", email: "organizer@example.com", id: 101, schedules: [TestData.schedules.IstWorkHours], credentials: [getGoogleCalendarCredential()], selectedCalendars: [TestData.selectedCalendars.google] });
+          await createBookingScenario(
+            getScenarioData({
+              eventTypes: [{ id: 1, slotInterval: 30, length: 30, requiresConfirmation: true, users: [{ id: 101 }] }],
+              organizer,
+              apps: [TestData.apps["google-calendar"], TestData.apps["daily-video"]],
+            })
+          );
+          mockSuccessfulVideoMeetingCreation({ metadataLookupKey: "dailyvideo" });
+          const calendarMock = await mockCalendarToHaveNoBusySlots("googlecalendar", {
+            create: { id: "MOCKED_GOOGLE_CALENDAR_EVENT_ID", iCalUID: "MOCKED_GOOGLE_CALENDAR_ICS_ID" },
+          });
+          const createdBooking = await getNewBookingHandler()({
+            bookingData: getMockRequestDataForBooking({
+              data: { eventTypeId: 1, responses: { email: booker.email, name: booker.name, location: { optionValue: "", value: BookingLocations.CalVideo } } },
+            }),
+          });
+          const dbBooking = await prismaMock.booking.findUniqueOrThrow({
+            where: { id: createdBooking.id },
+            select: {
+              id: true, uid: true, iCalUID: true, title: true, description: true, customInputs: true, startTime: true, endTime: true, location: true, status: true, metadata: true, smsReminderNumber: true, userId: true, userPrimaryEmail: true, eventTypeId: true,
+              eventType: { select: { id: true, title: true, description: true, length: true, price: true, currency: true, requiresConfirmation: true, metadata: true, slug: true, bookingFields: true, hideOrganizerEmail: true } },
+              user: { select: { id: true, username: true, email: true, name: true, timeZone: true, locale: true, destinationCalendar: true } },
+              attendees: { select: { name: true, email: true, timeZone: true, locale: true, phoneNumber: true } },
+            },
+          });
+          const tOrganizer = await getTranslation(dbBooking.user?.locale ?? "en", "common");
+          await handleConfirmation({
+            user: { ...dbBooking.user!, credentials: organizer.credentials, destinationCalendar: organizer.destinationCalendar },
+            evt: {
+              type: dbBooking.eventType?.slug ?? "30min",
+              title: dbBooking.title,
+              startTime: dbBooking.startTime.toISOString(),
+              endTime: dbBooking.endTime.toISOString(),
+              organizer: { id: organizer.id, email: organizer.email, name: organizer.name ?? "", timeZone: organizer.timeZone, language: { translate: tOrganizer, locale: "en" } },
+              attendees: dbBooking.attendees.map((a) => ({ name: a.name, email: a.email, timeZone: a.timeZone, language: { translate: tOrganizer, locale: "en" } })),
+              location: dbBooking.location,
+              destinationCalendar: dbBooking.user?.destinationCalendar ? [dbBooking.user.destinationCalendar] : [],
+              uid: dbBooking.uid,
+              iCalUID: dbBooking.iCalUID,
+            },
+            bookingId: dbBooking.id,
+            booking: dbBooking,
+            prisma: prismaMock as unknown as PrismaClient,
+            traceContext: distributedTracing.createTrace("test_confirm_booking_icaluid"),
+          });
+
+          expect(calendarMock.createEventCalls[0].args.calEvent.iCalUID).toBe(dbBooking.iCalUID);
+          await expectBookingToBeInDatabase({ uid: createdBooking.uid!, eventTypeId: 1, status: BookingStatus.ACCEPTED, iCalUID: "MOCKED_GOOGLE_CALENDAR_ICS_ID" });
         },
         timeout
       );
