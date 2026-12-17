@@ -1,7 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import type { MembershipService } from "@calcom/features/membership/services/membershipService";
-
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HashedLinkRepository } from "../../repository/HashedLinkRepository";
 import { HashedLinkService } from "../HashedLinkService";
 

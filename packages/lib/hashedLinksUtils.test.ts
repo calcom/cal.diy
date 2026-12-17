@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { getHashedLinkEndReason, type HashedLinkData } from "./hashedLinksUtils";
 
 const eventType = { userId: 1, owner: { timeZone: "UTC" } };

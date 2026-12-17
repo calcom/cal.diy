@@ -2,7 +2,6 @@ import { HashedLinkService } from "@calcom/features/hashedLink/lib/service/Hashe
 import type { PageProps as _PageProps } from "app/_types";
 import { _generateMetadata } from "app/_utils";
 import { notFound } from "next/navigation";
-
 import LinkEndedView from "~/link-ended/link-ended-view";
 
 export const generateMetadata = async () => {
