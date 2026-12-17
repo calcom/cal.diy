@@ -112,15 +112,17 @@ export class HashedLinkService {
   }
 
   /**
-   * Tells why a link that exists can no longer be used, so the booking page can say so instead of a 404
+   * Tells why a link that exists can no longer be used, so its booking page can say so instead of a 404.
+   * The event slug must match too: the reason is only shown to someone holding the whole shared URL.
    * @param linkId - The hashed link ID
-   * @returns "expired" or "used"; null when the link is unknown or still valid
+   * @param eventSlug - The event type slug from the same URL
+   * @returns "expired" or "used"; null when the link is unknown, still valid, or belongs to another event
    */
-  async getEndReason(linkId: string): Promise<HashedLinkEndReason | null> {
-    if (!linkId || typeof linkId !== "string") return null;
+  async getEndReason(linkId: string, eventSlug: string): Promise<HashedLinkEndReason | null> {
+    if (!linkId || typeof linkId !== "string" || !eventSlug) return null;
 
     const hashedLink = await this.hashedLinkRepository.findLinkWithValidationData(linkId);
-    if (!hashedLink) return null;
+    if (!hashedLink || hashedLink.eventType.slug !== eventSlug) return null;
 
     return getHashedLinkEndReason(hashedLink);
   }

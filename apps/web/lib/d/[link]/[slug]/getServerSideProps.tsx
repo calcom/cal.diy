@@ -8,6 +8,7 @@ import {
   shouldHideBrandingForUserEvent,
 } from "@calcom/features/profile/lib/hideBranding";
 import { UserRepository } from "@calcom/features/users/repositories/UserRepository";
+import type { HashedLinkEndReason } from "@calcom/lib/hashedLinksUtils";
 import slugify from "@calcom/lib/slugify";
 import prisma from "@calcom/prisma";
 import { RedirectType } from "@calcom/prisma/enums";
@@ -17,7 +18,9 @@ import type { EmbedProps } from "app/WithEmbedSSR";
 import type { GetServerSidePropsContext } from "next";
 import { z } from "zod";
 
-export type PageProps = inferSSRProps<typeof getServerSideProps> & EmbedProps;
+export type PageProps = inferSSRProps<typeof getUserPageProps> & EmbedProps;
+
+export type LinkEndedPageProps = { linkEndReason: HashedLinkEndReason };
 
 async function getUserPageProps(context: GetServerSidePropsContext) {
   const session = await getServerSession({ req: context.req });
@@ -39,11 +42,7 @@ async function getUserPageProps(context: GetServerSidePropsContext) {
   try {
     await hashedLinkService.validate(link);
   } catch (_error) {
-    // Link is expired, used up, invalid, or doesn't exist
-    const endReason = await hashedLinkService.getEndReason(link).catch(() => null);
-    if (endReason) {
-      return { redirect: { permanent: false, destination: `/link-ended/${encodeURIComponent(link)}` } };
-    }
+    // Link is expired, invalid, or doesn't exist
     return notFound;
   }
 
@@ -160,5 +159,13 @@ const paramsSchema = z.object({ link: z.string(), slug: z.string().transform((s)
 // Booker page fetches a tiny bit of data server side, to determine early
 // whether the page should show an away state or dynamic booking not allowed.
 export const getServerSideProps = async (context: GetServerSidePropsContext) => {
-  return await getUserPageProps(context);
+  const result = await getUserPageProps(context);
+  if (!("notFound" in result)) return result;
+
+  // An expired or used-up link answers on its own URL with the reason, instead of the 404
+  const { link, slug } = paramsSchema.parse(context.params);
+  const linkEndReason = await new HashedLinkService().getEndReason(link, slug).catch(() => null);
+  if (!linkEndReason) return result;
+
+  return { props: { linkEndReason } satisfies LinkEndedPageProps };
 };

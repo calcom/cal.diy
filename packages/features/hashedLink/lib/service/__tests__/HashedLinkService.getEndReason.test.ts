@@ -16,7 +16,7 @@ const row = (overrides: Record<string, unknown> = {}) => ({
   expiresAt: null,
   maxUsageCount: 1,
   usageCount: 0,
-  eventType: { userId: 1, teamId: null, owner: { timeZone: "UTC" } },
+  eventType: { slug: "intro", userId: 1, teamId: null, owner: { timeZone: "UTC" } },
   ...overrides,
 });
 
@@ -33,28 +33,34 @@ describe("HashedLinkService.getEndReason", () => {
 
   it("returns null for an unknown link", async () => {
     findLinkWithValidationData.mockResolvedValue(null);
-    expect(await makeService().getEndReason("nope")).toBeNull();
+    expect(await makeService().getEndReason("nope", "intro")).toBeNull();
   });
 
-  it("returns null without querying for an empty id", async () => {
-    expect(await makeService().getEndReason("")).toBeNull();
+  it("returns null without querying for an empty id or slug", async () => {
+    expect(await makeService().getEndReason("", "intro")).toBeNull();
+    expect(await makeService().getEndReason("abc", "")).toBeNull();
     expect(findLinkWithValidationData).not.toHaveBeenCalled();
+  });
+
+  it("returns null when the slug is not the link's event", async () => {
+    findLinkWithValidationData.mockResolvedValue(row({ usageCount: 1 }));
+    expect(await makeService().getEndReason("abc", "other-event")).toBeNull();
   });
 
   it("returns null for a link that can still be used", async () => {
     findLinkWithValidationData.mockResolvedValue(row());
-    expect(await makeService().getEndReason("abc")).toBeNull();
+    expect(await makeService().getEndReason("abc", "intro")).toBeNull();
   });
 
   it("returns 'expired' for a link past its date", async () => {
     findLinkWithValidationData.mockResolvedValue(
       row({ expiresAt: new Date("2026-06-01T00:00:00.000Z"), maxUsageCount: null })
     );
-    expect(await makeService().getEndReason("abc")).toBe("expired");
+    expect(await makeService().getEndReason("abc", "intro")).toBe("expired");
   });
 
   it("returns 'used' for a link whose limit is spent", async () => {
     findLinkWithValidationData.mockResolvedValue(row({ usageCount: 1 }));
-    expect(await makeService().getEndReason("abc")).toBe("used");
+    expect(await makeService().getEndReason("abc", "intro")).toBe("used");
   });
 });
