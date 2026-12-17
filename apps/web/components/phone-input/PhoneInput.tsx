@@ -27,6 +27,7 @@ export type PhoneInputProps = {
 };
 
 function BasePhoneInput({
+  id,
   name,
   className = "",
   onChange,
@@ -57,7 +58,14 @@ function BasePhoneInput({
 
   if (!isPlatform) {
     return (
-      <BasePhoneInputWeb name={name} className={className} onChange={onChange} value={value} {...rest} />
+      <BasePhoneInputWeb
+        id={id}
+        name={name}
+        className={className}
+        onChange={onChange}
+        value={value}
+        {...rest}
+      />
     );
   }
 
@@ -70,6 +78,7 @@ function BasePhoneInput({
       country={effectiveDefaultCountry}
       masks={CUSTOM_PHONE_MASKS}
       inputProps={{
+        id,
         name,
         required: rest.required,
         placeholder: rest.placeholder,
@@ -103,6 +112,7 @@ function BasePhoneInput({
 }
 
 function BasePhoneInputWeb({
+  id,
   name,
   className = "",
   onChange,
@@ -117,14 +127,15 @@ function BasePhoneInputWeb({
     <PhoneInput
       {...rest}
       value={value ? value.trim().replace(/^\+?/, "+") : undefined}
-      // react-phone-input-2 treats `country` as a fallback. Keeping it stable 
-      // preserves calling-code-only values like `+371` during async updates, 
+      // react-phone-input-2 treats `country` as a fallback. Keeping it stable
+      // preserves calling-code-only values like `+371` during async updates,
       // while full international numbers still resolve their country from `value`.
       country={defaultCountry}
       enableSearch
       disableSearchIcon
       masks={CUSTOM_PHONE_MASKS}
       inputProps={{
+        id,
         name,
         required: rest.required,
         placeholder: rest.placeholder,
