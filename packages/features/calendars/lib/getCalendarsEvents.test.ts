@@ -257,7 +257,13 @@ describe("getCalendarsEvents", () => {
 
     it("should skip a Google credential without a selected calendar", async () => {
       mockGoogleGetAvailability.mockClear();
-      mockGoogleGetAvailability.mockResolvedValueOnce([]);
+      const availability: EventBusyDate[] = [
+        {
+          start: new Date(2010, 11, 2),
+          end: new Date(2010, 11, 3),
+        },
+      ];
+      mockGoogleGetAvailability.mockResolvedValueOnce(availability);
 
       const selectedCalendar = buildSelectedCalendar({
         credentialId: 304,
@@ -289,7 +295,13 @@ describe("getCalendarsEvents", () => {
         mode: "slots",
         fallbackToPrimary: false,
       });
-      expect(result).toEqual([[], []]);
+      expect(result).toEqual([
+        [],
+        availability.map((av) => ({
+          ...av,
+          source: "exampleApp",
+        })),
+      ]);
     });
 
     it("should return availability from multiple calendars", async () => {
