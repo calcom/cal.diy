@@ -655,10 +655,10 @@ class GoogleCalendarService implements Calendar {
     const fromDate = new Date(dateFrom);
     const toDate = new Date(dateTo);
     const oneDayMs = 1000 * 60 * 60 * 24;
-    const diff = Math.floor((toDate.getTime() - fromDate.getTime()) / oneDayMs);
+    const maxRangeMs = 90 * oneDayMs;
+     const diffMs = toDate.getTime() - fromDate.getTime();
 
-    // Google API only allows a date range of 90 days for /freebusy
-    if (diff <= 90) {
+if (diffMs <= maxRangeMs) {
       const freeBusyData = await this.getFreeBusyData({
         timeMin: dateFrom,
         timeMax: dateTo,
@@ -671,32 +671,32 @@ class GoogleCalendarService implements Calendar {
 
     // Handle longer periods by chunking into 90-day periods
     const busyData: EventBusyDate[] = [];
-    const loopsNumber = Math.ceil(diff / 90);
-    let currentStartTime = fromDate.getTime();
-    const originalEndTime = toDate.getTime();
-    const ninetyDaysMs = 90 * 24 * 60 * 60 * 1000;
-    const oneMinuteMs = 60 * 1000;
+let currentStartTime = fromDate.getTime();
+const originalEndTime = toDate.getTime();
 
-    for (let i = 0; i < loopsNumber; i++) {
-      let currentEndTime = currentStartTime + ninetyDaysMs;
+while (currentStartTime < originalEndTime) {
+  const currentEndTime = Math.min(
+    currentStartTime + maxRangeMs,
+    originalEndTime
+  );
 
-      // Don't go beyond the original end date
-      if (currentEndTime > originalEndTime) {
-        currentEndTime = originalEndTime;
-      }
+  const chunkData = await this.getFreeBusyData({
+    timeMin: new Date(currentStartTime).toISOString(),
+    timeMax: new Date(currentEndTime).toISOString(),
+    items: calendarIds.map((id) => ({ id })),
+  });
 
-      const chunkData = await this.getFreeBusyData({
-        timeMin: new Date(currentStartTime).toISOString(),
-        timeMax: new Date(currentEndTime).toISOString(),
-        items: calendarIds.map((id) => ({ id })),
-      });
+  if (chunkData) {
+    busyData.push(
+      ...chunkData.map((freeBusy) => ({
+        start: freeBusy.start,
+        end: freeBusy.end,
+      }))
+    );
+  }
 
-      if (chunkData) {
-        busyData.push(...chunkData.map((freeBusy) => ({ start: freeBusy.start, end: freeBusy.end })));
-      }
-
-      currentStartTime = currentEndTime + oneMinuteMs;
-    }
+  currentStartTime = currentEndTime;
+}
 
     return busyData;
   }
