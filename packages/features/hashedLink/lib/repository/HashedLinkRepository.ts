@@ -217,6 +217,7 @@ export class HashedLinkRepository {
         usageCount: true,
         eventType: {
           select: {
+            slug: true,
             userId: true,
             teamId: true,
             hosts: {
