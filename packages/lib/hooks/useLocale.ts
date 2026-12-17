@@ -49,7 +49,11 @@ export const useLocale = (): useLocaleReturnType => {
           [locale]: {
             [ns]: translations,
           },
+          
         },
+        interpolation: {
+  escapeValue: false,
+},
       });
 
       serverI18nInstances.set(instanceKey, {
