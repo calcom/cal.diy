@@ -277,7 +277,13 @@ export function filterSelectedCalendarsForCredential(
 
   // For all other calendar types, use the existing logic
   if (type !== "caldav_calendar") {
-    return selectedCalendars.filter((sc) => sc.integration === type);
+    return selectedCalendars.filter(
+      (sc) =>
+        sc.integration === type &&
+        (sc.credentialId === credential.id ||
+          (credential.delegationCredentialId !== null &&
+            sc.delegationCredentialId === credential.delegationCredentialId))
+    );
   }
 
   const credentialServerUrl = getServerUrlFromCredential(credential);

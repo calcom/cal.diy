@@ -123,7 +123,7 @@ describe("getCalendarsEvents", () => {
     vi.spyOn(logger.constructor.prototype, "debug");
 
     credential = {
-      id: 303,
+      id: 100,
       type: "google_calendar",
       key: {
         scope: "example scope",
@@ -248,6 +248,55 @@ describe("getCalendarsEvents", () => {
         fallbackToPrimary: false,
       });
       expect(result).toEqual([
+        availability.map((av) => ({
+          ...av,
+          source: "exampleApp",
+        })),
+      ]);
+    });
+
+    it("should skip a Google credential without a selected calendar", async () => {
+      mockGoogleGetAvailability.mockClear();
+      const availability: EventBusyDate[] = [
+        {
+          start: new Date(2010, 11, 2),
+          end: new Date(2010, 11, 3),
+        },
+      ];
+      mockGoogleGetAvailability.mockResolvedValueOnce(availability);
+
+      const selectedCalendar = buildSelectedCalendar({
+        credentialId: 304,
+        externalId: "externalId",
+        integration: "google_calendar",
+        userId: 200,
+        id: "id",
+      });
+
+      const result = await getCalendarsEvents(
+        [
+          buildRegularCredential(credential),
+          buildRegularCredential({
+            ...credential,
+            id: 304,
+          }),
+        ],
+        "2010-12-01",
+        "2010-12-02",
+        [selectedCalendar],
+        "slots"
+      );
+
+      expect(mockGoogleGetAvailability).toHaveBeenCalledTimes(1);
+      expect(mockGoogleGetAvailability).toHaveBeenCalledWith({
+        dateFrom: "2010-12-01",
+        dateTo: "2010-12-02",
+        selectedCalendars: [selectedCalendar],
+        mode: "slots",
+        fallbackToPrimary: false,
+      });
+      expect(result).toEqual([
+        [],
         availability.map((av) => ({
           ...av,
           source: "exampleApp",
@@ -476,7 +525,7 @@ describe("getCalendarsEventsWithTimezones", () => {
     vi.spyOn(logger.constructor.prototype, "debug");
 
     credential = {
-      id: 303,
+      id: 100,
       type: "google_calendar",
       key: {
         scope: "example scope",
@@ -973,6 +1022,7 @@ describe("CalDAV credential leak prevention", () => {
             externalId: "primary",
           }),
           integration: "google_calendar",
+          credentialId: 1,
         },
       ];
 
