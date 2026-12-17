@@ -52,6 +52,17 @@ describe("HashedLinkService.getEndReason", () => {
     expect(await makeService().getEndReason("abc", "intro")).toBe("used");
   });
 
+  it("matches a stored slug that slugify changes more than once", async () => {
+    findLinkWithValidationData.mockResolvedValue(
+      row({
+        usageCount: 1,
+        eventType: { slug: "intro-.-", userId: 1, teamId: null, owner: { timeZone: "UTC" } },
+      })
+    );
+    // the route turns /d/abc/intro-.- into "intro-"
+    expect(await makeService().getEndReason("abc", "intro-")).toBe("used");
+  });
+
   it("returns null when the slug is not the link's event", async () => {
     findLinkWithValidationData.mockResolvedValue(row({ usageCount: 1 }));
     expect(await makeService().getEndReason("abc", "other-event")).toBeNull();
