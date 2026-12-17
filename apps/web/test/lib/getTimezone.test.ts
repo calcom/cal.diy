@@ -1,6 +1,11 @@
-import { expect, beforeEach, afterEach, it, vi, describe } from "vitest";
-
-import { addTimezonesToDropdown, handleOptionLabel, filterBySearchText } from "@calcom/lib/timezone";
+import {
+  addTimezonesToDropdown,
+  buildRankedTimezoneOptions,
+  filterBySearchText,
+  getTimezoneMatchRank,
+  handleOptionLabel,
+} from "@calcom/lib/timezone";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const timezonesFixture = [
   { label: "San Francisco", timezone: "America/Argentina/Cordoba" },
@@ -105,5 +110,37 @@ describe("getTimezone", () => {
     expect(handleOptionLabel(option, [])).toMatchInlineSnapshot(`"America/Los Angeles GMT -8:00"`);
     vi.setSystemTime(new Date("2020-06-01"));
     expect(handleOptionLabel(option, [])).toMatchInlineSnapshot(`"America/Los Angeles GMT -7:00"`);
+  });
+
+  it("should rank exact city matches before prefix, IANA, and substring matches", () => {
+    expect(getTimezoneMatchRank("London", "Europe/London", "   ")).toBe(0);
+    expect(getTimezoneMatchRank("London", "Europe/London", "  london ")).toBe(0);
+    expect(getTimezoneMatchRank("Londonderry", "Europe/London", "london")).toBe(1);
+    expect(getTimezoneMatchRank("Western European Time", "Europe/London", "london")).toBe(2);
+    expect(getTimezoneMatchRank("British Time", "Europe/London", "lond")).toBe(3);
+    expect(getTimezoneMatchRank("New London", "America/New_York", "london")).toBe(4);
+    expect(getTimezoneMatchRank("East London", "Africa/Johannesburg", "london")).toBe(4);
+    expect(getTimezoneMatchRank("British Time", "Europe/London", "europe")).toBe(5);
+    expect(getTimezoneMatchRank("Tokyo", "Asia/Tokyo", "london")).toBe(6);
+  });
+
+  it("should order ranked timezone options with exact match first and offset tie-breaker", () => {
+    const ranked = buildRankedTimezoneOptions(
+      {
+        "America/New_York": "New London",
+        "Africa/Johannesburg": "East London",
+        "Europe/London": "London",
+      },
+      "London"
+    );
+
+    expect(ranked.map((item) => item.value)).toEqual([
+      "Europe/London",
+      "America/New_York",
+      "Africa/Johannesburg",
+    ]);
+    expect(ranked[0].label).toBe("(GMT+0:00) London");
+    expect(ranked[1].label).toBe("(GMT-5:00) New London");
+    expect(ranked[2].label).toBe("(GMT+2:00) East London");
   });
 });
