@@ -1,10 +1,9 @@
 /* eslint-disable playwright/missing-playwright-await */
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
-import type { Props as SelectProps } from "react-timezone-select";
-import { vi } from "vitest";
 
 import dayjs from "@calcom/dayjs";
-
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { Props as SelectProps } from "react-timezone-select";
+import { vi } from "vitest";
 import { TimezoneSelect } from "./TimezoneSelect";
 
 const cityTimezonesMock = [
@@ -14,14 +13,14 @@ const cityTimezonesMock = [
   { city: "Toronto", timezone: "America/Toronto" },
 ];
 
-const runtimeMock = async (isPending: boolean) => {
+const runtimeMock = async (isPending: boolean, data = cityTimezonesMock) => {
   const updatedTrcp = {
     viewer: {
       timezones: {
         cityTimezones: {
           useQuery() {
             return {
-              data: cityTimezonesMock,
+              data,
               isPending,
             };
           },
@@ -170,6 +169,62 @@ describe("Test TimezoneSelect", () => {
       });
 
       expect(onChangeMock).toBeCalled();
+    });
+
+    test("Should prioritize exact city match 'London' over 'New London' on search and Enter", async () => {
+      await runtimeMock(false, [
+        { city: "New London", timezone: "America/New_York" },
+        { city: "London", timezone: "Europe/London" },
+        { city: "East London", timezone: "Africa/Johannesburg" },
+      ]);
+
+      renderSelect({ value: "America/Dawson", onChange: onChangeMock });
+
+      const input = screen.getByLabelText("Test");
+      fireEvent.change(input, { target: { value: "London" } });
+
+      await waitFor(() => {
+        expect(screen.getByText(/^London GMT/)).toBeInTheDocument();
+      });
+
+      const renderedOptions = screen.getAllByText(/London GMT/).map((el) => el.textContent);
+      expect(renderedOptions[0]).toMatch(/^London GMT/);
+
+      fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+
+      expect(onChangeMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          value: "Europe/London",
+        })
+      );
+    });
+
+    test("Should prioritize prefix match before substring match on search and Enter", async () => {
+      await runtimeMock(false, [
+        { city: "South Bend", timezone: "America/Indiana/Indianapolis" },
+        { city: "Berlin", timezone: "Europe/Berlin" },
+        { city: "New Berlin", timezone: "America/Chicago" },
+      ]);
+
+      renderSelect({ value: "America/Dawson", onChange: onChangeMock });
+
+      const input = screen.getByLabelText("Test");
+      fireEvent.change(input, { target: { value: "Ber" } });
+
+      await waitFor(() => {
+        expect(screen.getByText(/^Berlin GMT/)).toBeInTheDocument();
+      });
+
+      const renderedOptions = screen.getAllByText(/Berlin GMT/).map((el) => el.textContent);
+      expect(renderedOptions[0]).toMatch(/^Berlin GMT/);
+
+      fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+
+      expect(onChangeMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          value: "Europe/Berlin",
+        })
+      );
     });
   });
 
