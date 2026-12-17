@@ -7,23 +7,16 @@ export function groupHostsByGroupId<T extends { groupId?: string | null }>({
   hosts: T[];
   hostGroups?: { id: string }[];
 }): Record<string, T[]> {
-  const groups: Record<string, T[]> = {};
+  // The default bucket always exists so hosts without a group (or whose group was deleted) are pooled, not dropped.
+  const groups: Record<string, T[]> = { [DEFAULT_GROUP_ID]: [] };
 
-  const hasGroups = hostGroups && hostGroups.length > 0;
-
-  if (hasGroups) {
-    hostGroups.forEach((group) => {
-      groups[group.id] = [];
-    });
-  } else {
-    groups[DEFAULT_GROUP_ID] = [];
-  }
+  hostGroups?.forEach((group) => {
+    groups[group.id] = [];
+  });
 
   hosts.forEach((host) => {
-    const groupId = hasGroups && host.groupId ? host.groupId : DEFAULT_GROUP_ID;
-    if (groups[groupId]) {
-      groups[groupId].push(host);
-    }
+    const groupId = host.groupId && groups[host.groupId] ? host.groupId : DEFAULT_GROUP_ID;
+    groups[groupId].push(host);
   });
 
   return groups;
