@@ -42,6 +42,16 @@ describe("HashedLinkService.getEndReason", () => {
     expect(findLinkWithValidationData).not.toHaveBeenCalled();
   });
 
+  it("matches a stored slug with a trailing dash to the route's slugified slug", async () => {
+    findLinkWithValidationData.mockResolvedValue(
+      row({
+        usageCount: 1,
+        eventType: { slug: "intro-", userId: 1, teamId: null, owner: { timeZone: "UTC" } },
+      })
+    );
+    expect(await makeService().getEndReason("abc", "intro")).toBe("used");
+  });
+
   it("returns null when the slug is not the link's event", async () => {
     findLinkWithValidationData.mockResolvedValue(row({ usageCount: 1 }));
     expect(await makeService().getEndReason("abc", "other-event")).toBeNull();

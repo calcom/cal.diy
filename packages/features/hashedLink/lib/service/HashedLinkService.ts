@@ -7,6 +7,7 @@ import {
 } from "@calcom/lib/hashedLinksUtils";
 import logger from "@calcom/lib/logger";
 import { safeStringify } from "@calcom/lib/safeStringify";
+import slugify from "@calcom/lib/slugify";
 import { type HashedLinkInputType, HashedLinkRepository } from "../repository/HashedLinkRepository";
 
 type NormalizedLink = {
@@ -122,7 +123,8 @@ export class HashedLinkService {
     if (!linkId || typeof linkId !== "string" || !eventSlug) return null;
 
     const hashedLink = await this.hashedLinkRepository.findLinkWithValidationData(linkId);
-    if (!hashedLink || hashedLink.eventType.slug !== eventSlug) return null;
+    // The route slugifies its slug; a stored slug can keep a trailing dash ("intro-"), so compare both slugified
+    if (!hashedLink || slugify(hashedLink.eventType.slug) !== slugify(eventSlug)) return null;
 
     return getHashedLinkEndReason(hashedLink);
   }
