@@ -48,6 +48,7 @@ const getUserBooking = async (uid: string) => {
         },
       },
       eventTypeId: true,
+      dynamicEventSlugRef: true,
       eventType: {
         select: {
           eventName: true,

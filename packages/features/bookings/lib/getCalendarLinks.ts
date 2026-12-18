@@ -1,15 +1,14 @@
+import type { Dayjs } from "@calcom/dayjs";
+import dayjs from "@calcom/dayjs";
+import type { nameObjectSchema } from "@calcom/features/eventtypes/lib/eventNaming";
+import { getEventName } from "@calcom/features/eventtypes/lib/eventNaming";
+import type { Prisma } from "@calcom/prisma/client";
+import { bookingMetadataSchema } from "@calcom/prisma/zod-utils";
+import type { RecurringEvent } from "@calcom/types/Calendar";
 import type { TFunction } from "i18next";
 import { createEvent } from "ics";
 import { RRule } from "rrule";
 import type { z } from "zod";
-
-import type { Dayjs } from "@calcom/dayjs";
-import dayjs from "@calcom/dayjs";
-import type { Prisma } from "@calcom/prisma/client";
-import type { nameObjectSchema } from "@calcom/features/eventtypes/lib/eventNaming";
-import { getEventName } from "@calcom/features/eventtypes/lib/eventNaming";
-import { bookingMetadataSchema } from "@calcom/prisma/zod-utils";
-import type { RecurringEvent } from "@calcom/types/Calendar";
 
 type RecurringEventOrPrismaJsonObject = RecurringEvent | Prisma.JsonObject | null | undefined;
 export const enum CalendarLinkType {
@@ -80,7 +79,7 @@ const buildGoogleCalendarLink = ({
   const location = bookingLocation ? encodeURIComponent(bookingLocation) : "";
   const description = encodeURIComponent(eventDescription ?? "");
 
-  const googleCalendarLink = `https://calendar.google.com/calendar/r/eventedit?dates=${startTimeInUtcFormat}/${endTimeInUtcFormat}&text=${eventName}&details=${description}${
+  const googleCalendarLink = `https://calendar.google.com/calendar/r/eventedit?dates=${startTimeInUtcFormat}/${endTimeInUtcFormat}&text=${encodeURIComponent(eventName)}&details=${description}${
     location ? `&location=${location}` : ""
   }${recurrence ? `&recur=${recurrence}` : ""}`;
 
@@ -106,7 +105,7 @@ const buildMicrosoftOfficeLink = ({
   const description = encodeURIComponent(eventDescription ?? "");
 
   // TODO: Why do we need to encode URI this href but not the google calendar link?
-  const microsoftOfficeLink = `https://outlook.office.com/calendar/0/deeplink/compose?body=${description}&enddt=${endTimeInUtcFormat}&path=%2Fcalendar%2Faction%2Fcompose&rru=addevent&startdt=${startTimeInUtcFormat}&subject=${eventName}${
+  const microsoftOfficeLink = `https://outlook.office.com/calendar/0/deeplink/compose?body=${description}&enddt=${endTimeInUtcFormat}&path=%2Fcalendar%2Faction%2Fcompose&rru=addevent&startdt=${startTimeInUtcFormat}&subject=${encodeURIComponent(eventName)}${
     location ? `&location=${location}` : ""
   }`;
   return microsoftOfficeLink;
@@ -125,13 +124,14 @@ const buildMicrosoftOutlookLink = ({
   eventDescription: string | null;
   bookingLocation: string | null;
 }) => {
-  const startTimeInUtcFormat = startTime.utc().format();
-  const endTimeInUtcFormat = endTime.utc().format();
+  const startTimeInUtcFormat = encodeURIComponent(startTime.utc().format());
+  const endTimeInUtcFormat = encodeURIComponent(endTime.utc().format());
   const location = bookingLocation ? encodeURIComponent(bookingLocation) : "";
-  const microsoftOutlookLink =
-    encodeURI(
-      `https://outlook.live.com/calendar/0/deeplink/compose?body=${eventDescription}&enddt=${endTimeInUtcFormat}&path=%2Fcalendar%2Faction%2Fcompose&rru=addevent&startdt=${startTimeInUtcFormat}&subject=${eventName}`
-    ) + (location ? `&location=${location}` : "");
+  const description = encodeURIComponent(eventDescription ?? "");
+
+  const microsoftOutlookLink = `https://outlook.live.com/calendar/0/deeplink/compose?body=${description}&enddt=${endTimeInUtcFormat}&path=%2Fcalendar%2Faction%2Fcompose&rru=addevent&startdt=${startTimeInUtcFormat}&subject=${encodeURIComponent(eventName)}${
+    location ? `&location=${location}` : ""
+  }`;
   return microsoftOutlookLink;
 };
 
@@ -153,6 +153,7 @@ export const getCalendarLinks = ({
     description?: string | null;
     eventName?: string | null;
     isDynamic: boolean;
+    isDeleted?: boolean;
     length: number;
     team?: {
       name: string;
@@ -182,7 +183,7 @@ export const getCalendarLinks = ({
   };
 
   // Create event name and description
-  const eventName = getEventName(eventNameObject, true);
+  const eventName = eventType.isDeleted ? booking.title : getEventName(eventNameObject, true);
   const eventDescription = eventType.description || "";
 
   // Calculate start and end times
