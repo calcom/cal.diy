@@ -84,6 +84,22 @@ describe("getRichDescription", () => {
     expect(description).toContain("what:");
     expect(description).toContain("who:");
   });
+
+  it("should include the manage link by default", () => {
+    const description = getRichDescription(mockCalEvent, t);
+    expect(description).toContain("need_to_reschedule_or_cancel");
+  });
+
+  it("should omit the manage link when includeManageLink is false", () => {
+    const description = getRichDescription(mockCalEvent, t, false, false);
+    expect(description).not.toContain("need_to_reschedule_or_cancel");
+    expect(description).toContain("what:");
+  });
+
+  it("should omit the manage link for seated events", () => {
+    const description = getRichDescription({ ...mockCalEvent, seatsPerTimeSlot: 5 }, t);
+    expect(description).not.toContain("need_to_reschedule_or_cancel");
+  });
 });
 
 describe("getUserFieldsResponses", () => {
