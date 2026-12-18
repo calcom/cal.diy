@@ -1,15 +1,14 @@
+import type { Dayjs } from "@calcom/dayjs";
+import dayjs from "@calcom/dayjs";
+import type { nameObjectSchema } from "@calcom/features/eventtypes/lib/eventNaming";
+import { getEventName } from "@calcom/features/eventtypes/lib/eventNaming";
+import type { Prisma } from "@calcom/prisma/client";
+import { bookingMetadataSchema } from "@calcom/prisma/zod-utils";
+import type { RecurringEvent } from "@calcom/types/Calendar";
 import type { TFunction } from "i18next";
 import { createEvent } from "ics";
 import { RRule } from "rrule";
 import type { z } from "zod";
-
-import type { Dayjs } from "@calcom/dayjs";
-import dayjs from "@calcom/dayjs";
-import type { Prisma } from "@calcom/prisma/client";
-import type { nameObjectSchema } from "@calcom/features/eventtypes/lib/eventNaming";
-import { getEventName } from "@calcom/features/eventtypes/lib/eventNaming";
-import { bookingMetadataSchema } from "@calcom/prisma/zod-utils";
-import type { RecurringEvent } from "@calcom/types/Calendar";
 
 type RecurringEventOrPrismaJsonObject = RecurringEvent | Prisma.JsonObject | null | undefined;
 export const enum CalendarLinkType {
@@ -153,6 +152,7 @@ export const getCalendarLinks = ({
     description?: string | null;
     eventName?: string | null;
     isDynamic: boolean;
+    isDeleted?: boolean;
     length: number;
     team?: {
       name: string;
@@ -182,7 +182,7 @@ export const getCalendarLinks = ({
   };
 
   // Create event name and description
-  const eventName = getEventName(eventNameObject, true);
+  const eventName = eventType.isDeleted ? booking.title : getEventName(eventNameObject, true);
   const eventDescription = eventType.description || "";
 
   // Calculate start and end times

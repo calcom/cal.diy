@@ -1,12 +1,10 @@
+import dayjs from "@calcom/dayjs";
+import { parseRecurringEvent } from "@calcom/lib/isRecurringEvent";
 import type { TFunction } from "i18next";
 import { createEvent } from "ics";
 import { RRule } from "rrule";
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-
-import dayjs from "@calcom/dayjs";
-import { parseRecurringEvent } from "@calcom/lib/isRecurringEvent";
-
-import { getCalendarLinks, CalendarLinkType } from "./getCalendarLinks";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CalendarLinkType, getCalendarLinks } from "./getCalendarLinks";
 
 // Mock dependencies
 vi.mock("ics", () => ({
@@ -210,5 +208,39 @@ describe("getCalendarLinks", () => {
     );
 
     consoleErrorSpy.mockRestore();
+  });
+
+  it("should use booking.title directly and skip template interpolation when eventType is deleted", () => {
+    const booking = {
+      ...baseMockBooking,
+      title: "Planning chat between Ada Host and {Dee}",
+    };
+
+    const eventType = {
+      ...baseMockEventType,
+      title: "Group Meeting",
+      eventName: "Group Meeting",
+      description: "Join us for a meeting with multiple people",
+      isDynamic: false,
+      isDeleted: true,
+    };
+
+    const result = getCalendarLinks({ booking, eventType, t: mockT });
+
+    const googleLink = result.find((link) => link.id === CalendarLinkType.GOOGLE_CALENDAR);
+    expect(googleLink?.link).toContain(`text=${booking.title}`);
+    expect(googleLink?.link).toContain(`details=${encodeURIComponent(eventType.description)}`);
+
+    const microsoftOfficeLink = result.find((link) => link.id === CalendarLinkType.MICROSOFT_OFFICE);
+    expect(microsoftOfficeLink?.link).toContain(`subject=${booking.title}`);
+
+    const microsoftOutlookLink = result.find((link) => link.id === CalendarLinkType.MICROSOFT_OUTLOOK);
+    expect(microsoftOutlookLink?.link).toContain(`subject=${encodeURI(booking.title)}`);
+
+    expect(createEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: booking.title,
+      })
+    );
   });
 });

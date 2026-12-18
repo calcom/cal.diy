@@ -2,14 +2,15 @@ import { eventTypeMetaDataSchemaWithTypedApps } from "@calcom/app-store/zod-util
 import { getServerSession } from "@calcom/features/auth/lib/getServerSession";
 import getBookingInfo from "@calcom/features/bookings/lib/getBookingInfo";
 import { BookingRepository } from "@calcom/features/bookings/repositories/BookingRepository";
-import { getDefaultEvent } from "@calcom/features/eventtypes/lib/defaultEvents";
+import { dynamicEvent, getDefaultEvent } from "@calcom/features/eventtypes/lib/defaultEvents";
 import { getBrandingForEventType } from "@calcom/features/profile/lib/getBranding";
 import { shouldHideBrandingForEvent } from "@calcom/features/profile/lib/hideBranding";
 import { parseRecurringEvent } from "@calcom/lib/isRecurringEvent";
 import { markdownToSafeHTML } from "@calcom/lib/markdownToSafeHTML";
 import { maybeGetBookingUidFromSeat } from "@calcom/lib/server/maybeGetBookingUidFromSeat";
 import prisma from "@calcom/prisma";
-import { customInputSchema } from "@calcom/prisma/zod-utils";
+import type { SchedulingType } from "@calcom/prisma/enums";
+import { customInputSchema, EventTypeMetaDataSchema } from "@calcom/prisma/zod-utils";
 import { meRouter } from "@calcom/trpc/server/routers/viewer/me/_router";
 import type { inferSSRProps } from "@lib/types/inferSSRProps";
 import { createRouterCaller } from "app/_trpc/context";
@@ -95,9 +96,16 @@ export async function getServerSideProps(context: GetServerSidePropsContext) {
     });
   }
 
-  const eventTypeRaw = !bookingInfoRaw.eventTypeId
-    ? getDefaultEvent(eventTypeSlug || "")
-    : await getEventTypesFromDB(bookingInfoRaw.eventTypeId);
+  const isEventTypeDeleted = !bookingInfoRaw.eventTypeId && !bookingInfoRaw.dynamicEventSlugRef;
+
+  let eventTypeRaw;
+  if (bookingInfoRaw.eventTypeId) {
+    eventTypeRaw = await getEventTypesFromDB(bookingInfoRaw.eventTypeId);
+  } else if (isEventTypeDeleted) {
+    eventTypeRaw = getDeletedEventTypeFallback(bookingInfoRaw);
+  } else {
+    eventTypeRaw = getDefaultEvent(bookingInfoRaw.dynamicEventSlugRef || eventTypeSlug || "");
+  }
   if (!eventTypeRaw) {
     return {
       notFound: true,
@@ -267,6 +275,31 @@ export async function getServerSideProps(context: GetServerSidePropsContext) {
       isLoggedInUserHost,
       canViewHiddenData,
       internalNotePresets: internalNotes,
+      isEventTypeDeleted,
     },
+  };
+}
+
+function getDeletedEventTypeFallback(booking: { title: string; startTime: Date; endTime: Date }) {
+  const durationMinutes = Math.round(
+    (new Date(booking.endTime).getTime() - new Date(booking.startTime).getTime()) / 60000
+  );
+
+  return {
+    ...dynamicEvent,
+    id: 0,
+    slug: "",
+    title: booking.title,
+    eventName: booking.title,
+    description: "",
+    descriptionAsSafeHTML: "",
+    length: durationMinutes > 0 ? durationMinutes : dynamicEvent.length,
+    isDynamic: false,
+    schedulingType: null as SchedulingType | null,
+    // Rescheduling requires a backing event type or dynamic event slug ref (otherwise /reschedule 404s)
+    disableRescheduling: true,
+    // Leave users empty so getServerSideProps populates it from bookingInfoRaw.user instead of dynamicEvent's placeholder user
+    users: [] as typeof dynamicEvent.users,
+    metadata: EventTypeMetaDataSchema.parse({}),
   };
 }
