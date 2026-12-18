@@ -558,7 +558,8 @@ export const getRichDescriptionHTML = (
 export const getRichDescription = (
   calEvent: RichDescriptionCalEvent,
   t_?: TFunction /*, attendee?: Person*/,
-  includeAppStatus = false
+  includeAppStatus = false,
+  includeManageLink = true
 ) => {
   const t = t_ ?? calEvent.organizer.language.translate;
 
@@ -597,7 +598,7 @@ export const getRichDescription = (
     includeAppStatus ? getAppsStatus(t, calEvent.appsStatus) : "",
     // TODO: Only the original attendee can make changes to the event
     // Guests cannot
-    calEvent.seatsPerTimeSlot ? "" : getManageLink(calEvent, t),
+    calEvent.seatsPerTimeSlot || !includeManageLink ? "" : getManageLink(calEvent, t),
     calEvent.paymentInfo ? `${t("pay_now")}:\n${calEvent.paymentInfo.link}` : "",
   ]
     .filter(Boolean) // Remove empty strings

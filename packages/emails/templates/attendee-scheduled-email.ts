@@ -64,7 +64,11 @@ export default class AttendeeScheduledEmail extends BaseEmail {
     });
   }
 
-  protected getTextBody(title = "", subtitle = "emailed_you_and_any_other_attendees"): string {
+  protected getTextBody(
+    title = "",
+    subtitle = "emailed_you_and_any_other_attendees",
+    includeManageLink = true
+  ): string {
     return `
 ${this.t(
   title
@@ -75,7 +79,7 @@ ${this.t(
 )}
 ${this.t(subtitle)}
 
-${getRichDescription(this.calEvent, this.t)}
+${getRichDescription(this.calEvent, this.t, false, includeManageLink)}
 `.trim();
   }
 

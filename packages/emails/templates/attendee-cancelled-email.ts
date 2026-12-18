@@ -21,7 +21,7 @@ export default class AttendeeCancelledEmail extends AttendeeScheduledEmail {
         date: this.getFormattedDate(),
       })}`,
       html: await this.getHtml(this.calEvent, this.attendee),
-      text: this.getTextBody("event_request_cancelled", "emailed_you_and_any_other_attendees"),
+      text: this.getTextBody("event_request_cancelled", "emailed_you_and_any_other_attendees", false),
     };
   }
 
