@@ -104,8 +104,8 @@ ${getRichDescription(this.calEvent, this.t)}
   public getFormattedDate() {
     const inviteeTimeFormat = this.calEvent.organizer.timeFormat || TimeFormat.TWELVE_HOUR;
 
-    return `${this.getInviteeStart(inviteeTimeFormat)} - ${this.getInviteeEnd(inviteeTimeFormat)}, ${this.t(
-      this.getInviteeStart("dddd").toLowerCase()
-    )}, ${this.t(this.getInviteeStart("MMMM").toLowerCase())} ${this.getInviteeStart("D, YYYY")}`;
+    return `${this.getInviteeStart(inviteeTimeFormat)} - ${this.getInviteeEnd(
+      inviteeTimeFormat
+    )}, ${this.getFormattedRecipientDate({ time: this.calEvent.startTime, t: this.t })}`;
   }
 }
