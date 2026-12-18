@@ -79,7 +79,7 @@ const buildGoogleCalendarLink = ({
   const location = bookingLocation ? encodeURIComponent(bookingLocation) : "";
   const description = encodeURIComponent(eventDescription ?? "");
 
-  const googleCalendarLink = `https://calendar.google.com/calendar/r/eventedit?dates=${startTimeInUtcFormat}/${endTimeInUtcFormat}&text=${eventName}&details=${description}${
+  const googleCalendarLink = `https://calendar.google.com/calendar/r/eventedit?dates=${startTimeInUtcFormat}/${endTimeInUtcFormat}&text=${encodeURIComponent(eventName)}&details=${description}${
     location ? `&location=${location}` : ""
   }${recurrence ? `&recur=${recurrence}` : ""}`;
 
@@ -105,7 +105,7 @@ const buildMicrosoftOfficeLink = ({
   const description = encodeURIComponent(eventDescription ?? "");
 
   // TODO: Why do we need to encode URI this href but not the google calendar link?
-  const microsoftOfficeLink = `https://outlook.office.com/calendar/0/deeplink/compose?body=${description}&enddt=${endTimeInUtcFormat}&path=%2Fcalendar%2Faction%2Fcompose&rru=addevent&startdt=${startTimeInUtcFormat}&subject=${eventName}${
+  const microsoftOfficeLink = `https://outlook.office.com/calendar/0/deeplink/compose?body=${description}&enddt=${endTimeInUtcFormat}&path=%2Fcalendar%2Faction%2Fcompose&rru=addevent&startdt=${startTimeInUtcFormat}&subject=${encodeURIComponent(eventName)}${
     location ? `&location=${location}` : ""
   }`;
   return microsoftOfficeLink;
@@ -124,13 +124,14 @@ const buildMicrosoftOutlookLink = ({
   eventDescription: string | null;
   bookingLocation: string | null;
 }) => {
-  const startTimeInUtcFormat = startTime.utc().format();
-  const endTimeInUtcFormat = endTime.utc().format();
+  const startTimeInUtcFormat = encodeURIComponent(startTime.utc().format());
+  const endTimeInUtcFormat = encodeURIComponent(endTime.utc().format());
   const location = bookingLocation ? encodeURIComponent(bookingLocation) : "";
-  const microsoftOutlookLink =
-    encodeURI(
-      `https://outlook.live.com/calendar/0/deeplink/compose?body=${eventDescription}&enddt=${endTimeInUtcFormat}&path=%2Fcalendar%2Faction%2Fcompose&rru=addevent&startdt=${startTimeInUtcFormat}&subject=${eventName}`
-    ) + (location ? `&location=${location}` : "");
+  const description = encodeURIComponent(eventDescription ?? "");
+
+  const microsoftOutlookLink = `https://outlook.live.com/calendar/0/deeplink/compose?body=${description}&enddt=${endTimeInUtcFormat}&path=%2Fcalendar%2Faction%2Fcompose&rru=addevent&startdt=${startTimeInUtcFormat}&subject=${encodeURIComponent(eventName)}${
+    location ? `&location=${location}` : ""
+  }`;
   return microsoftOutlookLink;
 };
 

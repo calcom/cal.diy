@@ -148,12 +148,12 @@ describe("getCalendarLinks", () => {
 
     const googleLink = result.find((link) => link.id === CalendarLinkType.GOOGLE_CALENDAR);
     expect(googleLink?.link).toContain(`details=${encodeURIComponent(eventType.description)}`);
-    expect(googleLink?.link).toContain(`text=${customTitle}`);
+    expect(googleLink?.link).toContain(`text=${encodeURIComponent(customTitle)}`);
 
     // Check Office 365 link
     const microsoftOfficeLink = result.find((link) => link.id === CalendarLinkType.MICROSOFT_OFFICE);
     expect(microsoftOfficeLink?.link).toContain("body=Test%20Description");
-    expect(microsoftOfficeLink?.link).toContain(`subject=${customTitle}`);
+    expect(microsoftOfficeLink?.link).toContain(`subject=${encodeURIComponent(customTitle)}`);
 
     // Check Outlook link
     const microsoftOutlookLink = result.find((link) => link.id === CalendarLinkType.MICROSOFT_OUTLOOK);
@@ -213,7 +213,7 @@ describe("getCalendarLinks", () => {
   it("should use booking.title directly and skip template interpolation when eventType is deleted", () => {
     const booking = {
       ...baseMockBooking,
-      title: "Planning chat between Ada Host and {Dee}",
+      title: "Planning chat between Ada & Dee #1 {Dee}",
     };
 
     const eventType = {
@@ -228,14 +228,14 @@ describe("getCalendarLinks", () => {
     const result = getCalendarLinks({ booking, eventType, t: mockT });
 
     const googleLink = result.find((link) => link.id === CalendarLinkType.GOOGLE_CALENDAR);
-    expect(googleLink?.link).toContain(`text=${booking.title}`);
+    expect(googleLink?.link).toContain(`text=${encodeURIComponent(booking.title)}`);
     expect(googleLink?.link).toContain(`details=${encodeURIComponent(eventType.description)}`);
 
     const microsoftOfficeLink = result.find((link) => link.id === CalendarLinkType.MICROSOFT_OFFICE);
-    expect(microsoftOfficeLink?.link).toContain(`subject=${booking.title}`);
+    expect(microsoftOfficeLink?.link).toContain(`subject=${encodeURIComponent(booking.title)}`);
 
     const microsoftOutlookLink = result.find((link) => link.id === CalendarLinkType.MICROSOFT_OUTLOOK);
-    expect(microsoftOutlookLink?.link).toContain(`subject=${encodeURI(booking.title)}`);
+    expect(microsoftOutlookLink?.link).toContain(`subject=${encodeURIComponent(booking.title)}`);
 
     expect(createEvent).toHaveBeenCalledWith(
       expect.objectContaining({
