@@ -366,6 +366,26 @@ describe("Cal", () => {
       expect(cal.iframe!.style.visibility).toBe("");
     });
 
+    it("snapshots nested ui settings before and after iframeReady", () => {
+      const cal = new CalClass("ui-snapshot-ns", []);
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      cal.api.init("ui-snapshot-ns", {});
+      cal.api.inline({ calLink: "user/30min", elementOrSelector: host });
+
+      const config = { cssVarsPerTheme: { light: { "--cal-brand": "red" }, dark: {} } };
+      cal.api.ui(config);
+      config.cssVarsPerTheme.light["--cal-brand"] = "green";
+      expect(fireIframeReady("ui-snapshot-ns")).toEqual([]);
+
+      cal.api.ui(config);
+      config.cssVarsPerTheme.light["--cal-brand"] = "blue";
+      expect(cal.iframeDoQueue).toEqual([
+        { method: "ui", arg: { cssVarsPerTheme: { light: { "--cal-brand": "red" }, dark: {} } } },
+        { method: "ui", arg: { cssVarsPerTheme: { light: { "--cal-brand": "green" }, dark: {} } } },
+      ]);
+    });
+
     it("persists ui updates made after iframeReady and replays them in order after iframe reload", () => {
       const cal = new CalClass("ui-persist-ns", []);
       const host = document.createElement("div");
