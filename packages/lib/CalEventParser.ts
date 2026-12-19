@@ -1,6 +1,8 @@
 import type { TFunction } from "i18next";
 import short from "short-uuid";
 
+import dayjs from "@calcom/dayjs";
+import "@calcom/dayjs/locales";
 import getLabelValueMapFromResponses from "@calcom/lib/bookings/getLabelValueMapFromResponses";
 import { Prisma } from "@calcom/prisma/client";
 import type {
@@ -15,6 +17,7 @@ import type {
 
 import { WEBAPP_URL } from "./constants";
 import isSmsCalEmail from "./isSmsCalEmail";
+import { TimeFormat } from "./timeFormat";
 import {
   buildPlatformCancelLink,
   buildPlatformRescheduleLink,
@@ -32,6 +35,8 @@ export const getWhat = (title: string, t: TFunction) => {
 
 export const getWhen = (
   calEvent: {
+    startTime?: string | null;
+    endTime?: string | null;
     organizer: Person;
     attendees?: Person[];
     seatsPerTimeSlot?: number | null;
@@ -41,10 +46,23 @@ export const getWhen = (
   const organizerTimezone = calEvent.organizer?.timeZone ?? "UTC";
   const defaultTimezone = organizerTimezone;
   const attendeeTimezone = calEvent.attendees?.[0]?.timeZone ?? defaultTimezone;
+  const timeZone = calEvent.seatsPerTimeSlot ? organizerTimezone : attendeeTimezone;
+  const locale = calEvent.attendees?.[0]?.language?.locale ?? calEvent.organizer?.language?.locale ?? "en";
 
-  return calEvent.seatsPerTimeSlot
+  const tzLabel = calEvent.seatsPerTimeSlot
     ? `${t("organizer_timezone")}:\n${organizerTimezone}`
     : `${t("invitee_timezone")}:\n${attendeeTimezone}`;
+
+  if (calEvent.startTime && calEvent.endTime) {
+    const start = dayjs(calEvent.startTime).tz(timeZone).locale(locale);
+    const end = dayjs(calEvent.endTime).tz(timeZone).locale(locale);
+    const formattedRange = `${start.format(`dddd, LL | ${TimeFormat.TWELVE_HOUR}`)} - ${end.format(
+      TimeFormat.TWELVE_HOUR
+    )} (${timeZone})`;
+    return `${t("when")}:\n${formattedRange}\n\n${tzLabel}`;
+  }
+
+  return tzLabel;
 };
 
 export const getWho = (
@@ -508,6 +526,8 @@ export const getRichDescriptionHTML = (
     textToHtml(
       getWhen(
         {
+          startTime: calEvent.startTime,
+          endTime: calEvent.endTime,
           organizer: calEvent.organizer,
           attendees: calEvent.attendees,
           seatsPerTimeSlot: calEvent.seatsPerTimeSlot,
@@ -568,6 +588,8 @@ export const getRichDescription = (
     getWhat(calEvent.title, t),
     getWhen(
       {
+        startTime: calEvent.startTime,
+        endTime: calEvent.endTime,
         organizer: calEvent.organizer,
         attendees: calEvent.attendees,
         seatsPerTimeSlot: calEvent.seatsPerTimeSlot,
