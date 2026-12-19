@@ -100,6 +100,77 @@ describe("getBookingResponsesSchema", () => {
     }
   });
 
+  test(`should error if a required text field contains only whitespace`, async ({}) => {
+    const schema = getBookingResponsesSchema({
+      bookingFields: [
+        {
+          name: "name",
+          type: "name",
+          required: true,
+        },
+        {
+          name: "email",
+          type: "email",
+          required: true,
+        },
+        {
+          name: "company",
+          type: "text",
+          required: true,
+        },
+      ] as z.infer<typeof eventTypeBookingFields> & z.BRAND<"HAS_SYSTEM_FIELDS">,
+      view: "ALL_VIEWS",
+    });
+    for (const company of ["   ", "\t\n"]) {
+      const parsedResponses = await schema.safeParseAsync({
+        email: "test@test.com",
+        name: "test",
+        company,
+      });
+      expect(parsedResponses.success).toBe(false);
+      if (!parsedResponses.success) {
+        expect(parsedResponses.error.issues[0]).toEqual(
+          expect.objectContaining({
+            code: "custom",
+            message: `{company}${CUSTOM_REQUIRED_FIELD_ERROR_MSG}`,
+          })
+        );
+      }
+    }
+  });
+
+  test(`should accept a required text field with non-whitespace content`, async ({}) => {
+    const schema = getBookingResponsesSchema({
+      bookingFields: [
+        {
+          name: "name",
+          type: "name",
+          required: true,
+        },
+        {
+          name: "email",
+          type: "email",
+          required: true,
+        },
+        {
+          name: "company",
+          type: "text",
+          required: true,
+        },
+      ] as z.infer<typeof eventTypeBookingFields> & z.BRAND<"HAS_SYSTEM_FIELDS">,
+      view: "ALL_VIEWS",
+    });
+    const parsedResponses = await schema.safeParseAsync({
+      email: "test@test.com",
+      name: "test",
+      company: "  Acme  ",
+    });
+    expect(parsedResponses.success).toBe(true);
+    if (parsedResponses.success) {
+      expect(parsedResponses.data).toEqual(expect.objectContaining({ company: "  Acme  " }));
+    }
+  });
+
   describe("Field Type: name", () => {
     test(`'name' must be required`, async ({}) => {
       const schema = getBookingResponsesSchema({

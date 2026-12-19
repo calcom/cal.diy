@@ -117,7 +117,10 @@ async function superRefineField({
     return `{${field.name}}${translatedMessage}`;
   };
 
-  if (isRequired && !isPartialSchema && !value) {
+  // A whitespace-only string is truthy, so a plain `!value` check would let a
+  // required text answer of "   " through as if it had been filled in.
+  const isBlankValue = !value || (typeof value === "string" && value.trim() === "");
+  if (isRequired && !isPartialSchema && isBlankValue) {
     zodCtx.addIssue({ code: z.ZodIssueCode.custom, message: m(`error_required_field`) });
     return;
   }
