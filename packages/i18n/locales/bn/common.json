@@ -1278,7 +1278,7 @@
   "hide_event_type": "ইভেন্টের ধরণটি লুকান",
   "edit_location": "অবস্থান সম্পাদনা করুন",
   "into_the_future": "ভবিষ্যতে",
-  "when_booked_with_less_than_notice": "যখন কমের চেয়ে কম বুক করা হয় <time></time> বিজ্ঞপ্তি",
+  "when_booked_with_less_than_notice": "যখন কমের চেয়ে কম বুক করা হয় <0></0> বিজ্ঞপ্তি",
   "within_date_range": "একটি তারিখের সীমার মধ্যে",
   "indefinitely_into_future": "ভবিষ্যতে অনির্দিষ্টকালের জন্য",
   "add_new_custom_input_field": "নতুন কাস্টম ইনপুট ক্ষেত্র যুক্ত করুন",
