@@ -409,14 +409,14 @@ export class Cal {
   }
 
   doInIframe(doInIframeArg: DoInIframeArg) {
-    if (!this.iframeReady) {
-      this.iframeDoQueue.push(doInIframeArg);
-      return;
+    const persist = this.commandsPersistAcrossIframeResets.includes(doInIframeArg.method);
+    if (!this.iframeReady || persist) {
+      // Replay the submitted values even if the caller later mutates the UI config.
+      this.iframeDoQueue.push(persist ? structuredClone(doInIframeArg) : doInIframeArg);
     }
-    if (this.commandsPersistAcrossIframeResets.includes(doInIframeArg.method)) {
-      this.iframeDoQueue.push(doInIframeArg);
+    if (this.iframeReady) {
+      this.postToIframe(doInIframeArg);
     }
-    this.postToIframe(doInIframeArg);
   }
 
   resetQueue() {
