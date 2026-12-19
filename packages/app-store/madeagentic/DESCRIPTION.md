@@ -8,7 +8,7 @@ items:
 
 Fit check first, then the calendar.
 
-MadeAgentic is a website chatbot in text and voice that sits in front of your Cal.com booking link. It answers visitor questions from your own pages in 10 languages, asks the qualifying questions you set, books live Cal.com slots inside website chat or on phone calls when a visitor fits, and emails your team a summary before the call.
+MadeAgentic is an AI receptionist and website chatbot in text and voice that sits in front of your Cal.com booking link. It answers visitor questions from your own pages in 10 languages, asks the qualifying questions you set, books live Cal.com slots inside website chat or on phone calls when a visitor fits, and emails your team a summary before the call.
 
 A chatbot collects messages. MadeAgentic acts on them: clients get answers, new enquiries get qualified, good fits get a booked call. Your team starts the call with context.
 
