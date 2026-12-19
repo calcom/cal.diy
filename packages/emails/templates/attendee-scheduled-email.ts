@@ -5,6 +5,7 @@ import type { CalendarEvent, Person } from "@calcom/types/Calendar";
 import type { TFunction } from "i18next";
 import { default as cloneDeep } from "lodash/cloneDeep";
 import generateIcsFile, { GenerateIcsRole } from "../lib/generateIcsFile";
+import { getRecurringWhen } from "../src/components/WhenInfo";
 import renderEmail from "../src/renderEmail";
 import BaseEmail from "./_base-email";
 
@@ -53,7 +54,7 @@ export default class AttendeeScheduledEmail extends BaseEmail {
       ),
       subject: `${this.calEvent.title}`,
       html: await this.getHtml(clonedCalEvent, this.attendee),
-      text: this.getTextBody(),
+      text: this.getTextBody("", undefined, true),
     };
   }
 
@@ -64,7 +65,11 @@ export default class AttendeeScheduledEmail extends BaseEmail {
     });
   }
 
-  protected getTextBody(title = "", subtitle = "emailed_you_and_any_other_attendees"): string {
+  protected getTextBody(
+    title = "",
+    subtitle = "emailed_you_and_any_other_attendees",
+    includeWhen = false
+  ): string {
     return `
 ${this.t(
   title
@@ -75,8 +80,20 @@ ${this.t(
 )}
 ${this.t(subtitle)}
 
-${getRichDescription(this.calEvent, this.t)}
+${includeWhen ? `${this.getTextWhen()}\n\n` : ""}${getRichDescription(this.calEvent, this.t)}
 `.trim();
+  }
+
+  // Mirrors WhenInfo in the HTML email so both parts show the same recipient-specific time.
+  protected getTextWhen(): string {
+    const timeFormat = this.attendee.timeFormat ?? TimeFormat.TWELVE_HOUR;
+    const recurringInfo = getRecurringWhen({
+      recurringEvent: this.calEvent.recurringEvent,
+      attendee: this.attendee,
+    });
+    return `${this.t("when")}${recurringInfo ? ` - ${recurringInfo}` : ""}:\n${
+      this.calEvent.recurringEvent?.count ? `${this.t("starting")} ` : ""
+    }${this.getInviteeStart(`dddd, LL | ${timeFormat}`)} - ${this.getInviteeEnd(timeFormat)} (${this.getTimezone()})`;
   }
 
   protected getTimezone(): string {
