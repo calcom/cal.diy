@@ -13,6 +13,50 @@ type WebhookManagementInput = {
   teamId?: number;
 };
 
+async function assertTeamManagementPermission(userId: number, teamId: number): Promise<void> {
+  const membership = await prisma.membership.findUnique({
+    where: {
+      userId_teamId: {
+        userId,
+        teamId,
+      },
+    },
+    select: { role: true },
+  });
+
+  if (
+    !membership ||
+    (membership.role !== MembershipRole.ADMIN && membership.role !== MembershipRole.OWNER)
+  ) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "You are not authorized to manage this webhook" });
+  }
+}
+
+/**
+ * Adds the team that owns an event type to the set of teams to authorize, or
+ * requires the caller to own the event type when it has no team.
+ */
+async function collectEventTypeTeam(
+  user: { id: number; role: string },
+  eventTypeId: number,
+  teamIdsToAuthorize: Set<number>
+): Promise<void> {
+  const eventType = await prisma.eventType.findUnique({
+    where: { id: eventTypeId },
+    select: { id: true, userId: true, teamId: true },
+  });
+
+  if (!eventType) {
+    throw new TRPCError({ code: "NOT_FOUND" });
+  }
+
+  if (eventType.teamId) {
+    teamIdsToAuthorize.add(eventType.teamId);
+  } else if (eventType.userId !== user.id) {
+    throw new TRPCError({ code: "FORBIDDEN" });
+  }
+}
+
 /**
  * Resolves the scope a webhook operation may act on and throws unless the caller is
  * allowed to manage it. Exported for direct unit testing of the authorization logic.
@@ -22,6 +66,9 @@ type WebhookManagementInput = {
  * - team webhook or event-type-attached webhook on a team -> team membership admin/owner
  * - webhook on a user-owned event type or a personal webhook -> owner must be the caller
  * - platform webhook (no userId, no teamId, no eventTypeId) -> instance admins only
+ *
+ * When the input also carries a `teamId`, that destination is authorized in addition to
+ * the stored scope, never instead of it, because edit persists `teamId` from the input.
  */
 export async function assertWebhookManagementPermission(
   user: { id: number; role: string },
@@ -29,8 +76,7 @@ export async function assertWebhookManagementPermission(
 ): Promise<void> {
   const { id, webhookId, eventTypeId, teamId } = input;
   const lookupId = id || webhookId;
-
-  let owningTeamId: number | null = null;
+  const teamIdsToAuthorize = new Set<number>();
 
   if (lookupId) {
     const webhook = await prisma.webhook.findUnique({
@@ -46,32 +92,13 @@ export async function assertWebhookManagementPermission(
       throw new TRPCError({ code: "UNAUTHORIZED" });
     }
 
-    // If the edit changes the webhook's team, authorize the destination team,
-    // not the webhook's current team. The edit handler persists `teamId` from
-    // the input, so authorizing only the current team would let a caller move
-    // a webhook into a team they do not manage.
-    const destinationTeamId =
-      teamId !== undefined && teamId !== webhook.teamId ? teamId : null;
-
-    if (webhook.teamId && !destinationTeamId) {
-      owningTeamId = webhook.teamId;
-    } else if (destinationTeamId) {
-      owningTeamId = destinationTeamId;
+    // Authorize the stored scope first. If a transfer only authorized the
+    // destination team, a caller could edit or read someone else's webhook by
+    // supplying a team they manage.
+    if (webhook.teamId) {
+      teamIdsToAuthorize.add(webhook.teamId);
     } else if (webhook.eventTypeId) {
-      const eventType = await prisma.eventType.findUnique({
-        where: { id: webhook.eventTypeId },
-        select: { id: true, userId: true, teamId: true },
-      });
-
-      if (!eventType) {
-        throw new TRPCError({ code: "NOT_FOUND" });
-      }
-
-      if (eventType.teamId) {
-        owningTeamId = eventType.teamId;
-      } else if (eventType.userId !== user.id) {
-        throw new TRPCError({ code: "FORBIDDEN" });
-      }
+      await collectEventTypeTeam(user, webhook.eventTypeId, teamIdsToAuthorize);
     } else if (webhook.userId === null) {
       if (user.role !== "ADMIN") {
         throw new TRPCError({ code: "FORBIDDEN" });
@@ -79,42 +106,26 @@ export async function assertWebhookManagementPermission(
     } else if (webhook.userId !== user.id) {
       throw new TRPCError({ code: "FORBIDDEN" });
     }
-  } else if (eventTypeId) {
-    const eventType = await prisma.eventType.findUnique({
-      where: { id: eventTypeId },
-      select: { id: true, userId: true, teamId: true },
-    });
 
-    if (!eventType) {
-      throw new TRPCError({ code: "NOT_FOUND" });
+    // Transfers must also be authorized for the destination team. Both checks
+    // are kept so a caller cannot move a webhook into a team they do not manage.
+    if (teamId !== undefined && teamId !== webhook.teamId) {
+      teamIdsToAuthorize.add(teamId);
+    }
+  } else {
+    if (eventTypeId) {
+      await collectEventTypeTeam(user, eventTypeId, teamIdsToAuthorize);
     }
 
-    if (eventType.teamId) {
-      owningTeamId = eventType.teamId;
-    } else if (eventType.userId !== user.id) {
-      throw new TRPCError({ code: "FORBIDDEN" });
+    // Create accepts `eventTypeId` and `teamId` together, so authorize a supplied
+    // team independently instead of letting one scope skip the other.
+    if (teamId) {
+      teamIdsToAuthorize.add(teamId);
     }
-  } else if (teamId) {
-    owningTeamId = teamId;
   }
 
-  if (owningTeamId) {
-    const membership = await prisma.membership.findUnique({
-      where: {
-        userId_teamId: {
-          userId: user.id,
-          teamId: owningTeamId,
-        },
-      },
-      select: { role: true },
-    });
-
-    if (
-      !membership ||
-      (membership.role !== MembershipRole.ADMIN && membership.role !== MembershipRole.OWNER)
-    ) {
-      throw new TRPCError({ code: "FORBIDDEN", message: "You are not authorized to manage this webhook" });
-    }
+  for (const teamIdToAuthorize of Array.from(teamIdsToAuthorize)) {
+    await assertTeamManagementPermission(user.id, teamIdToAuthorize);
   }
 }
 
