@@ -166,10 +166,25 @@ async function handler(input: CancelBookingInput, dependencies?: Dependencies) {
   }
 
   if (bookingToDelete.endTime && new Date() > new Date(bookingToDelete.endTime)) {
-    throw new HttpError({
-      statusCode: 400,
-      message: "Cannot cancel a booking that has already ended",
-    });
+    // The "cancel all remaining" link always points at the first occurrence of a series, so once that one
+    // has ended we still have to let the request through while later occurrences are left to cancel.
+    const seriesToCancel =
+      allRemainingBookings && !cancelSubsequentBookings && bookingToDelete.eventType?.recurringEvent
+        ? bookingToDelete.recurringEventId
+        : null;
+    const remainingOccurrencesCount = seriesToCancel
+      ? await bookingRepository.countActiveByRecurringEventIdStartingFrom({
+          recurringEventId: seriesToCancel,
+          startTime: new Date(),
+        })
+      : 0;
+
+    if (remainingOccurrencesCount === 0) {
+      throw new HttpError({
+        statusCode: 400,
+        message: "Cannot cancel a booking that has already ended",
+      });
+    }
   }
 
   // If the booking is a seated event and there is no seatReferenceUid we should validate that logged in user is host
