@@ -721,6 +721,7 @@ export class EventTypeRepository implements IEventTypesRepository {
           priority: true,
           weight: true,
           scheduleId: true,
+          duration: true,
           groupId: true,
           location: {
             select: {
@@ -1002,6 +1003,7 @@ export class EventTypeRepository implements IEventTypesRepository {
           priority: true,
           weight: true,
           scheduleId: true,
+          duration: true,
           location: {
             select: {
               id: true,

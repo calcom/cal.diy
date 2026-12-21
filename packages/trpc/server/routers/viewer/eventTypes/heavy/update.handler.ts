@@ -488,6 +488,7 @@ export const updateHandler = async ({ ctx, input }: UpdateOptions) => {
           weight: number;
           groupId: string | null | undefined;
           scheduleId?: number | null | undefined;
+          duration?: number | null | undefined;
           location?: {
             create: {
               type: string;
@@ -504,6 +505,7 @@ export const updateHandler = async ({ ctx, input }: UpdateOptions) => {
           weight: host.weight ?? 100,
           groupId: host.groupId,
           scheduleId: host.scheduleId ?? null,
+          duration: host.duration ?? null,
         };
         if (host.location) {
           hostData.location = {
@@ -524,6 +526,7 @@ export const updateHandler = async ({ ctx, input }: UpdateOptions) => {
           priority: number;
           weight: number;
           scheduleId: number | null | undefined;
+          duration: number | null | undefined;
           groupId: string | null | undefined;
           location?: {
             upsert: {
@@ -548,6 +551,8 @@ export const updateHandler = async ({ ctx, input }: UpdateOptions) => {
           priority: host.priority ?? 2,
           weight: host.weight ?? 100,
           scheduleId: host.scheduleId === undefined ? undefined : host.scheduleId,
+          // Preserve existing duration when omitted; explicit null clears back to event default.
+          duration: host.duration === undefined ? undefined : host.duration,
           groupId: host.groupId,
         };
         if (host.location) {

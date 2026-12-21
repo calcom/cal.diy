@@ -57,6 +57,7 @@ describe("EventTypeHostService", () => {
             priority: 2,
             weight: 150,
             scheduleId: 10,
+            duration: 45,
             groupId: "g1",
             user: { name: "Alice", avatarUrl: "https://example.com/alice.png", timeZone: "UTC" },
           },
@@ -83,6 +84,7 @@ describe("EventTypeHostService", () => {
         priority: 2,
         weight: 150,
         scheduleId: 10,
+        duration: 45,
         groupId: "g1",
         name: "Alice",
         avatarUrl: "https://example.com/alice.png",
@@ -103,6 +105,7 @@ describe("EventTypeHostService", () => {
             priority: null,
             weight: null,
             scheduleId: null,
+            duration: null,
             groupId: null,
             user: { name: null, avatarUrl: null, timeZone: "UTC" },
           },
@@ -115,6 +118,7 @@ describe("EventTypeHostService", () => {
 
       expect(result.hosts[0].priority).toBe(0);
       expect(result.hosts[0].weight).toBe(100);
+      expect(result.hosts[0].duration).toBeNull();
     });
 
     it("should pass pagination params through", async () => {
@@ -156,6 +160,7 @@ describe("EventTypeHostService", () => {
             priority: 3,
             weight: 200,
             scheduleId: null,
+            duration: 60,
             groupId: null,
             user: { name: "Bob", email: "bob@test.com", avatarUrl: null },
           },
@@ -172,6 +177,7 @@ describe("EventTypeHostService", () => {
 
       expect(result.hosts[0].email).toBe("bob@test.com");
       expect(result.hosts[0].name).toBe("Bob");
+      expect(result.hosts[0].duration).toBe(60);
       expect(result.hasFixedHosts).toBe(false);
     });
 

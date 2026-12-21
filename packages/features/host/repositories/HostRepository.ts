@@ -171,6 +171,7 @@ export class HostRepository {
         priority: true,
         weight: true,
         scheduleId: true,
+        duration: true,
         groupId: true,
         user: {
           select: {
@@ -229,6 +230,7 @@ export class HostRepository {
         priority: true,
         weight: true,
         scheduleId: true,
+        duration: true,
         groupId: true,
         user: {
           select: {
