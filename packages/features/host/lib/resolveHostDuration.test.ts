@@ -3,6 +3,7 @@ import {
   hasPerHostDurationOverride,
   resolveAssignedHostsDuration,
   resolveHostDuration,
+  resolveMeetingDuration,
 } from "./resolveHostDuration";
 
 describe("resolveHostDuration", () => {
@@ -47,5 +48,38 @@ describe("resolveAssignedHostsDuration", () => {
     expect(resolveAssignedHostsDuration([{ duration: 20 }, { duration: null }], 30)).toBe(30);
     expect(resolveAssignedHostsDuration([{ duration: 30 }, { duration: 60 }], 30)).toBe(60);
     expect(resolveAssignedHostsDuration([{ duration: null }, { duration: 90 }], 30)).toBe(90);
+  });
+});
+
+describe("resolveMeetingDuration", () => {
+  it("prefers explicit duration over host overrides and default", () => {
+    expect(
+      resolveMeetingDuration({
+        defaultDuration: 30,
+        assignedHosts: [{ duration: 60 }, { duration: 45 }],
+        explicitDuration: 15,
+      })
+    ).toBe(15);
+  });
+
+  it("uses max assigned host duration when no explicit duration is given", () => {
+    expect(
+      resolveMeetingDuration({
+        defaultDuration: 30,
+        assignedHosts: [{ duration: null }, { duration: 60 }],
+      })
+    ).toBe(60);
+  });
+
+  it("falls back to default duration when hosts are omitted, empty, or all null", () => {
+    expect(resolveMeetingDuration({ defaultDuration: 30 })).toBe(30);
+    expect(resolveMeetingDuration({ defaultDuration: 30, assignedHosts: [] })).toBe(30);
+    expect(
+      resolveMeetingDuration({
+        defaultDuration: 30,
+        assignedHosts: [{ duration: null }, { duration: undefined }],
+        explicitDuration: null,
+      })
+    ).toBe(30);
   });
 });

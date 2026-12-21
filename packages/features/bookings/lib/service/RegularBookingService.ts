@@ -43,6 +43,7 @@ import {
   hasPerHostDurationOverride,
   resolveAssignedHostsDuration,
   resolveHostDuration,
+  resolveMeetingDuration,
 } from "@calcom/features/host/lib/resolveHostDuration";
 import { ProfileRepository } from "@calcom/features/profile/repositories/ProfileRepository";
 import { handleAnalyticsEvents } from "@calcom/features/tasker/tasks/analytics/handleAnalyticsEvents";
@@ -774,11 +775,21 @@ async function handler(
     tracingLogger
   );
 
-  const hasHostDurationOverride = isTeamEventType && hasPerHostDurationOverride(eventType.hosts);
+  const requestedDuration =
+    typeof rawBookingData.end === "string" && typeof rawBookingData.start === "string"
+      ? dayjs(rawBookingData.end).diff(dayjs(rawBookingData.start), "minutes")
+      : undefined;
+  const explicitDuration =
+    requestedDuration !== undefined &&
+    requestedDuration !== eventType.length &&
+    eventType.metadata?.multipleDuration?.includes(requestedDuration)
+      ? requestedDuration
+      : undefined;
+
+  const hasHostDurationOverride =
+    isTeamEventType && explicitDuration === undefined && hasPerHostDurationOverride(eventType.hosts);
   const hostDurationOverrides = hasHostDurationOverride
-    ? eventType.hosts
-        .map((host) => host.duration)
-        .filter((d): d is number => d !== null && d !== undefined)
+    ? eventType.hosts.map((host) => host.duration).filter((d): d is number => d !== null && d !== undefined)
     : undefined;
 
   validateEventLength({
@@ -825,7 +836,11 @@ async function handler(
     hasHostDurationOverride && eventType.schedulingType === SchedulingType.ROUND_ROBIN;
 
   if (isCollectiveWithHostDuration) {
-    const collectiveDuration = resolveAssignedHostsDuration(users, eventType.length);
+    const collectiveDuration = resolveMeetingDuration({
+      defaultDuration: eventType.length,
+      assignedHosts: users,
+      explicitDuration,
+    });
     effectiveBookingEnd = dayjs(reqBody.start).add(collectiveDuration, "minutes").utc().format();
   }
 
@@ -920,7 +935,14 @@ async function handler(
         const start = input.bookingData.allRecurringDates[i].start;
         const end = isCollectiveWithHostDuration
           ? dayjs(start)
-              .add(resolveAssignedHostsDuration(users, eventType.length), "minutes")
+              .add(
+                resolveMeetingDuration({
+                  defaultDuration: eventType.length,
+                  assignedHosts: users,
+                  explicitDuration,
+                }),
+                "minutes"
+              )
               .utc()
               .format()
           : input.bookingData.allRecurringDates[i].end;
@@ -1036,7 +1058,7 @@ async function handler(
         hostGroups: eventType.hostGroups,
       });
 
-      const notAvailableLuckyUsers: typeof users = [];
+      const notAvailableLuckyUsers: IsFixedAwareUser[] = [];
 
       tracingLogger.debug(
         "Computed available users",
@@ -1048,7 +1070,7 @@ async function handler(
         })
       );
 
-      const luckyUsers: typeof users = [];
+      const luckyUsers: IsFixedAwareUser[] = [];
       // loop through all non-fixed hosts and get the lucky users
       // This logic doesn't run when contactOwner is used because in that case, luckUsers.length === 1
       for (const [groupId, luckyUserPool] of Object.entries(luckyUserPools)) {
@@ -1094,7 +1116,14 @@ async function handler(
                 const start = input.bookingData.allRecurringDates[i].start;
                 const end = isRoundRobinWithHostDuration
                   ? dayjs(start)
-                      .add(resolveHostDuration(newLuckyUser.duration, eventType.length), "minutes")
+                      .add(
+                        resolveMeetingDuration({
+                          defaultDuration: eventType.length,
+                          assignedHosts: [...fixedUserPool, ...luckyUsers, newLuckyUser],
+                          explicitDuration,
+                        }),
+                        "minutes"
+                      )
                       .utc()
                       .format()
                   : input.bookingData.allRecurringDates[i].end;
@@ -1154,17 +1183,18 @@ async function handler(
       }
 
       // Pushing fixed user before the luckyUser guarantees the (first) fixed user as the organizer.
-      users = [...fixedUserPool, ...luckyUsers];
+      const assignedUsers: IsFixedAwareUser[] = [...fixedUserPool, ...luckyUsers];
+      users = assignedUsers;
       if (isRoundRobinWithHostDuration) {
-        const assignedDuration = resolveAssignedHostsDuration(users, eventType.length);
+        const assignedDuration = resolveMeetingDuration({
+          defaultDuration: eventType.length,
+          assignedHosts: assignedUsers,
+          explicitDuration,
+        });
         effectiveBookingEnd = dayjs(reqBody.start).add(assignedDuration, "minutes").utc().format();
-        if (
-          !skipAvailabilityCheck &&
-          fixedUserPool.length > 0 &&
-          assignedDuration > resolveAssignedHostsDuration(fixedUserPool, eventType.length)
-        ) {
-          await ensureAvailableUsers(
-            { ...eventTypeWithUsers, users: fixedUserPool },
+        if (!skipAvailabilityCheck && assignedUsers.length > 0) {
+          const recheckedUsers = await ensureAvailableUsers(
+            { ...eventTypeWithUsers, users: assignedUsers },
             {
               dateFrom: dayjs(reqBody.start).tz(reqBody.timeZone).format(),
               dateTo: dayjs(effectiveBookingEnd).tz(reqBody.timeZone).format(),
@@ -1174,6 +1204,9 @@ async function handler(
             tracingLogger,
             calendarFetchMode
           );
+          if (recheckedUsers.length !== assignedUsers.length) {
+            throw new Error(ErrorCode.NoAvailableUsersFound);
+          }
         }
       }
       luckyUserResponse = { luckyUsers: luckyUsers.map((u) => u.id) };
@@ -1197,7 +1230,14 @@ async function handler(
       users = [...fixedHosts, ...luckyUsersFromFirstBooking];
       if (isRoundRobinWithHostDuration) {
         effectiveBookingEnd = dayjs(reqBody.start)
-          .add(resolveAssignedHostsDuration(users, eventType.length), "minutes")
+          .add(
+            resolveMeetingDuration({
+              defaultDuration: eventType.length,
+              assignedHosts: users,
+              explicitDuration,
+            }),
+            "minutes"
+          )
           .utc()
           .format();
       }

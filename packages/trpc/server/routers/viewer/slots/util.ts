@@ -45,6 +45,7 @@ import {
   hasPerHostDurationOverride,
   resolveAssignedHostsDuration,
   resolveHostDuration,
+  resolveMeetingDuration,
 } from "@calcom/features/host/lib/resolveHostDuration";
 import type { PrismaOOORepository } from "@calcom/features/ooo/repositories/PrismaOOORepository";
 import type { IRedisService } from "@calcom/features/redis/IRedisService";
@@ -577,7 +578,10 @@ export class AvailableSlotsService {
 
             const selectedDuration = (duration || eventType.length) ?? 0;
 
-            const { title: durationTitle, source: durationSource } = LimitSources.eventDurationLimit({ limit, unit });
+            const { title: durationTitle, source: durationSource } = LimitSources.eventDurationLimit({
+              limit,
+              unit,
+            });
 
             if (selectedDuration > limit) {
               limitManager.addBusyTime({
@@ -1105,10 +1109,18 @@ export class AvailableSlotsService {
       !input.duration &&
       hasPerHostDurationOverride(activeUsers);
 
+    const explicitDuration = typeof input.duration === "number" ? input.duration : undefined;
     const effectiveEventLength =
       hasHostDurationOverride && eventType.schedulingType === SchedulingType.COLLECTIVE
-        ? resolveAssignedHostsDuration(activeUsers, eventType.length)
-        : input.duration || eventType.length;
+        ? resolveMeetingDuration({
+            defaultDuration: eventType.length,
+            assignedHosts: activeUsers,
+            explicitDuration,
+          })
+        : resolveMeetingDuration({
+            defaultDuration: eventType.length,
+            explicitDuration,
+          });
 
     const isRoundRobinWithHostDuration =
       hasHostDurationOverride && eventType.schedulingType === SchedulingType.ROUND_ROBIN;
@@ -1180,9 +1192,75 @@ export class AvailableSlotsService {
     };
 
     type SlotItem = ReturnType<typeof getSlots>[number];
+    type DateRangeItem = { start: dayjs.Dayjs; end: dayjs.Dayjs };
+    type RRGroupCandidate = { eventLength: number; dateRanges: DateRangeItem[] };
+    const coversInterval = (ranges: DateRangeItem[], slotStart: dayjs.Dayjs, slotLength: number): boolean => {
+      const slotEnd = slotStart.add(slotLength, "minute");
+      return ranges.some(
+        (range) =>
+          (slotStart.isAfter(range.start) || slotStart.isSame(range.start)) &&
+          (slotEnd.isBefore(range.end) || slotEnd.isSame(range.end))
+      );
+    };
+    const hasValidResolvedInterval = ({
+      slotTime,
+      groupCandidates,
+      fixedRanges,
+      fixedMinLength,
+      busySlots,
+      seats,
+    }: {
+      slotTime: dayjs.Dayjs;
+      groupCandidates: RRGroupCandidate[][];
+      fixedRanges: DateRangeItem[];
+      fixedMinLength: number;
+      busySlots?: EventBusyDate[];
+      seats?: CurrentSeats;
+    }): boolean => {
+      const candidateLengths = Array.from(
+        new Set([
+          ...(fixedMinLength > 0 ? [fixedMinLength] : []),
+          ...groupCandidates.flatMap((group) => group.map((candidate) => candidate.eventLength)),
+        ])
+      ).sort((a, b) => a - b);
+
+      return candidateLengths.some((length) => {
+        if (length < fixedMinLength) {
+          return false;
+        }
+        if (fixedRanges.length > 0 && !coversInterval(fixedRanges, slotTime, length)) {
+          return false;
+        }
+        if (restrictionRanges && !coversInterval(restrictionRanges, slotTime, length)) {
+          return false;
+        }
+        if (
+          busySlots &&
+          busySlots.length > 0 &&
+          checkForConflicts({
+            time: slotTime,
+            busy: busySlots,
+            eventLength: length,
+            currentSeats: seats,
+          })
+        ) {
+          return false;
+        }
+        return groupCandidates.every((group) =>
+          group.some(
+            (candidate) =>
+              candidate.eventLength <= length && coversInterval(candidate.dateRanges, slotTime, length)
+          )
+        );
+      });
+    };
+
     let availableTimeSlots: SlotItem[] = [];
-    // Tracks per-group candidate host durations per slot start time for RR reserved-slot checks.
-    const rrSlotCandidatesByGroup = new Map<string, number[][]>();
+    let effectiveReservedCheckLength = effectiveEventLength;
+    let rrFixedDateRanges: DateRangeItem[] = [];
+    let rrFixedMinLength = 0;
+    // Tracks per-group candidate host durations and availability ranges per slot start time.
+    const rrSlotCandidatesByGroup = new Map<string, RRGroupCandidate[][]>();
 
     if (isRoundRobinWithHostDuration) {
       const fixedAvailabilities = allUsersAvailability.filter((entry) => entry.user.isFixed === true);
@@ -1198,9 +1276,12 @@ export class AvailableSlotsService {
               eventType.length
             )
           : 0;
+      rrFixedDateRanges = fixedAvailabilities.length > 0 ? fixedDateRanges : [];
+      rrFixedMinLength = fixedMaxDuration;
 
       if (rrAvailabilities.length === 0) {
         const fallbackLength = fixedAvailabilities.length > 0 ? fixedMaxDuration : eventType.length;
+        effectiveReservedCheckLength = fallbackLength;
         const fixedOnlySlots = getSlots({
           inviteeDate: startTime,
           eventLength: fallbackLength,
@@ -1227,7 +1308,7 @@ export class AvailableSlotsService {
         );
 
         const groupSlotMaps = Object.values(groupedRR).map((groupEntries) => {
-          const groupSlots = new Map<string, { slot: SlotItem; eventLengths: number[] }>();
+          const groupSlots = new Map<string, { slot: SlotItem; candidates: RRGroupCandidate[] }>();
           for (const entry of groupEntries) {
             const hostDuration = resolveHostDuration(entry.user.duration, eventType.length);
             const hostEffectiveLength =
@@ -1253,10 +1334,14 @@ export class AvailableSlotsService {
             for (const slot of hostSlots) {
               const key = slot.time.toISOString();
               const existing = groupSlots.get(key);
+              const candidate: RRGroupCandidate = {
+                eventLength: hostEffectiveLength,
+                dateRanges: hostDateRanges,
+              };
               if (existing) {
-                existing.eventLengths.push(hostEffectiveLength);
+                existing.candidates.push(candidate);
               } else {
-                groupSlots.set(key, { slot, eventLengths: [hostEffectiveLength] });
+                groupSlots.set(key, { slot, candidates: [candidate] });
               }
             }
           }
@@ -1270,11 +1355,19 @@ export class AvailableSlotsService {
             if (matchingGroups.some((match) => !match)) {
               continue;
             }
+            const groupCandidates = [entry.candidates, ...matchingGroups.map((match) => match!.candidates)];
+            if (
+              !hasValidResolvedInterval({
+                slotTime: entry.slot.time,
+                groupCandidates,
+                fixedRanges: rrFixedDateRanges,
+                fixedMinLength: rrFixedMinLength,
+              })
+            ) {
+              continue;
+            }
             availableTimeSlots.push(entry.slot);
-            rrSlotCandidatesByGroup.set(key, [
-              entry.eventLengths,
-              ...matchingGroups.map((match) => match!.eventLengths),
-            ]);
+            rrSlotCandidatesByGroup.set(key, groupCandidates);
           }
           availableTimeSlots.sort((a, b) => a.time.valueOf() - b.time.valueOf());
         }
@@ -1302,7 +1395,7 @@ export class AvailableSlotsService {
     });
 
     const availabilityCheckProps = {
-      eventLength: effectiveEventLength,
+      eventLength: effectiveReservedCheckLength,
       currentSeats,
     };
 
@@ -1347,20 +1440,18 @@ export class AvailableSlotsService {
 
       availableTimeSlots = availableTimeSlots
         .map((slot) => {
-          const groupCandidateLengths = rrSlotCandidatesByGroup.get(slot.time.toISOString());
-          if (groupCandidateLengths) {
-            const allGroupsHaveFreeCandidate = groupCandidateLengths.every((lengths) =>
-              lengths.some(
-                (length) =>
-                  !checkForConflicts({
-                    time: slot.time,
-                    busy: busySlotsFromReservedSlots,
-                    eventLength: length,
-                    currentSeats: availabilityCheckProps.currentSeats,
-                  })
-              )
-            );
-            return allGroupsHaveFreeCandidate ? slot : undefined;
+          const groupCandidates = rrSlotCandidatesByGroup.get(slot.time.toISOString());
+          if (groupCandidates) {
+            return hasValidResolvedInterval({
+              slotTime: slot.time,
+              groupCandidates,
+              fixedRanges: rrFixedDateRanges,
+              fixedMinLength: rrFixedMinLength,
+              busySlots: busySlotsFromReservedSlots,
+              seats: availabilityCheckProps.currentSeats,
+            })
+              ? slot
+              : undefined;
           }
           if (
             !checkForConflicts({

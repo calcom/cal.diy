@@ -1,4 +1,7 @@
 import dayjs from "@calcom/dayjs";
+import { createContainer } from "@calcom/features/di/di";
+import { qualifiedHostsModule } from "@calcom/features/di/modules/QualifiedHosts";
+import { DI_TOKENS } from "@calcom/features/di/tokens";
 import { BookingDateInPastError, isTimeOutOfBounds } from "@calcom/lib/isOutOfBounds";
 import { PeriodType, SchedulingType } from "@calcom/prisma/enums";
 import { TRPCError } from "@trpc/server";
@@ -87,6 +90,7 @@ describe("AvailableSlotsService - per-host duration", () => {
     hosts,
     availabilities,
     reservedSlots = [],
+    useRealQualifiedHostsModule = false,
   }: {
     schedulingType: SchedulingType;
     eventLength: number;
@@ -100,9 +104,13 @@ describe("AvailableSlotsService - per-host duration", () => {
       slotUtcStartDate: Date;
       slotUtcEndDate: Date;
     }[];
+    useRealQualifiedHostsModule?: boolean;
   }) => {
     const fixedHosts = hosts.filter((h) => h.isFixed);
     const qualifiedRRHosts = hosts.filter((h) => !h.isFixed);
+    const container = createContainer();
+    container.load(DI_TOKENS.QUALIFIED_HOSTS_SERVICE_MODULE, qualifiedHostsModule);
+    const realQualifiedHostsService = container.get(DI_TOKENS.QUALIFIED_HOSTS_SERVICE);
 
     const deps = {
       eventTypeRepo: {
@@ -137,13 +145,15 @@ describe("AvailableSlotsService - per-host duration", () => {
           users: [],
         }),
       },
-      qualifiedHostsService: {
-        findQualifiedHostsWithDelegationCredentials: vi.fn().mockResolvedValue({
-          qualifiedRRHosts,
-          allFallbackRRHosts: [],
-          fixedHosts,
-        }),
-      },
+      qualifiedHostsService: useRealQualifiedHostsModule
+        ? realQualifiedHostsService
+        : {
+            findQualifiedHostsWithDelegationCredentials: vi.fn().mockResolvedValue({
+              qualifiedRRHosts,
+              allFallbackRRHosts: [],
+              fixedHosts,
+            }),
+          },
       bookingRepo: {
         findAllExistingBookingsForEventTypeBetween: vi.fn().mockResolvedValue([]),
       },
@@ -341,6 +351,135 @@ describe("AvailableSlotsService - per-host duration", () => {
       `${targetDate}T09:00:00.000Z`,
       `${targetDate}T10:00:00.000Z`,
       `${targetDate}T10:30:00.000Z`,
+    ]);
+  });
+
+  it("Finding A: preserves host duration through the real QualifiedHosts DI module", async () => {
+    const service = createService({
+      schedulingType: SchedulingType.ROUND_ROBIN,
+      eventLength: 30,
+      slotInterval: 30,
+      hosts: [makeHost({ id: 1, duration: 60 })],
+      availabilities: [[{ start: `${targetDate}T09:00:00.000Z`, end: `${targetDate}T10:00:00.000Z` }]],
+      useRealQualifiedHostsModule: true,
+    });
+
+    const result = await service._getAvailableSlots({
+      input: { eventTypeId: 1, startTime, endTime, timeZone: "UTC" },
+    });
+
+    expect(result.slots[targetDate]?.map((s) => s.time)).toEqual([`${targetDate}T09:00:00.000Z`]);
+  });
+
+  it("Finding E: excludes two-group round-robin slot when one group cannot cover the resolved max duration", async () => {
+    // Group 1 host is 60m (free 09:00-10:00); Group 2 host is 30m (free 09:00-09:30 only).
+    // Resolved meeting length = max(60, 30) = 60m, so 09:00 is not covered by Group 2.
+    const service = createService({
+      schedulingType: SchedulingType.ROUND_ROBIN,
+      eventLength: 30,
+      slotInterval: 30,
+      hosts: [
+        makeHost({ id: 1, duration: 60, groupId: "group-1" }),
+        makeHost({ id: 2, duration: 30, groupId: "group-2" }),
+      ],
+      availabilities: [
+        [{ start: `${targetDate}T09:00:00.000Z`, end: `${targetDate}T10:00:00.000Z` }],
+        [{ start: `${targetDate}T09:00:00.000Z`, end: `${targetDate}T09:30:00.000Z` }],
+      ],
+    });
+
+    const result = await service._getAvailableSlots({
+      input: { eventTypeId: 1, startTime, endTime, timeZone: "UTC" },
+    });
+
+    expect(result.slots[targetDate]?.map((s) => s.time) ?? []).toEqual([]);
+  });
+
+  it("Finding E: excludes two-group round-robin slot when a reserved slot conflicts with the resolved max duration", async () => {
+    // Group 1 host is 60m, Group 2 host is 30m; both free 09:00-11:00.
+    // Non-seat reserved slot 09:30-10:00 conflicts with the resolved 60m interval starting at 09:00.
+    const service = createService({
+      schedulingType: SchedulingType.ROUND_ROBIN,
+      eventLength: 30,
+      slotInterval: 30,
+      hosts: [
+        makeHost({ id: 1, duration: 60, groupId: "group-1" }),
+        makeHost({ id: 2, duration: 30, groupId: "group-2" }),
+      ],
+      availabilities: [
+        [{ start: `${targetDate}T09:00:00.000Z`, end: `${targetDate}T11:00:00.000Z` }],
+        [{ start: `${targetDate}T09:00:00.000Z`, end: `${targetDate}T11:00:00.000Z` }],
+      ],
+      reservedSlots: [
+        {
+          uid: "other-booker-uid",
+          isSeat: false,
+          eventTypeId: 1,
+          slotUtcStartDate: new Date(`${targetDate}T09:30:00.000Z`),
+          slotUtcEndDate: new Date(`${targetDate}T10:00:00.000Z`),
+        },
+      ],
+    });
+
+    const result = await service._getAvailableSlots({
+      input: { eventTypeId: 1, startTime, endTime, timeZone: "UTC" },
+    });
+
+    expect(result.slots[targetDate]?.map((s) => s.time)).toEqual([`${targetDate}T10:00:00.000Z`]);
+  });
+
+  it("Finding F: checks reserved slots against fixed-only fallback length when no round-robin hosts exist", async () => {
+    // Round-robin event with default 30m and a fixed host overridden to 60m, no RR hosts.
+    // Reserved slot 09:30-10:00 must block 09:00 (09:00-10:00 conflicts), leaving 10:00.
+    const service = createService({
+      schedulingType: SchedulingType.ROUND_ROBIN,
+      eventLength: 30,
+      slotInterval: 30,
+      hosts: [makeHost({ id: 1, duration: 60, isFixed: true })],
+      availabilities: [[{ start: `${targetDate}T09:00:00.000Z`, end: `${targetDate}T11:00:00.000Z` }]],
+      reservedSlots: [
+        {
+          uid: "other-booker-uid",
+          isSeat: false,
+          eventTypeId: 1,
+          slotUtcStartDate: new Date(`${targetDate}T09:30:00.000Z`),
+          slotUtcEndDate: new Date(`${targetDate}T10:00:00.000Z`),
+        },
+      ],
+    });
+
+    const result = await service._getAvailableSlots({
+      input: { eventTypeId: 1, startTime, endTime, timeZone: "UTC" },
+    });
+
+    expect(result.slots[targetDate]?.map((s) => s.time)).toEqual([`${targetDate}T10:00:00.000Z`]);
+  });
+
+  it("Step 5: keeps unchanged default slots and reserved-slot check for fixed-only event with null duration", async () => {
+    const service = createService({
+      schedulingType: SchedulingType.ROUND_ROBIN,
+      eventLength: 30,
+      slotInterval: 30,
+      hosts: [makeHost({ id: 1, duration: null, isFixed: true })],
+      availabilities: [[{ start: `${targetDate}T09:00:00.000Z`, end: `${targetDate}T10:30:00.000Z` }]],
+      reservedSlots: [
+        {
+          uid: "other-booker-uid",
+          isSeat: false,
+          eventTypeId: 1,
+          slotUtcStartDate: new Date(`${targetDate}T09:30:00.000Z`),
+          slotUtcEndDate: new Date(`${targetDate}T10:00:00.000Z`),
+        },
+      ],
+    });
+
+    const result = await service._getAvailableSlots({
+      input: { eventTypeId: 1, startTime, endTime, timeZone: "UTC" },
+    });
+
+    expect(result.slots[targetDate]?.map((s) => s.time)).toEqual([
+      `${targetDate}T09:00:00.000Z`,
+      `${targetDate}T10:00:00.000Z`,
     ]);
   });
 });

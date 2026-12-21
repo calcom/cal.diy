@@ -1,7 +1,5 @@
-import type { Logger } from "tslog";
-
-import dayjs from "@calcom/dayjs";
 import type { Dayjs } from "@calcom/dayjs";
+import dayjs from "@calcom/dayjs";
 import { checkForConflicts } from "@calcom/features/bookings/lib/conflictChecker/checkForConflicts";
 import { getBusyTimesService } from "@calcom/features/di/containers/BusyTimes";
 import { getUserAvailabilityService } from "@calcom/features/di/containers/GetUserAvailability";
@@ -15,7 +13,7 @@ import { safeStringify } from "@calcom/lib/safeStringify";
 import { withReporting } from "@calcom/lib/sentryWrapper";
 import prisma from "@calcom/prisma";
 import type { CalendarFetchMode } from "@calcom/types/Calendar";
-
+import type { Logger } from "tslog";
 import type { getEventTypeResponse } from "./getEventTypesFromDB";
 import type { BookingType } from "./originalRescheduledBookingUtils";
 import type { IsFixedAwareUser } from "./types";
@@ -146,6 +144,7 @@ const _ensureAvailableUsers = async (
     },
   });
 
+  let restrictionRanges: DateRange[] | null = null;
   if (eventType.restrictionScheduleId) {
     try {
       const restrictionSchedule = await prisma.schedule.findUnique({
@@ -212,15 +211,19 @@ const _ensureAvailableUsers = async (
             }))
           : [];
 
-      const { dateRanges: restrictionRanges } = buildDateRanges({
+      const { dateRanges: computedRestrictionRanges } = buildDateRanges({
         availability: restrictionAvailability,
         timeZone: restrictionTimezone,
         dateFrom: startDateTimeUtc,
-        dateTo: endDateTimeUtc,
+        dateTo: queryEndDateTimeUtc,
         travelSchedules,
       });
+      restrictionRanges = computedRestrictionRanges;
 
-      if (!hasDateRangeForBooking(restrictionRanges, startDateTimeUtc, endDateTimeUtc)) {
+      if (
+        input.perHostDefaultDuration === undefined &&
+        !hasDateRangeForBooking(restrictionRanges, startDateTimeUtc, endDateTimeUtc)
+      ) {
         loggerWithEventDetails.error(
           `Booking outside restriction schedule availability.`,
           piiFreeInputDataForLogging
@@ -232,6 +235,8 @@ const _ensureAvailableUsers = async (
       throw error;
     }
   }
+
+  let rejectedByRestrictionCount = 0;
 
   usersAvailability.forEach((userAvailability, index) => {
     const { oooExcludedDateRanges: dateRanges, busy: bufferedBusyTimes } = userAvailability;
@@ -259,6 +264,18 @@ const _ensureAvailableUsers = async (
         ? startDateTimeUtc.add(userDuration, "minute")
         : endDateTimeUtc;
 
+    if (
+      restrictionRanges &&
+      !hasDateRangeForBooking(restrictionRanges, startDateTimeUtc, userEndDateTimeUtc)
+    ) {
+      rejectedByRestrictionCount += 1;
+      loggerWithEventDetails.error(
+        `Booking outside restriction schedule availability for user ${user.id}.`,
+        piiFreeInputDataForLogging
+      );
+      return;
+    }
+
     //check if event time is within the date range
     if (!hasDateRangeForBooking(dateRanges, startDateTimeUtc, userEndDateTimeUtc)) {
       loggerWithEventDetails.error(`No date range for booking.`, piiFreeInputDataForLogging);
@@ -280,6 +297,17 @@ const _ensureAvailableUsers = async (
   });
 
   if (availableUsers.length === 0) {
+    if (
+      restrictionRanges &&
+      rejectedByRestrictionCount === usersAvailability.length &&
+      usersAvailability.length > 0
+    ) {
+      loggerWithEventDetails.error(
+        `Booking outside restriction schedule availability.`,
+        piiFreeInputDataForLogging
+      );
+      throw new Error(ErrorCode.BookingNotAllowedByRestrictionSchedule);
+    }
     loggerWithEventDetails.error(`No available users found.`, piiFreeInputDataForLogging);
     throw new Error(ErrorCode.NoAvailableUsersFound);
   }

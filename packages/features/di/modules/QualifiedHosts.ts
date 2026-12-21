@@ -5,11 +5,17 @@ type Host = {
   isFixed: boolean;
   user: Record<string, unknown>;
   groupId?: string | null;
+  duration?: number | null;
 };
 
 type User = Record<string, unknown>;
 
-type QualifiedHost = { user: Record<string, unknown>; isFixed?: boolean; groupId?: string | null };
+type QualifiedHost = {
+  user: Record<string, unknown>;
+  isFixed?: boolean;
+  groupId?: string | null;
+  duration?: number | null;
+};
 
 export const qualifiedHostsModule = createModule();
 qualifiedHostsModule.bind(DI_TOKENS.QUALIFIED_HOSTS_SERVICE).toValue({
@@ -33,6 +39,7 @@ qualifiedHostsModule.bind(DI_TOKENS.QUALIFIED_HOSTS_SERVICE).toValue({
           user: host.user,
           isFixed: host.isFixed,
           groupId: host.groupId ?? null,
+          duration: host.duration ?? null,
         };
 
         if (host.isFixed || schedulingType !== "ROUND_ROBIN") {

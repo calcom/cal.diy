@@ -31,3 +31,29 @@ export function resolveAssignedHostsDuration(
 
   return Math.max(...assignedHosts.map((host) => resolveHostDuration(host.duration, defaultDuration)));
 }
+
+/**
+ * Single source of truth for meeting length across slot generation and booking.
+ * 1. Explicit booker-selected duration wins when provided.
+ * 2. Otherwise, max(host.duration ?? defaultDuration) across assigned hosts.
+ * 3. Falls back to defaultDuration when no hosts are provided or none have overrides.
+ */
+export function resolveMeetingDuration({
+  defaultDuration,
+  assignedHosts,
+  explicitDuration,
+}: {
+  defaultDuration: number;
+  assignedHosts?: HostWithOptionalDuration[];
+  explicitDuration?: number | null;
+}): number {
+  if (explicitDuration !== null && explicitDuration !== undefined && explicitDuration > 0) {
+    return explicitDuration;
+  }
+
+  if (!assignedHosts || assignedHosts.length === 0) {
+    return defaultDuration;
+  }
+
+  return resolveAssignedHostsDuration(assignedHosts, defaultDuration);
+}
