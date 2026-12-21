@@ -6,6 +6,7 @@ import {
   getBusyTimesFromLimits,
   getBusyTimesFromTeamLimits,
 } from "@calcom/features/busyTimes/lib/getBusyTimesFromLimits";
+import type { BusyTimesService } from "@calcom/features/busyTimes/services/getBusyTimes";
 import { getBusyTimesService } from "@calcom/features/di/containers/BusyTimes";
 import type { EventTypeRepository } from "@calcom/features/eventtypes/repositories/eventTypeRepository";
 import type { PrismaHolidayRepository } from "@calcom/features/holidays/repositories/PrismaHolidayRepository";
@@ -75,6 +76,10 @@ const availabilitySchema: z.ZodType<GetUserAvailabilityParams, z.ZodTypeDef, unk
   shouldServeCache: z.boolean().optional(),
   mode: z.enum(["slots", "overlay", "booking", "none"]).default("none"),
 });
+
+type GetUserAvailabilityOptions = {
+  skipCalendarBusyTimesWhenBlockedByLimits?: boolean;
+};
 
 type GetUserAvailabilityParams = {
   withSource?: boolean;
@@ -341,6 +346,25 @@ export class UserAvailabilityService {
 
   getCurrentSeats = withReporting(this._getCurrentSeats.bind(this), "getCurrentSeats");
 
+  private areDateRangesBlockedByLimits({
+    dateRanges,
+    oooExcludedDateRanges,
+    limitBusyTimes,
+  }: {
+    dateRanges: GetUserAvailabilityResult["dateRanges"];
+    oooExcludedDateRanges: GetUserAvailabilityResult["oooExcludedDateRanges"];
+    limitBusyTimes: EventBusyDetails[];
+  }): boolean {
+    if (limitBusyTimes.length === 0) return false;
+
+    const limitRanges = limitBusyTimes.map((busy) => ({ start: dayjs(busy.start), end: dayjs(busy.end) }));
+
+    return (
+      subtract(dateRanges, limitRanges).length === 0 &&
+      subtract(oooExcludedDateRanges, limitRanges).length === 0
+    );
+  }
+
   private async parseLimits(eventType: { durationLimits?: unknown; bookingLimits?: unknown } | null) {
     const bookingLimits =
       eventType?.bookingLimits &&
@@ -360,7 +384,8 @@ export class UserAvailabilityService {
   /** This should be called getUsersWorkingHoursAndBusySlots (...and remaining seats, and final timezone) */
   async _getUserAvailability(
     params: GetUserAvailabilityParams,
-    initialData?: GetUserAvailabilityInitialData
+    initialData?: GetUserAvailabilityInitialData,
+    options?: GetUserAvailabilityOptions
   ): Promise<GetUserAvailabilityResult> {
     const {
       username,
@@ -581,28 +606,44 @@ export class UserAvailabilityService {
       );
     }
 
-    let busyTimes = [];
-    try {
-      const busyTimesService = getBusyTimesService();
-      busyTimes = await busyTimesService.getBusyTimes({
-        credentials: user.credentials,
-        startTime: getBusyTimesStart,
-        endTime: getBusyTimesEnd,
-        eventTypeId,
-        userId: user.id,
-        userEmail: user.email,
-        username: `${user.username}`,
-        beforeEventBuffer,
-        afterEventBuffer,
-        selectedCalendars,
-        seatedEvent: !!eventType?.seatsPerTimeSlot,
-        rescheduleUid: initialData?.rescheduleUid || null,
-        duration,
-        currentBookings: initialData?.currentBookings,
-        bypassBusyCalendarTimes,
-        silentlyHandleCalendarFailures,
-        mode,
+    const isWindowBlockedByLimits =
+      !!options?.skipCalendarBusyTimesWhenBlockedByLimits &&
+      this.areDateRangesBlockedByLimits({
+        dateRanges,
+        oooExcludedDateRanges,
+        limitBusyTimes: [...busyTimesFromLimits, ...busyTimesFromTeamLimits],
       });
+
+    let busyTimes: Awaited<ReturnType<BusyTimesService["getBusyTimes"]>> = [];
+    try {
+      // Calendar busy times can only remove availability, so once limits block every date range the
+      // result is already empty and querying every connected calendar would be wasted work.
+      if (isWindowBlockedByLimits) {
+        log.debug(
+          `EventType: ${eventTypeId} | User: ${username} (ID: ${userId}) - Skipping calendar busy times, limits block the whole window`
+        );
+      } else {
+        const busyTimesService = getBusyTimesService();
+        busyTimes = await busyTimesService.getBusyTimes({
+          credentials: user.credentials,
+          startTime: getBusyTimesStart,
+          endTime: getBusyTimesEnd,
+          eventTypeId,
+          userId: user.id,
+          userEmail: user.email,
+          username: `${user.username}`,
+          beforeEventBuffer,
+          afterEventBuffer,
+          selectedCalendars,
+          seatedEvent: !!eventType?.seatsPerTimeSlot,
+          rescheduleUid: initialData?.rescheduleUid || null,
+          duration,
+          currentBookings: initialData?.currentBookings,
+          bypassBusyCalendarTimes,
+          silentlyHandleCalendarFailures,
+          mode,
+        });
+      }
     } catch (error) {
       log.error(`Error fetching busy times for user ${username}:`, error);
       return {
@@ -811,7 +852,10 @@ export class UserAvailabilityService {
                 currentBookings: user.currentBookings,
                 outOfOfficeDays: user.outOfOfficeDays,
               }
-            : undefined
+            : undefined,
+          // Slot and booking callers only read the busy list while some date range is still open, unlike
+          // the troubleshooter which draws every calendar event, so only they may skip the calendar query.
+          { skipCalendarBusyTimesWhenBlockedByLimits: true }
         )
       )
     );
