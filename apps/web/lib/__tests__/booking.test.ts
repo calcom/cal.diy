@@ -39,16 +39,16 @@ describe("handleSeatsEventTypeOnBooking", () => {
     expect(findUniqueSeat).not.toHaveBeenCalled();
   });
 
-  it("keeps the responses but hides the attendees of a booking made before seats were turned on from a non-host", async () => {
+  it("keeps only the name and hides the attendees of a booking made before seats were turned on from a non-host", async () => {
     const bookingInfo = {
-      responses: { name: "Sky Sample", email: "sky@example.com" },
+      responses: { name: "Sky Sample", email: "sky@example.com", guests: ["guest@example.com"] },
       attendees: [skySample],
       seatsReferences: [],
     };
 
     const result = await handleSeatsEventTypeOnBooking(seatedEventType, bookingInfo, undefined, false);
 
-    expect(result.responses).toEqual({ name: "Sky Sample", email: "sky@example.com" });
+    expect(result.responses).toEqual({ name: "Sky Sample" });
     expect(result.attendees).toEqual([]);
   });
 
@@ -81,6 +81,7 @@ describe("handleSeatsEventTypeOnBooking", () => {
 
     const result = await handleSeatsEventTypeOnBooking(seatedEventType, bookingInfo, "cancelled-seat", false);
 
+    expect(result.responses).toEqual({ name: "Sky Sample" });
     expect(result.attendees).toEqual([]);
   });
 

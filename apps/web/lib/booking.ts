@@ -215,6 +215,12 @@ export const handleSeatsEventTypeOnBooking = async (
       bookingInfo.attendees = attendee ? [attendee] : [];
     } else {
       bookingInfo.attendees = [];
+      // A booking made before seats were turned on keeps its responses. Only its name is needed to
+      // title the page, so the hidden attendee's email, guests and other answers are dropped.
+      const responses = bookingInfo.responses;
+      const name =
+        responses && typeof responses === "object" && !Array.isArray(responses) ? responses.name : undefined;
+      bookingInfo.responses = name !== undefined && name !== null ? { name } : {};
     }
   }
 
