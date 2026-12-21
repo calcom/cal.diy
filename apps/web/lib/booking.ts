@@ -161,10 +161,11 @@ export const handleSeatsEventTypeOnBooking = async (
   isHost?: boolean
 ) => {
   // A booking made before seats were turned on has no seats. Its responses belong to its only
-  // attendee, so clearing them would title the page "between <host> and Nameless".
-  if (!bookingInfo.seatsReferences?.length) return bookingInfo;
-
-  bookingInfo.responses = {};
+  // attendee, so clearing them would title the page "between <host> and Nameless". The attendee
+  // visibility rules below still apply to it.
+  if (bookingInfo.seatsReferences?.length) {
+    bookingInfo.responses = {};
+  }
   type seatAttendee = {
     attendee: {
       email: string;

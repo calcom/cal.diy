@@ -39,7 +39,7 @@ describe("handleSeatsEventTypeOnBooking", () => {
     expect(findUniqueSeat).not.toHaveBeenCalled();
   });
 
-  it("keeps the attendee of a booking made before seats were turned on for a non-host", async () => {
+  it("keeps the responses but hides the attendees of a booking made before seats were turned on from a non-host", async () => {
     const bookingInfo = {
       responses: { name: "Sky Sample", email: "sky@example.com" },
       attendees: [skySample],
@@ -49,7 +49,39 @@ describe("handleSeatsEventTypeOnBooking", () => {
     const result = await handleSeatsEventTypeOnBooking(seatedEventType, bookingInfo, undefined, false);
 
     expect(result.responses).toEqual({ name: "Sky Sample", email: "sky@example.com" });
+    expect(result.attendees).toEqual([]);
+  });
+
+  it("shows the attendees of a booking made before seats were turned on to a non-host when attendees are shown", async () => {
+    const bookingInfo = {
+      responses: { name: "Sky Sample", email: "sky@example.com" },
+      attendees: [skySample],
+      seatsReferences: [],
+    };
+
+    const result = await handleSeatsEventTypeOnBooking(
+      { ...seatedEventType, seatsShowAttendees: true },
+      bookingInfo,
+      undefined,
+      false
+    );
+
+    expect(result.responses).toEqual({ name: "Sky Sample", email: "sky@example.com" });
     expect(result.attendees).toEqual([skySample]);
+  });
+
+  it("hides the legacy attendee from a non-host after a seat added to a pre-seat booking is cancelled", async () => {
+    const bookingInfo = {
+      responses: { name: "Sky Sample", email: "sky@example.com" },
+      attendees: [skySample],
+      seatsReferences: [],
+    };
+
+    findUniqueSeat.mockResolvedValue(null);
+
+    const result = await handleSeatsEventTypeOnBooking(seatedEventType, bookingInfo, "cancelled-seat", false);
+
+    expect(result.attendees).toEqual([]);
   });
 
   it("clears the responses of a seated booking viewed without a seat reference", async () => {
