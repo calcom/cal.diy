@@ -21,11 +21,12 @@ async function assertTeamManagementPermission(userId: number, teamId: number): P
         teamId,
       },
     },
-    select: { role: true },
+    select: { role: true, accepted: true },
   });
 
   if (
     !membership ||
+    !membership.accepted ||
     (membership.role !== MembershipRole.ADMIN && membership.role !== MembershipRole.OWNER)
   ) {
     throw new TRPCError({ code: "FORBIDDEN", message: "You are not authorized to manage this webhook" });
