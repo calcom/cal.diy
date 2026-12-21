@@ -139,6 +139,32 @@ async function handler(input: CancelBookingInput, dependencies?: Dependencies) {
     });
   }
 
+  if (bookingToDelete.endTime && new Date() > new Date(bookingToDelete.endTime)) {
+    // The "cancel all remaining" link always points at the first occurrence of a series, so once that one
+    // has ended we still have to let the request through while later occurrences are left to cancel.
+    const seriesToCancel =
+      allRemainingBookings && !cancelSubsequentBookings && bookingToDelete.eventType?.recurringEvent
+        ? bookingToDelete.recurringEventId
+        : null;
+    const firstRemainingOccurrence = seriesToCancel
+      ? await bookingRepository.findFirstActiveByRecurringEventIdStartingFrom({
+          recurringEventId: seriesToCancel,
+          startTime: new Date(),
+        })
+      : null;
+
+    if (!firstRemainingOccurrence) {
+      throw new HttpError({
+        statusCode: 400,
+        message: "Cannot cancel a booking that has already ended",
+      });
+    }
+
+    // The ended occurrence is kept as it is, so webhooks, emails and calendar/reference cleanup below must
+    // describe the first occurrence that actually gets cancelled.
+    bookingToDelete = await getBookingToDelete(firstRemainingOccurrence.id, undefined);
+  }
+
   if (!bookingToDelete.userId || !bookingToDelete.user) {
     throw new HttpError({ statusCode: 400, message: "User not found" });
   }
@@ -163,28 +189,6 @@ async function handler(input: CancelBookingInput, dependencies?: Dependencies) {
       statusCode: 400,
       message: "Cancellation reason is required",
     });
-  }
-
-  if (bookingToDelete.endTime && new Date() > new Date(bookingToDelete.endTime)) {
-    // The "cancel all remaining" link always points at the first occurrence of a series, so once that one
-    // has ended we still have to let the request through while later occurrences are left to cancel.
-    const seriesToCancel =
-      allRemainingBookings && !cancelSubsequentBookings && bookingToDelete.eventType?.recurringEvent
-        ? bookingToDelete.recurringEventId
-        : null;
-    const remainingOccurrencesCount = seriesToCancel
-      ? await bookingRepository.countActiveByRecurringEventIdStartingFrom({
-          recurringEventId: seriesToCancel,
-          startTime: new Date(),
-        })
-      : 0;
-
-    if (remainingOccurrencesCount === 0) {
-      throw new HttpError({
-        statusCode: 400,
-        message: "Cannot cancel a booking that has already ended",
-      });
-    }
   }
 
   // If the booking is a seated event and there is no seatReferenceUid we should validate that logged in user is host

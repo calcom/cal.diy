@@ -1388,14 +1388,16 @@ export class BookingRepository implements IBookingRepository {
     });
   }
 
-  async countActiveByRecurringEventIdStartingFrom({
+  async findFirstActiveByRecurringEventIdStartingFrom({
     recurringEventId,
     startTime,
   }: {
     recurringEventId: string;
     startTime: Date;
-  }): Promise<number> {
-    return await this.prismaClient.booking.count({
+  }): Promise<{ id: number } | null> {
+    return await this.prismaClient.booking.findFirst({
+      select: { id: true },
+      orderBy: { startTime: "asc" },
       where: {
         recurringEventId,
         startTime: {

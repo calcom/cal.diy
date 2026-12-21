@@ -1241,6 +1241,7 @@ describe("Cancel Booking", () => {
     const recurringEventId = "recurring-event-first-passed";
     const firstOccurrenceUid = "recurring-first-passed-1";
     const firstOccurrenceId = 7080;
+    const seriesWebhookUrl = "http://series-webhook.example.com";
 
     async function setupSeries({
       dateIncrements,
@@ -1261,6 +1262,16 @@ describe("Cancel Booking", () => {
 
       await createBookingScenario(
         getScenarioData({
+          webhooks: [
+            {
+              userId: organizer.id,
+              eventTriggers: ["BOOKING_CANCELLED"],
+              subscriberUrl: seriesWebhookUrl,
+              active: true,
+              eventTypeId: 1,
+              appId: null,
+            },
+          ],
           eventTypes: [
             {
               id: 1,
@@ -1299,6 +1310,16 @@ describe("Cancel Booking", () => {
               status: BookingStatus.ACCEPTED,
               startTime: `${dateString}T05:00:00.000Z`,
               endTime: `${dateString}T05:30:00.000Z`,
+              references: [
+                {
+                  type: "daily_video",
+                  uid: `daily-ref-${index + 1}`,
+                  meetingId: `daily-meeting-${index + 1}`,
+                  meetingUrl: `https://daily.co/meeting-${index + 1}`,
+                  credentialId: null,
+                  deleted: null,
+                },
+              ],
             };
           }),
           organizer,
@@ -1336,6 +1357,58 @@ describe("Cancel Booking", () => {
         { uid: "recurring-first-passed-2", status: BookingStatus.CANCELLED },
         { uid: "recurring-first-passed-3", status: BookingStatus.CANCELLED },
       ]);
+    });
+
+    test("Should describe the first cancelled occurrence, not the ended one, in the webhook and result", async () => {
+      const handleCancelBooking = (await import("@calcom/features/bookings/lib/handleCancelBooking")).default;
+      const { booker } = await setupSeries({ dateIncrements: [-1, 6, 13] });
+      const { dateString: secondOccurrenceDate } = getDate({ dateIncrement: 6 });
+
+      const result = await handleCancelBooking({
+        bookingData: {
+          id: firstOccurrenceId,
+          uid: firstOccurrenceUid,
+          cancelledBy: booker.email,
+          cancellationReason: "No longer needed",
+          allRemainingBookings: true,
+        },
+      });
+
+      expect(result.bookingUid).toBe("recurring-first-passed-2");
+
+      const organizer = await prismaMock.user.findUniqueOrThrow({ where: { id: 101 } });
+      expectBookingCancelledWebhookToHaveBeenFired({
+        booker,
+        organizer: {
+          email: organizer.email,
+          name: organizer.name ?? "",
+          username: organizer.username ?? undefined,
+        },
+        location: BookingLocations.CalVideo,
+        subscriberUrl: seriesWebhookUrl,
+        payload: {
+          uid: "recurring-first-passed-2",
+          bookingId: firstOccurrenceId + 1,
+          startTime: `${secondOccurrenceDate}T05:00:00+00:00`,
+          status: "CANCELLED",
+        },
+      });
+
+      const references = await prismaMock.bookingReference.findMany({
+        where: { bookingId: { in: [firstOccurrenceId, firstOccurrenceId + 1] } },
+        select: { bookingId: true, deleted: true },
+      });
+      const deletedFlagsOf = (bookingId: number): (boolean | null)[] =>
+        Array.from(
+          new Set(
+            references
+              .filter((reference) => reference.bookingId === bookingId)
+              .map((reference) => reference.deleted)
+          )
+        );
+      // The ended occurrence keeps its references (e.g. for a recording that is still being processed).
+      expect(deletedFlagsOf(firstOccurrenceId)).toEqual([null]);
+      expect(deletedFlagsOf(firstOccurrenceId + 1)).toEqual([true]);
     });
 
     test("Should still block the request when every occurrence has ended", async () => {
