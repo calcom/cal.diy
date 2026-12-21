@@ -42,6 +42,7 @@ export type IsFixedAwareUser = User & {
   userLevelSelectedCalendars: SelectedCalendar[];
   allSelectedCalendars: SelectedCalendar[];
   groupId?: string | null;
+  duration?: number | null;
   availabilityData?: GetUserAvailabilityResult;
 };
 

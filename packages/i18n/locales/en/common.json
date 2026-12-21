@@ -4771,5 +4771,12 @@
   "user_updated_successfully": "User updated successfully.",
   "error_updating_user": "There was an error updating this user.",
   "please_reschedule": "Please reschedule.",
+  "host_duration_overrides": "Per-host duration overrides",
+  "host_duration_overrides_description": "Set an optional custom duration for each assigned host. Leave empty to use the event's default duration ({{defaultDuration}} minutes) without changing the shared booking link.",
+  "host_duration_override_label": "Duration override for {{name}}",
+  "host_duration_integer_error": "Duration must be a whole number of minutes.",
+  "host_duration_no_hosts_assigned": "No hosts are assigned to this event type yet.",
+  "host_duration_unsupported_scheduling_type": "Per-host duration overrides are available for Round Robin and Collective team event types.",
+  "host_duration_load_more": "Load more hosts",
   "ADD_NEW_STRINGS_ABOVE_THIS_LINE_TO_PREVENT_MERGE_CONFLICTS": "↑↑↑↑↑↑↑↑↑↑↑↑↑ Add your new strings above here ↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑"
 }

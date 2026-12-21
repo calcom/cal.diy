@@ -137,6 +137,7 @@ const getEventTypesFromDBSelect = {
       weight: true,
       createdAt: true,
       groupId: true,
+      duration: true,
       location: {
         select: {
           id: true,

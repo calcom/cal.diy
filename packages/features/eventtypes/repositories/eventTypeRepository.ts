@@ -1340,6 +1340,7 @@ export class EventTypeRepository implements IEventTypesRepository {
             weight: true,
             priority: true,
             groupId: true,
+            duration: true,
             user: {
               select: {
                 locked: true,

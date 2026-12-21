@@ -5,6 +5,7 @@ import type { Dayjs } from "@calcom/dayjs";
 import { checkForConflicts } from "@calcom/features/bookings/lib/conflictChecker/checkForConflicts";
 import { getBusyTimesService } from "@calcom/features/di/containers/BusyTimes";
 import { getUserAvailabilityService } from "@calcom/features/di/containers/GetUserAvailability";
+import { resolveHostDuration } from "@calcom/features/host/lib/resolveHostDuration";
 import { buildDateRanges } from "@calcom/features/schedules/lib/date-ranges";
 import { ErrorCode } from "@calcom/lib/errorCodes";
 import { parseBookingLimit } from "@calcom/lib/intervalLimits/isBookingLimits";
@@ -58,7 +59,13 @@ const _ensureAvailableUsers = async (
   eventType: Omit<getEventTypeResponse, "users"> & {
     users: IsFixedAwareUser[];
   },
-  input: { dateFrom: string; dateTo: string; timeZone: string; originalRescheduledBooking?: BookingType },
+  input: {
+    dateFrom: string;
+    dateTo: string;
+    timeZone: string;
+    originalRescheduledBooking?: BookingType;
+    perHostDefaultDuration?: number;
+  },
   loggerWithEventDetails: Logger<unknown>,
   mode?: CalendarFetchMode
   // ReturnType hint of at least one IsFixedAwareUser, as it's made sure at least one entry exists
@@ -70,6 +77,16 @@ const _ensureAvailableUsers = async (
   const endDateTimeUtc = getDateTimeInUtc(input.dateTo, input.timeZone);
 
   const duration = dayjs(input.dateTo).diff(input.dateFrom, "minute");
+  const queryEndDateTimeUtc =
+    input.perHostDefaultDuration !== undefined && eventType.users.length > 0
+      ? startDateTimeUtc.add(
+          Math.max(
+            duration,
+            ...eventType.users.map((u) => resolveHostDuration(u.duration, input.perHostDefaultDuration!))
+          ),
+          "minute"
+        )
+      : endDateTimeUtc;
   const originalBookingDuration = getOriginalBookingDuration(input.originalRescheduledBooking);
 
   const bookingLimits = parseBookingLimit(eventType?.bookingLimits);
@@ -84,7 +101,7 @@ const _ensureAvailableUsers = async (
           userIds: eventType.users.map((u) => u.id),
           eventTypeId: eventType.id,
           startDate: startDateTimeUtc.format(),
-          endDate: endDateTimeUtc.format(),
+          endDate: queryEndDateTimeUtc.format(),
           rescheduleUid: input.originalRescheduledBooking?.uid ?? null,
           bookingLimits,
           durationLimits,
@@ -99,7 +116,7 @@ const _ensureAvailableUsers = async (
       duration: originalBookingDuration,
       returnDateOverrides: false,
       dateFrom: startDateTimeUtc.format(),
-      dateTo: endDateTimeUtc.format(),
+      dateTo: queryEndDateTimeUtc.format(),
       beforeEventBuffer: eventType.beforeEventBuffer,
       afterEventBuffer: eventType.afterEventBuffer,
       bypassBusyCalendarTimes: false,
@@ -233,8 +250,17 @@ const _ensureAvailableUsers = async (
       return;
     }
 
+    const userDuration =
+      input.perHostDefaultDuration !== undefined
+        ? resolveHostDuration(user.duration, input.perHostDefaultDuration)
+        : duration;
+    const userEndDateTimeUtc =
+      input.perHostDefaultDuration !== undefined
+        ? startDateTimeUtc.add(userDuration, "minute")
+        : endDateTimeUtc;
+
     //check if event time is within the date range
-    if (!hasDateRangeForBooking(dateRanges, startDateTimeUtc, endDateTimeUtc)) {
+    if (!hasDateRangeForBooking(dateRanges, startDateTimeUtc, userEndDateTimeUtc)) {
       loggerWithEventDetails.error(`No date range for booking.`, piiFreeInputDataForLogging);
       return;
     }
@@ -243,7 +269,7 @@ const _ensureAvailableUsers = async (
       const foundConflict = checkForConflicts({
         busy: bufferedBusyTimes,
         time: startDateTimeUtc,
-        eventLength: duration,
+        eventLength: userDuration,
       });
       if (!foundConflict) {
         availableUsers.push({ ...user, availabilityData: userAvailability });
