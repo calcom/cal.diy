@@ -96,14 +96,12 @@ Here’s what you need to run Cal.diy.
    ```
 
 3. Set up Node
-   If your Node version does not meet the project's requirements, use nvm (Node Version Manager) to install Node.js 22:
+   If your Node version does not meet the project's requirements, install [nvm (Node Version Manager)](https://github.com/nvm-sh/nvm) and use it to install Node.js 22:
 
    ```sh
    nvm install 22
    nvm use 22
    ```
-
-   You can install nvm from [here](https://github.com/nvm-sh/nvm).
 
 4. Install packages with yarn
 
