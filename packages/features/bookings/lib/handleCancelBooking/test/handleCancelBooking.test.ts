@@ -1411,6 +1411,49 @@ describe("Cancel Booking", () => {
       expect(deletedFlagsOf(firstOccurrenceId + 1)).toEqual([true]);
     });
 
+    test("Should still cancel the selected occurrence if it starts while the request is being handled", async () => {
+      const handleCancelBooking = (await import("@calcom/features/bookings/lib/handleCancelBooking")).default;
+      const { BookingRepository } = await import("@calcom/features/bookings/repositories/BookingRepository");
+      const { booker } = await setupSeries({ dateIncrements: [-1, 6, 13] });
+      const { dateString: secondOccurrenceDate } = getDate({ dateIncrement: 6 });
+
+      const findFirstActive = BookingRepository.prototype.findFirstActiveByRecurringEventIdStartingFrom;
+      const lookupSpy = vi
+        .spyOn(BookingRepository.prototype, "findFirstActiveByRecurringEventIdStartingFrom")
+        .mockImplementation(async function (this: InstanceType<typeof BookingRepository>, args) {
+          const occurrence = await findFirstActive.call(this, args);
+          // Occurrence 2 starts right after it was selected and before the bulk update runs.
+          vi.setSystemTime(new Date(`${secondOccurrenceDate}T05:00:01.000Z`));
+          return occurrence;
+        });
+
+      try {
+        await handleCancelBooking({
+          bookingData: {
+            id: firstOccurrenceId,
+            uid: firstOccurrenceUid,
+            cancelledBy: booker.email,
+            cancellationReason: "No longer needed",
+            allRemainingBookings: true,
+          },
+        });
+      } finally {
+        lookupSpy.mockRestore();
+        vi.useRealTimers();
+      }
+
+      const seriesBookings = await prismaMock.booking.findMany({
+        where: { recurringEventId },
+        orderBy: { startTime: "asc" },
+        select: { uid: true, status: true },
+      });
+      expect(seriesBookings).toEqual([
+        { uid: firstOccurrenceUid, status: BookingStatus.ACCEPTED },
+        { uid: "recurring-first-passed-2", status: BookingStatus.CANCELLED },
+        { uid: "recurring-first-passed-3", status: BookingStatus.CANCELLED },
+      ]);
+    });
+
     test("Should still block the request when every occurrence has ended", async () => {
       const handleCancelBooking = (await import("@calcom/features/bookings/lib/handleCancelBooking")).default;
       const { booker } = await setupSeries({ dateIncrements: [-15, -8, -1] });

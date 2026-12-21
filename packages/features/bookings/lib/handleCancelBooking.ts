@@ -139,6 +139,7 @@ async function handler(input: CancelBookingInput, dependencies?: Dependencies) {
     });
   }
 
+  let remainingSeriesStartTime: Date | null = null;
   if (bookingToDelete.endTime && new Date() > new Date(bookingToDelete.endTime)) {
     // The "cancel all remaining" link always points at the first occurrence of a series, so once that one
     // has ended we still have to let the request through while later occurrences are left to cancel.
@@ -163,6 +164,9 @@ async function handler(input: CancelBookingInput, dependencies?: Dependencies) {
     // The ended occurrence is kept as it is, so webhooks, emails and calendar/reference cleanup below must
     // describe the first occurrence that actually gets cancelled.
     bookingToDelete = await getBookingToDelete(firstRemainingOccurrence.id, undefined);
+    // Cancel from the selected occurrence's start rather than a later "now", so it can't drop out of the
+    // cancelled set if it starts while this request is being handled.
+    remainingSeriesStartTime = bookingToDelete.startTime;
   }
 
   if (!bookingToDelete.userId || !bookingToDelete.user) {
@@ -381,7 +385,9 @@ async function handler(input: CancelBookingInput, dependencies?: Dependencies) {
     (allRemainingBookings || cancelSubsequentBookings)
   ) {
     const recurringEventId = bookingToDelete.recurringEventId;
-    const gte = cancelSubsequentBookings ? bookingToDelete.startTime : new Date();
+    const gte = cancelSubsequentBookings
+      ? bookingToDelete.startTime
+      : (remainingSeriesStartTime ?? new Date());
     // Proceed to mark as cancelled all remaining recurring events instances (greater than or equal to right now)
     await bookingRepository.updateMany({
       where: {
@@ -400,7 +406,7 @@ async function handler(input: CancelBookingInput, dependencies?: Dependencies) {
       where: {
         recurringEventId: bookingToDelete.recurringEventId,
         startTime: {
-          gte: new Date(),
+          gte: remainingSeriesStartTime ?? new Date(),
         },
       },
     });
