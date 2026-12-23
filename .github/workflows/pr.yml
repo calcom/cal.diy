@@ -124,7 +124,7 @@ jobs:
                   repo,
                   run_id: context.runId,
                 });
-                const { data: shaRuns } = await github.rest.actions.listWorkflowRuns({
+                const shaRuns = await github.paginate(github.rest.actions.listWorkflowRuns, {
                   owner,
                   repo,
                   workflow_id: 'pr.yml',
@@ -132,9 +132,15 @@ jobs:
                   per_page: 100,
                 });
 
+                // Another PR can contain the same SHA, and its runs must not make this approval stale.
+                // Match on head repo and branch because run.pull_requests is empty for fork PRs.
+                const prRuns = shaRuns.filter(
+                  run => run.head_repository?.id === pr.head.repo?.id && run.head_branch === pr.head.ref
+                );
+
                 const labelTime = new Date(labelEvent.created_at);
                 const pushTime = new Date(
-                  Math.max(...[thisRun, ...shaRuns.workflow_runs].map(run => Date.parse(run.created_at)))
+                  Math.max(...[thisRun, ...prRuns].map(run => Date.parse(run.created_at)))
                 );
 
                 if (labelTime > pushTime) {
