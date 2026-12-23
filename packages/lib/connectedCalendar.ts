@@ -10,8 +10,7 @@ type SelectedCalendarWhereUnique = {
  * Credential IDs currently bound to selected calendars for the given
  * external IDs, excluding the given (replacement) credential. Callers pass
  * only calendars owned by the reconnected account, so a previous credential
- * is discovered even when its primary calendar was never selected, and
- * selections for calendars merely shared with the account are not touched.
+ * is discovered even when its primary calendar was never selected.
  * Captured before a reconnect upserts the user-level selection so selections
  * bound to the displaced credential can be migrated afterwards.
  */
@@ -60,9 +59,11 @@ export async function getSelectedCalendarCredentialIds(
  * are migrated too. Displaced credentials must be verified by the caller as
  * belonging to the reconnected account (for Google, discovered through
  * calendars that account owns); migration does not depend on the old
- * credential already being marked invalid. When `ownedExternalIds` is given,
- * secondary selections are only migrated for those calendars, so selections
- * for calendars shared with the account keep their existing binding.
+ * credential already being marked invalid. When `accessibleExternalIds` is
+ * given, secondary selections are only migrated for calendars the
+ * reconnected account can access (owned or shared with it), so selections
+ * for calendars it cannot access keep their existing binding. Selections
+ * bound to any other credential are never touched.
  */
 export async function renewSelectedCalendarCredentialId(
   selectedCalendarWhereUnique: SelectedCalendarWhereUnique,
@@ -70,7 +71,7 @@ export async function renewSelectedCalendarCredentialId(
   options?: {
     migrateBoundSelections?: boolean;
     displacedCredentialIds?: number[];
-    ownedExternalIds?: string[];
+    accessibleExternalIds?: string[];
   }
 ): Promise<boolean> /* True if renewed, false if not */ {
   const migrateBoundSelections = options?.migrateBoundSelections ?? false;
@@ -131,8 +132,9 @@ export async function renewSelectedCalendarCredentialId(
     ids.push(selectedCalendar.id);
     renewalsByCredentialId.set(selectedCalendar.credentialId, ids);
   }
+  let renewedCount = 0;
   for (const [observedCredentialId, ids] of renewalsByCredentialId) {
-    await prisma.selectedCalendar.updateMany({
+    const { count } = await prisma.selectedCalendar.updateMany({
       where: {
         id: { in: ids },
         credentialId: observedCredentialId,
@@ -141,10 +143,11 @@ export async function renewSelectedCalendarCredentialId(
         credentialId: credentialId,
       },
     });
+    renewedCount += count;
   }
 
   if (displacedCredentialIds.length) {
-    await prisma.selectedCalendar.updateMany({
+    const { count } = await prisma.selectedCalendar.updateMany({
       where: {
         userId: selectedCalendarWhereUnique.userId,
         integration: selectedCalendarWhereUnique.integration,
@@ -152,15 +155,18 @@ export async function renewSelectedCalendarCredentialId(
         credentialId: {
           in: displacedCredentialIds,
         },
-        ...(options?.ownedExternalIds?.length
-          ? { externalId: { in: options.ownedExternalIds } }
+        ...(options?.accessibleExternalIds?.length
+          ? { externalId: { in: options.accessibleExternalIds } }
           : {}),
       },
       data: {
         credentialId: credentialId,
       },
     });
+    renewedCount += count;
   }
 
-  return true;
+  // A conditional write can lose to an overlapping reconnect and bind
+  // nothing; report that so callers can clean up the unused credential.
+  return renewedCount > 0;
 }

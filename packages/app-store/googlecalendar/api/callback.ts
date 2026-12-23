@@ -122,25 +122,36 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
     let displacedCredentialIds: number[] = [];
     // Calendars owned by the reconnected account identify its previous
     // credential even when the primary calendar was never selected.
-    // Calendars merely shared with the account are excluded.
+    // Migration then covers every calendar the account can access, owned
+    // or shared with it, so shared-calendar conflict checks survive.
     let ownedExternalIds = [primaryCal.id];
-    try {
-      const ownedIds: string[] = [];
-      let pageToken: string | undefined;
-      do {
-        const calendarList = await calendar.calendarList.list({
-          fields: "items(id,accessRole),nextPageToken",
-          maxResults: 250,
-          pageToken,
-        });
-        for (const item of calendarList.data.items ?? []) {
-          if (item.id && item.accessRole === "owner") ownedIds.push(item.id);
+    let accessibleExternalIds = [primaryCal.id];
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const ownedIds: string[] = [];
+        const accessibleIds: string[] = [];
+        let pageToken: string | undefined;
+        do {
+          const calendarList = await calendar.calendarList.list({
+            fields: "items(id,accessRole),nextPageToken",
+            maxResults: 250,
+            pageToken,
+          });
+          for (const item of calendarList.data.items ?? []) {
+            if (!item.id) continue;
+            accessibleIds.push(item.id);
+            if (item.accessRole === "owner") ownedIds.push(item.id);
+          }
+          pageToken = calendarList.data.nextPageToken ?? undefined;
+        } while (pageToken);
+        ownedExternalIds = [...new Set([primaryCal.id, ...ownedIds])];
+        accessibleExternalIds = [...new Set([primaryCal.id, ...accessibleIds])];
+        break;
+      } catch (error) {
+        if (attempt === 3) {
+          log.error("Failed to list Google calendars during reconnect", error);
         }
-        pageToken = calendarList.data.nextPageToken ?? undefined;
-      } while (pageToken);
-      if (ownedIds.length) ownedExternalIds = [...new Set(ownedIds)];
-    } catch (error) {
-      log.error("Failed to list owned Google calendars during reconnect", error);
+      }
     }
 
     // Wrapping in a try/catch to reduce chance of race conditions-
@@ -191,7 +202,7 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
       await renewSelectedCalendarCredentialId(selectedCalendarWhereUnique, gcalCredential.id, {
         migrateBoundSelections: true,
         displacedCredentialIds,
-        ownedExternalIds,
+        accessibleExternalIds,
       });
     } catch (error) {
       // The reconnect itself succeeded; failing to migrate the remaining

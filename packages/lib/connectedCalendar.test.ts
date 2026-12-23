@@ -95,7 +95,11 @@ describe("renewSelectedCalendarCredentialId", () => {
       renewSelectedCalendarCredentialId(whereUnique, 20, {
         migrateBoundSelections: true,
         displacedCredentialIds: [10],
-        ownedExternalIds: ["primary@example.com", "secondary@group.calendar.google.com"],
+        accessibleExternalIds: [
+          "primary@example.com",
+          "secondary@group.calendar.google.com",
+          "shared@example.com",
+        ],
       })
     ).resolves.toBe(true);
 
@@ -115,15 +119,18 @@ describe("renewSelectedCalendarCredentialId", () => {
       where: { id: { in: ["legacy-primary"] }, credentialId: null },
       data: { credentialId: 20 },
     });
-    // Secondary selections are scoped to calendars owned by the reconnected
-    // account, and delegation selections are left alone.
+    // Secondary selections are scoped to calendars accessible to the
+    // reconnected account, including shared ones, and delegation
+    // selections are left alone.
     expect(updateMany).toHaveBeenCalledWith({
       where: {
         userId: 1,
         integration: "google_calendar",
         delegationCredentialId: null,
         credentialId: { in: [10] },
-        externalId: { in: ["primary@example.com", "secondary@group.calendar.google.com"] },
+        externalId: {
+          in: ["primary@example.com", "secondary@group.calendar.google.com", "shared@example.com"],
+        },
       },
       data: { credentialId: 20 },
     });
@@ -183,6 +190,13 @@ describe("renewSelectedCalendarCredentialId", () => {
     ).resolves.toBe(false);
 
     expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it("returns false when a conditional renewal binds nothing", async () => {
+    findMany.mockResolvedValue([{ id: "orphaned", credentialId: null }] as never);
+    updateMany.mockResolvedValue({ count: 0 } as never);
+
+    await expect(renewSelectedCalendarCredentialId(whereUnique, 20)).resolves.toBe(false);
   });
 
   it("returns false when there is nothing to renew", async () => {
