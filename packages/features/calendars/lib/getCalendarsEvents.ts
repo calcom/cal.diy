@@ -275,9 +275,14 @@ export function filterSelectedCalendarsForCredential(
 ): SelectedCalendar[] {
   const { type } = credential;
 
-  // For all other calendar types, use the existing logic
+  // A selection bound to another credential must not make this credential fetch
+  // availability; legacy rows without a credentialId keep integration matching.
   if (type !== "caldav_calendar") {
-    return selectedCalendars.filter((sc) => sc.integration === type);
+    return selectedCalendars.filter(
+      (sc) =>
+        sc.integration === type &&
+        (credential.id < 0 || sc.credentialId == null || sc.credentialId === credential.id)
+    );
   }
 
   const credentialServerUrl = getServerUrlFromCredential(credential);
@@ -290,7 +295,10 @@ export function filterSelectedCalendarsForCredential(
   }
 
   return selectedCalendars.filter((sc) => {
-    if (sc.integration !== type) {
+    if (
+      sc.integration !== type ||
+      (credential.id >= 0 && sc.credentialId != null && sc.credentialId !== credential.id)
+    ) {
       return false;
     }
 

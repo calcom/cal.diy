@@ -184,7 +184,7 @@ describe("getCalendarsEvents", () => {
 
     it("should return unmatched calendars as empty", async () => {
       const selectedCalendar: SelectedCalendar = buildSelectedCalendar({
-        credentialId: 100,
+        credentialId: 303,
         externalId: "externalId",
         integration: "office365_calendar",
         userId: 200,
@@ -221,7 +221,7 @@ describe("getCalendarsEvents", () => {
       mockGoogleGetAvailability.mockResolvedValueOnce(availability);
 
       const selectedCalendar: SelectedCalendar = buildSelectedCalendar({
-        credentialId: 100,
+        credentialId: 303,
         externalId: "externalId",
         integration: "google_calendar",
         userId: 200,
@@ -273,14 +273,14 @@ describe("getCalendarsEvents", () => {
       mockOfficeGetAvailability.mockResolvedValueOnce(officeAvailability);
 
       const selectedGoogleCalendar: SelectedCalendar = buildSelectedCalendar({
-        credentialId: 100,
+        credentialId: 303,
         externalId: "externalId",
         integration: "google_calendar",
         userId: 200,
         id: "id",
       });
       const selectedOfficeCalendar: SelectedCalendar = buildSelectedCalendar({
-        credentialId: 100,
+        credentialId: 303,
         externalId: "externalId",
         integration: "office365_calendar",
         userId: 200,
@@ -334,6 +334,37 @@ describe("getCalendarsEvents", () => {
       ]);
     });
 
+    it("should skip a same-integration credential with no selected calendars", async () => {
+      mockGoogleGetAvailability.mockClear();
+      const busy = [{ start: new Date(2010, 11, 2), end: new Date(2010, 11, 3) }];
+      mockGoogleGetAvailability.mockResolvedValueOnce(busy);
+      const selected = buildSelectedCalendar({
+        credentialId: 2,
+        externalId: "primary",
+        integration: "google_calendar",
+        userId: 808,
+        id: "selected",
+      });
+
+      const result = await getCalendarsEvents(
+        [buildRegularCredential({ ...credential, id: 1 }), buildRegularCredential({ ...credential, id: 2 })],
+        "2010-12-01",
+        "2010-12-04",
+        [selected],
+        "slots"
+      );
+
+      expect(mockGoogleGetAvailability).toHaveBeenCalledTimes(1);
+      expect(mockGoogleGetAvailability).toHaveBeenCalledWith({
+        dateFrom: "2010-12-01",
+        dateTo: "2010-12-04",
+        selectedCalendars: [selected],
+        mode: "slots",
+        fallbackToPrimary: false,
+      });
+      expect(result).toEqual([[], busy.map((av) => ({ ...av, source: "exampleApp" }))]);
+    });
+
     it("should not call getAvailability if selectedCalendars is empty", async () => {
       mockGoogleGetAvailability.mockClear();
 
@@ -360,7 +391,7 @@ describe("getCalendarsEvents", () => {
       mockGoogleGetAvailabilityWithTitles.mockClear();
       mockOfficeGetAvailability.mockClear();
       selectedGoogleCalendar = buildSelectedCalendar({
-        credentialId: 100,
+        credentialId: 303,
         externalId: "externalId",
         integration: "google_calendar",
         userId: 200,
@@ -411,7 +442,7 @@ describe("getCalendarsEvents", () => {
     it("should use getAvailability in overlay mode for calendars that can't provide titles", async () => {
       mockOfficeGetAvailability.mockResolvedValueOnce(busyTimes);
       const selectedOfficeCalendar = buildSelectedCalendar({
-        credentialId: 100,
+        credentialId: 303,
         externalId: "externalId",
         integration: "office365_calendar",
         userId: 200,
@@ -535,7 +566,7 @@ describe("getCalendarsEventsWithTimezones", () => {
 
     it("should return unmatched calendars as empty", async () => {
       const selectedCalendar: SelectedCalendar = buildSelectedCalendar({
-        credentialId: 100,
+        credentialId: 303,
         externalId: "externalId",
         integration: "office365_calendar",
         userId: 200,
@@ -573,7 +604,7 @@ describe("getCalendarsEventsWithTimezones", () => {
       mockGoogleGetAvailabilityWithTimeZones.mockResolvedValueOnce(availability);
 
       const selectedCalendar: SelectedCalendar = buildSelectedCalendar({
-        credentialId: 100,
+        credentialId: 303,
         externalId: "externalId",
         integration: "google_calendar",
         userId: 200,
@@ -659,7 +690,7 @@ describe("getCalendarsEventsWithTimezones", () => {
       mockGoogleGetAvailabilityWithTimeZones.mockResolvedValueOnce(availability);
 
       const selectedCalendar: SelectedCalendar = buildSelectedCalendar({
-        credentialId: 100,
+        credentialId: 303,
         externalId: "externalId",
         integration: "google_calendar",
         userId: 200,
@@ -700,7 +731,7 @@ describe("getCalendarsEventsWithTimezones", () => {
       mockGoogleGetAvailabilityWithTimeZones.mockResolvedValueOnce(availability);
 
       const selectedCalendar: SelectedCalendar = buildSelectedCalendar({
-        credentialId: 100,
+        credentialId: 303,
         externalId: "externalId",
         integration: "google_calendar",
         userId: 200,
@@ -736,7 +767,7 @@ describe("getCalendarsEventsWithTimezones", () => {
       mockGoogleGetAvailabilityWithTimeZones.mockResolvedValueOnce(availability);
 
       const selectedCalendar: SelectedCalendar = buildSelectedCalendar({
-        credentialId: 100,
+        credentialId: 303,
         externalId: "externalId",
         integration: "google_calendar",
         userId: 200,
@@ -772,7 +803,7 @@ describe("getCalendarsEventsWithTimezones", () => {
       mockGoogleGetAvailabilityWithTimeZones.mockResolvedValueOnce(availability);
 
       const selectedCalendar: SelectedCalendar = buildSelectedCalendar({
-        credentialId: 100,
+        credentialId: 303,
         externalId: "externalId",
         integration: "google_calendar",
         userId: 200,
@@ -852,6 +883,35 @@ describe("CalDAV credential leak prevention", () => {
   });
 
   describe("filterSelectedCalendarsForCredential", () => {
+    it("matches Google selections to their credential and keeps legacy null ownership", () => {
+      const selected = buildSelectedCalendar({
+        credentialId: 2,
+        externalId: "primary",
+        integration: "google_calendar",
+        userId: 1,
+        id: "selected",
+      });
+      const legacy = { ...selected, credentialId: null, id: "legacy" };
+      const first: CredentialForCalendarService = {
+        id: 1,
+        type: "google_calendar",
+        key: "key",
+        userId: 1,
+        user: { email: "test@example.com" },
+        teamId: null,
+        appId: "google-calendar",
+        invalid: false,
+        delegatedTo: null,
+        delegatedToId: null,
+        delegationCredentialId: null,
+      };
+      const second: CredentialForCalendarService = { ...first, id: 2 };
+
+      expect(filterSelectedCalendarsForCredential([selected], first)).toEqual([]);
+      expect(filterSelectedCalendarsForCredential([selected], second)).toEqual([selected]);
+      expect(filterSelectedCalendarsForCredential([legacy], first)).toEqual([legacy]);
+    });
+
     it("prevents CalDAV credential leak by matching server URLs", () => {
       // Setup: Two CalDAV servers with different URLs
       const serverACredential = buildCalDAVCredential({
