@@ -1,4 +1,5 @@
 import { calendar_v3 } from "@googleapis/calendar";
+import { oauth2_v2 } from "@googleapis/oauth2";
 import { OAuth2Client } from "googleapis-common";
 import type { NextApiRequest, NextApiResponse } from "next";
 
@@ -78,9 +79,28 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
 
     oAuth2Client.setCredentials(key);
 
+    // Stored with the credential so a later reconnect of the same Google
+    // account can be verified and adopt this credential's selections even
+    // before it is marked invalid. Best effort: without the profile scope
+    // or if the lookup fails, migration stays restricted to invalid
+    // credentials.
+    let googleAccountId: string | undefined;
+    if (grantedScopes.includes(SCOPE_USERINFO_PROFILE)) {
+      try {
+        const oauth2 = new oauth2_v2.Oauth2({ auth: oAuth2Client });
+        const userDetails = await oauth2.userinfo.get();
+        googleAccountId = userDetails.data?.id ?? undefined;
+      } catch (error) {
+        log.error("Failed to fetch Google account identity during connect", error);
+      }
+    }
+    const verifiedAccountIdentity = googleAccountId
+      ? { keyField: "google_account_id", value: googleAccountId }
+      : undefined;
+
     const gcalCredentialData = buildCredentialCreateData({
       userId: req.session.user.id,
-      key,
+      key: googleAccountId ? { ...key, google_account_id: googleAccountId } : key,
       appId: "google-calendar",
       type: "google_calendar",
     });
@@ -124,9 +144,8 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
     // with it, including hidden ones. Used to discover the previous
     // credential even when only shared calendars were selected, and to
     // scope migration so shared-calendar conflict checks survive.
-    // Migration is restricted to invalid credentials, since no Google
-    // account identity is stored to prove two credentials are the same
-    // account.
+    // Migration is restricted to invalid credentials and credentials
+    // verified as the same Google account via the stored account ID.
     let accessibleExternalIds = [primaryCal.id];
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
@@ -153,12 +172,12 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
       }
     }
 
-    // Wrapping in a try/catch to reduce chance of race conditions-
-    // also this improves performance for most of the happy-paths.
+    // Captured before the upsert rebinds the user-level selection, so
+    // event-type and secondary selections bound to the previous credential
+    // for this account can be migrated to the new credential below. A
+    // lookup failure must not discard the newly authorized credential:
+    // reconnect still succeeds, only migration is skipped.
     try {
-      // Captured before the upsert rebinds the user-level selection, so
-      // event-type and secondary selections bound to the previous credential
-      // for this account can be migrated to the new credential below.
       displacedCredentialIds = await getSelectedCalendarCredentialIds(
         {
           userId: selectedCalendarWhereUnique.userId,
@@ -167,6 +186,13 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
         },
         gcalCredential.id
       );
+    } catch (error) {
+      log.error("Failed to look up displaced selected calendars after Google reconnect", error);
+    }
+
+    // Wrapping in a try/catch to reduce chance of race conditions-
+    // also this improves performance for most of the happy-paths.
+    try {
       await gCalService.upsertSelectedCalendar({
         // First install should add a user-level selectedCalendar only.
         eventTypeId: null,
@@ -177,7 +203,15 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         // it is possible a selectedCalendar was orphaned, in this situation-
         // we want to recover by connecting the existing selectedCalendar to the new Credential.
-        if (await renewSelectedCalendarCredentialId(selectedCalendarWhereUnique, gcalCredential.id)) {
+        if (
+          await renewSelectedCalendarCredentialId(selectedCalendarWhereUnique, gcalCredential.id, {
+            migrateBoundSelections: true,
+            displacedCredentialIds,
+            accessibleExternalIds,
+            verifiedAccountIdentity,
+            primaryRenewalRequired: true,
+          })
+        ) {
           res.redirect(
             getSafeRedirectUrl(state?.returnTo) ??
               getInstalledAppPath({ variant: "calendar", slug: "google-calendar" })
@@ -202,6 +236,7 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
         migrateBoundSelections: true,
         displacedCredentialIds,
         accessibleExternalIds,
+        verifiedAccountIdentity,
       });
     } catch (error) {
       // The reconnect itself succeeded; failing to migrate the remaining

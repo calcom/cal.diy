@@ -169,7 +169,7 @@ describe("renewSelectedCalendarCredentialId", () => {
     ).resolves.toBe(true);
 
     expect(findCredentials).toHaveBeenCalledWith({
-      where: { id: { in: [10] }, userId: 1, invalid: true },
+      where: { id: { in: [10] }, userId: 1, OR: [{ invalid: true }] },
       select: { id: true },
     });
     expect(updateMany).toHaveBeenCalledWith({
@@ -190,6 +190,56 @@ describe("renewSelectedCalendarCredentialId", () => {
     ).resolves.toBe(false);
 
     expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it("migrates a still-valid displaced credential verified as the same account", async () => {
+    findMany.mockResolvedValue([{ id: "event-type-primary", credentialId: 10 }] as never);
+
+    await expect(
+      renewSelectedCalendarCredentialId(whereUnique, 20, {
+        migrateBoundSelections: true,
+        displacedCredentialIds: [10],
+        verifiedAccountIdentity: { keyField: "google_account_id", value: "account-1" },
+      })
+    ).resolves.toBe(true);
+
+    // Identity is matched in the query without selecting the credential key.
+    expect(findCredentials).toHaveBeenCalledWith({
+      where: {
+        id: { in: [10] },
+        userId: 1,
+        OR: [{ invalid: true }, { key: { path: ["google_account_id"], equals: "account-1" } }],
+      },
+      select: { id: true },
+    });
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ["event-type-primary"] }, credentialId: 10 },
+      data: { credentialId: 20 },
+    });
+  });
+
+  it("reports primary renewal separately from secondary migration", async () => {
+    findMany.mockResolvedValue([{ id: "shared-primary", credentialId: 99 }] as never);
+    findCredentials.mockResolvedValue([{ id: 10 }] as never);
+
+    await expect(
+      renewSelectedCalendarCredentialId(whereUnique, 20, {
+        migrateBoundSelections: true,
+        displacedCredentialIds: [10],
+        primaryRenewalRequired: true,
+      })
+    ).resolves.toBe(false);
+
+    // The displaced credential's secondary selections still migrated.
+    expect(updateMany).toHaveBeenCalledWith({
+      where: {
+        userId: 1,
+        integration: "google_calendar",
+        delegationCredentialId: null,
+        credentialId: { in: [10] },
+      },
+      data: { credentialId: 20 },
+    });
   });
 
   it("returns false when a conditional renewal binds nothing", async () => {

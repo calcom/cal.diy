@@ -1,7 +1,10 @@
 import type { Calendar as OfficeCalendar } from "@microsoft/microsoft-graph-types-beta";
 import type { NextApiRequest, NextApiResponse } from "next";
 
-import { renewSelectedCalendarCredentialId } from "@calcom/lib/connectedCalendar";
+import {
+  getSelectedCalendarCredentialIds,
+  renewSelectedCalendarCredentialId,
+} from "@calcom/lib/connectedCalendar";
 import { WEBAPP_URL, WEBAPP_URL_FOR_OAUTH } from "@calcom/lib/constants";
 import { handleErrorsJson } from "@calcom/lib/errors";
 import { getSafeRedirectUrl } from "@calcom/lib/getSafeRedirectUrl";
@@ -81,6 +84,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   // Set the isDefaultCalendar as selectedCalendar
   // If a user has multiple calendars, keep on making calls until we find the default calendar
   let defaultCalendar: OfficeCalendar | undefined = undefined;
+  // Every calendar the account can access, used to discover the previous
+  // credential and scope migration of its selections on reconnect.
+  const accessibleExternalIds: string[] = [];
   let requestUrl = "https://graph.microsoft.com/v1.0/me/calendars?$select=id,isDefaultCalendar";
   let finishedParsingCalendars = false;
 
@@ -109,6 +115,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     if (typeof responseBody === "string") {
       calBody = JSON.parse(responseBody) as { value: OfficeCalendar[] };
+    }
+
+    for (const calendar of calBody.value ?? []) {
+      if (calendar.id) accessibleExternalIds.push(calendar.id);
     }
 
     const findDefaultCalendar = (calBody.value ?? []).find((calendar) => calendar.isDefaultCalendar);
@@ -145,6 +155,37 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       integration: "office365_calendar",
       externalId: defaultCalendar.id,
     };
+    // The account email is stored in the credential key at connect time, so
+    // a reconnect of the same account can be verified and adopt the
+    // previous credential's selections even before it is marked invalid.
+    const verifiedAccountIdentity =
+      typeof responseBody.email === "string" && responseBody.email
+        ? { keyField: "email", value: responseBody.email }
+        : undefined;
+    // Captured before the primary selection is created or renewed, so
+    // event-type and secondary selections bound to the previous credential
+    // can be migrated to the new credential. A lookup failure must not
+    // discard the newly authorized credential: reconnect still succeeds,
+    // only migration is skipped.
+    let displacedCredentialIds: number[] = [];
+    try {
+      displacedCredentialIds = await getSelectedCalendarCredentialIds(
+        {
+          userId: selectedCalendarWhereUnique.userId,
+          integration: selectedCalendarWhereUnique.integration,
+          externalIds: accessibleExternalIds,
+        },
+        credential.id
+      );
+    } catch (error) {
+      logger.error("Failed to look up displaced selected calendars after Office 365 reconnect", error);
+    }
+    const migrateBoundSelections = {
+      migrateBoundSelections: true,
+      displacedCredentialIds,
+      accessibleExternalIds,
+      verifiedAccountIdentity,
+    };
     // Wrapping in a try/catch to reduce chance of race conditions-
     // also this improves performance for most of the happy-paths.
     try {
@@ -159,7 +200,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         // it is possible a selectedCalendar was orphaned, in this situation-
         // we want to recover by connecting the existing selectedCalendar to the new Credential.
-        if (await renewSelectedCalendarCredentialId(selectedCalendarWhereUnique, credential.id)) {
+        // Bound event-type selections for the same account or an invalid
+        // credential are adopted in the same call.
+        if (
+          await renewSelectedCalendarCredentialId(selectedCalendarWhereUnique, credential.id, {
+            ...migrateBoundSelections,
+            primaryRenewalRequired: true,
+          })
+        ) {
           res.redirect(
             getSafeRedirectUrl(state?.returnTo) ??
               getInstalledAppPath({ variant: "calendar", slug: "office365-calendar" })
@@ -177,6 +225,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }?error=${errorMessage}`
       );
       return;
+    }
+
+    try {
+      await renewSelectedCalendarCredentialId(
+        selectedCalendarWhereUnique,
+        credential.id,
+        migrateBoundSelections
+      );
+    } catch (error) {
+      // The reconnect itself succeeded; failing to migrate the remaining
+      // selections must not delete the new credential they may already
+      // point to. Log so stranded selections can be found and repaired.
+      logger.error("Failed to migrate bound selected calendars after Office 365 reconnect", error);
     }
   }
 
