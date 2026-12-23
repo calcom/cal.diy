@@ -5,7 +5,10 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { createGoogleCalendarServiceWithGoogleType } from "@calcom/app-store/googlecalendar/lib/CalendarService";
 import { CredentialRepository } from "@calcom/features/credentials/repositories/CredentialRepository";
 import { buildCredentialCreateData } from "@calcom/features/credentials/services/CredentialDataService";
-import { renewSelectedCalendarCredentialId } from "@calcom/lib/connectedCalendar";
+import {
+  getSelectedCalendarCredentialIds,
+  renewSelectedCalendarCredentialId,
+} from "@calcom/lib/connectedCalendar";
 import {
   GOOGLE_CALENDAR_SCOPES,
   SCOPE_USERINFO_PROFILE,
@@ -113,9 +116,18 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
       integration: "google_calendar",
     };
 
+    let displacedCredentialIds: number[] = [];
+
     // Wrapping in a try/catch to reduce chance of race conditions-
     // also this improves performance for most of the happy-paths.
     try {
+      // Captured before the upsert rebinds the user-level selection, so
+      // event-type and secondary selections bound to the previous credential
+      // for this account can be migrated to the new credential below.
+      displacedCredentialIds = await getSelectedCalendarCredentialIds(
+        selectedCalendarWhereUnique,
+        gcalCredential.id
+      );
       await gCalService.upsertSelectedCalendar({
         // First install should add a user-level selectedCalendar only.
         eventTypeId: null,
@@ -144,6 +156,17 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
         }?error=${errorMessage}`
       );
       return;
+    }
+
+    try {
+      await renewSelectedCalendarCredentialId(selectedCalendarWhereUnique, gcalCredential.id, {
+        migrateBoundSelections: true,
+        displacedCredentialIds,
+      });
+    } catch {
+      // The reconnect itself succeeded; failing to migrate the remaining
+      // selections must not delete the new credential they may already
+      // point to.
     }
   }
 
