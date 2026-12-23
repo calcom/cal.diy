@@ -120,31 +120,30 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
     };
 
     let displacedCredentialIds: number[] = [];
-    // Calendars owned by the reconnected account identify its previous
-    // credential even when the primary calendar was never selected.
-    // Migration then covers every calendar the account can access, owned
-    // or shared with it, so shared-calendar conflict checks survive.
-    let ownedExternalIds = [primaryCal.id];
+    // Every calendar the reconnected account can access, owned or shared
+    // with it, including hidden ones. Used to discover the previous
+    // credential even when only shared calendars were selected, and to
+    // scope migration so shared-calendar conflict checks survive.
+    // Migration is restricted to invalid credentials, since no Google
+    // account identity is stored to prove two credentials are the same
+    // account.
     let accessibleExternalIds = [primaryCal.id];
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const ownedIds: string[] = [];
         const accessibleIds: string[] = [];
         let pageToken: string | undefined;
         do {
           const calendarList = await calendar.calendarList.list({
-            fields: "items(id,accessRole),nextPageToken",
+            fields: "items(id),nextPageToken",
             maxResults: 250,
             pageToken,
+            showHidden: true,
           });
           for (const item of calendarList.data.items ?? []) {
-            if (!item.id) continue;
-            accessibleIds.push(item.id);
-            if (item.accessRole === "owner") ownedIds.push(item.id);
+            if (item.id) accessibleIds.push(item.id);
           }
           pageToken = calendarList.data.nextPageToken ?? undefined;
         } while (pageToken);
-        ownedExternalIds = [...new Set([primaryCal.id, ...ownedIds])];
         accessibleExternalIds = [...new Set([primaryCal.id, ...accessibleIds])];
         break;
       } catch (error) {
@@ -164,7 +163,7 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
         {
           userId: selectedCalendarWhereUnique.userId,
           integration: selectedCalendarWhereUnique.integration,
-          externalIds: ownedExternalIds,
+          externalIds: accessibleExternalIds,
         },
         gcalCredential.id
       );

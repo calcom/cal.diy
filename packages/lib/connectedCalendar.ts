@@ -9,8 +9,9 @@ type SelectedCalendarWhereUnique = {
 /**
  * Credential IDs currently bound to selected calendars for the given
  * external IDs, excluding the given (replacement) credential. Callers pass
- * only calendars owned by the reconnected account, so a previous credential
- * is discovered even when its primary calendar was never selected.
+ * every calendar the reconnected account can access, so a previous
+ * credential is discovered even when only shared calendars were selected;
+ * migration itself is restricted to invalid credentials (see below).
  * Captured before a reconnect upserts the user-level selection so selections
  * bound to the displaced credential can be migrated afterwards.
  */
@@ -56,10 +57,14 @@ export async function getSelectedCalendarCredentialIds(
  *
  * By default only orphaned selections (credentialId null) are renewed. With
  * `migrateBoundSelections`, selections still bound to a displaced credential
- * are migrated too. Displaced credentials must be verified by the caller as
- * belonging to the reconnected account (for Google, discovered through
- * calendars that account owns); migration does not depend on the old
- * credential already being marked invalid. When `accessibleExternalIds` is
+ * are migrated too, but only when the displaced credential is marked
+ * invalid. No Google account identity is stored on credentials, so a
+ * still-valid credential may belong to a different linked account that
+ * merely shares a calendar with the reconnected one; its selections keep
+ * working through it and must not be transferred. Selections bound to an
+ * invalid credential are already dead, so moving them to a replacement
+ * that can access those calendars only restores conflict checking.
+ * When `accessibleExternalIds` is
  * given, secondary selections are only migrated for calendars the
  * reconnected account can access (owned or shared with it), so selections
  * for calendars it cannot access keep their existing binding. Selections
@@ -108,6 +113,7 @@ export async function renewSelectedCalendarCredentialId(
           where: {
             id: { in: candidateCredentialIds },
             userId: selectedCalendarWhereUnique.userId,
+            invalid: true,
           },
           select: { id: true },
         })

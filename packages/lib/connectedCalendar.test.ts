@@ -31,7 +31,7 @@ describe("getSelectedCalendarCredentialIds", () => {
     vi.clearAllMocks();
   });
 
-  it("returns displaced credential IDs bound to owned calendar selections", async () => {
+  it("returns displaced credential IDs bound to accessible calendar selections", async () => {
     findMany.mockResolvedValue([
       { credentialId: 10 },
       { credentialId: 10 },
@@ -158,7 +158,7 @@ describe("renewSelectedCalendarCredentialId", () => {
     });
   });
 
-  it("migrates a verified displaced credential even if not marked invalid", async () => {
+  it("only migrates displaced credentials marked invalid", async () => {
     findMany.mockResolvedValue([{ id: "event-type-primary", credentialId: 10 }] as never);
 
     await expect(
@@ -169,7 +169,7 @@ describe("renewSelectedCalendarCredentialId", () => {
     ).resolves.toBe(true);
 
     expect(findCredentials).toHaveBeenCalledWith({
-      where: { id: { in: [10] }, userId: 1 },
+      where: { id: { in: [10] }, userId: 1, invalid: true },
       select: { id: true },
     });
     expect(updateMany).toHaveBeenCalledWith({
@@ -178,7 +178,7 @@ describe("renewSelectedCalendarCredentialId", () => {
     });
   });
 
-  it("does not migrate selections bound to an unverified credential", async () => {
+  it("does not migrate selections bound to a still-valid credential", async () => {
     findMany.mockResolvedValue([{ id: "shared-primary", credentialId: 10 }] as never);
     findCredentials.mockResolvedValue([] as never);
 
