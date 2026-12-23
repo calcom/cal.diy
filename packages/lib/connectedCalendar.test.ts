@@ -31,7 +31,7 @@ describe("getSelectedCalendarCredentialIds", () => {
     vi.clearAllMocks();
   });
 
-  it("returns displaced credential IDs bound to the primary calendar selections", async () => {
+  it("returns displaced credential IDs bound to owned calendar selections", async () => {
     findMany.mockResolvedValue([
       { credentialId: 10 },
       { credentialId: 10 },
@@ -39,10 +39,21 @@ describe("getSelectedCalendarCredentialIds", () => {
       { credentialId: null },
     ] as never);
 
-    await expect(getSelectedCalendarCredentialIds(whereUnique, 20)).resolves.toEqual([10]);
+    await expect(
+      getSelectedCalendarCredentialIds(
+        {
+          userId: 1,
+          integration: "google_calendar",
+          externalIds: ["primary@example.com", "secondary@group.calendar.google.com"],
+        },
+        20
+      )
+    ).resolves.toEqual([10]);
     expect(findMany).toHaveBeenCalledWith({
       where: {
-        ...whereUnique,
+        userId: 1,
+        integration: "google_calendar",
+        externalId: { in: ["primary@example.com", "secondary@group.calendar.google.com"] },
         delegationCredentialId: null,
         credentialId: { not: null },
       },
@@ -69,7 +80,7 @@ describe("renewSelectedCalendarCredentialId", () => {
     });
     expect(updateMany).toHaveBeenCalledTimes(1);
     expect(updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ["orphaned"] } },
+      where: { id: { in: ["orphaned"] }, credentialId: null },
       data: { credentialId: 20 },
     });
   });
@@ -84,6 +95,7 @@ describe("renewSelectedCalendarCredentialId", () => {
       renewSelectedCalendarCredentialId(whereUnique, 20, {
         migrateBoundSelections: true,
         displacedCredentialIds: [10],
+        ownedExternalIds: ["primary@example.com", "secondary@group.calendar.google.com"],
       })
     ).resolves.toBe(true);
 
@@ -96,17 +108,22 @@ describe("renewSelectedCalendarCredentialId", () => {
       select: { id: true, credentialId: true },
     });
     expect(updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ["event-type-primary", "legacy-primary"] } },
+      where: { id: { in: ["event-type-primary"] }, credentialId: 10 },
       data: { credentialId: 20 },
     });
-    // Secondary selections are scoped to the same user and integration, and
-    // delegation selections are left alone.
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ["legacy-primary"] }, credentialId: null },
+      data: { credentialId: 20 },
+    });
+    // Secondary selections are scoped to calendars owned by the reconnected
+    // account, and delegation selections are left alone.
     expect(updateMany).toHaveBeenCalledWith({
       where: {
         userId: 1,
         integration: "google_calendar",
         delegationCredentialId: null,
         credentialId: { in: [10] },
+        externalId: { in: ["primary@example.com", "secondary@group.calendar.google.com"] },
       },
       data: { credentialId: 20 },
     });
@@ -134,21 +151,37 @@ describe("renewSelectedCalendarCredentialId", () => {
     });
   });
 
-  it("does not migrate selections bound to a still-valid credential", async () => {
-    findMany.mockResolvedValue([{ id: "shared-primary", credentialId: 10 }] as never);
-    findCredentials.mockResolvedValue([] as never);
+  it("migrates a verified displaced credential even if not marked invalid", async () => {
+    findMany.mockResolvedValue([{ id: "event-type-primary", credentialId: 10 }] as never);
 
     await expect(
       renewSelectedCalendarCredentialId(whereUnique, 20, {
         migrateBoundSelections: true,
         displacedCredentialIds: [10],
       })
-    ).resolves.toBe(false);
+    ).resolves.toBe(true);
 
     expect(findCredentials).toHaveBeenCalledWith({
-      where: { id: { in: [10] }, userId: 1, invalid: true },
+      where: { id: { in: [10] }, userId: 1 },
       select: { id: true },
     });
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ["event-type-primary"] }, credentialId: 10 },
+      data: { credentialId: 20 },
+    });
+  });
+
+  it("does not migrate selections bound to an unverified credential", async () => {
+    findMany.mockResolvedValue([{ id: "shared-primary", credentialId: 10 }] as never);
+    findCredentials.mockResolvedValue([] as never);
+
+    await expect(
+      renewSelectedCalendarCredentialId(whereUnique, 20, {
+        migrateBoundSelections: true,
+        displacedCredentialIds: [99],
+      })
+    ).resolves.toBe(false);
+
     expect(updateMany).not.toHaveBeenCalled();
   });
 

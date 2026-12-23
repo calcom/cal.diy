@@ -17,6 +17,7 @@ import {
 } from "@calcom/lib/constants";
 import { getSafeRedirectUrl } from "@calcom/lib/getSafeRedirectUrl";
 import { HttpError } from "@calcom/lib/http-error";
+import logger from "@calcom/lib/logger";
 import { defaultHandler } from "@calcom/lib/server/defaultHandler";
 import { defaultResponder } from "@calcom/lib/server/defaultResponder";
 import { Prisma } from "@calcom/prisma/client";
@@ -25,6 +26,8 @@ import getInstalledAppPath from "../../_utils/getInstalledAppPath";
 import { decodeOAuthState } from "../../_utils/oauth/decodeOAuthState";
 import { updateProfilePhotoGoogle } from "../../_utils/oauth/updateProfilePhotoGoogle";
 import { getGoogleAppKeys } from "../lib/getGoogleAppKeys";
+
+const log = logger.getSubLogger({ prefix: ["app-store/googlecalendar/api/callback"] });
 
 async function getHandler(req: NextApiRequest, res: NextApiResponse) {
   const { code } = req.query;
@@ -117,6 +120,28 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
     };
 
     let displacedCredentialIds: number[] = [];
+    // Calendars owned by the reconnected account identify its previous
+    // credential even when the primary calendar was never selected.
+    // Calendars merely shared with the account are excluded.
+    let ownedExternalIds = [primaryCal.id];
+    try {
+      const ownedIds: string[] = [];
+      let pageToken: string | undefined;
+      do {
+        const calendarList = await calendar.calendarList.list({
+          fields: "items(id,accessRole),nextPageToken",
+          maxResults: 250,
+          pageToken,
+        });
+        for (const item of calendarList.data.items ?? []) {
+          if (item.id && item.accessRole === "owner") ownedIds.push(item.id);
+        }
+        pageToken = calendarList.data.nextPageToken ?? undefined;
+      } while (pageToken);
+      if (ownedIds.length) ownedExternalIds = [...new Set(ownedIds)];
+    } catch (error) {
+      log.error("Failed to list owned Google calendars during reconnect", error);
+    }
 
     // Wrapping in a try/catch to reduce chance of race conditions-
     // also this improves performance for most of the happy-paths.
@@ -125,7 +150,11 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
       // event-type and secondary selections bound to the previous credential
       // for this account can be migrated to the new credential below.
       displacedCredentialIds = await getSelectedCalendarCredentialIds(
-        selectedCalendarWhereUnique,
+        {
+          userId: selectedCalendarWhereUnique.userId,
+          integration: selectedCalendarWhereUnique.integration,
+          externalIds: ownedExternalIds,
+        },
         gcalCredential.id
       );
       await gCalService.upsertSelectedCalendar({
@@ -162,11 +191,13 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
       await renewSelectedCalendarCredentialId(selectedCalendarWhereUnique, gcalCredential.id, {
         migrateBoundSelections: true,
         displacedCredentialIds,
+        ownedExternalIds,
       });
-    } catch {
+    } catch (error) {
       // The reconnect itself succeeded; failing to migrate the remaining
       // selections must not delete the new credential they may already
-      // point to.
+      // point to. Log so stranded selections can be found and repaired.
+      log.error("Failed to migrate bound selected calendars after Google reconnect", error);
     }
   }
 
