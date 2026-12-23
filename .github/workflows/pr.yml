@@ -36,7 +36,9 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const trustedAssociations = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+            // Keep in sync with trustedBotLogins in run-ci.yml. GitHub reports no repo permission for
+            // app accounts, so hasWriteAccess would reject labels these apps add.
+            const trustedBotLogins = ['graphite-app[bot]'];
 
             if (!context.payload.pull_request) {
               if (context.eventName === 'workflow_dispatch') {
@@ -78,22 +80,16 @@ jobs:
 
             console.log(`PR #${prNumber} by ${pr.user.login} (${pr.author_association})`);
 
-            // Check 1: Is the author a trusted contributor?
-            if (trustedAssociations.includes(pr.author_association)) {
-              console.log(`Author has trusted association: ${pr.author_association}`);
-              core.setOutput('is-trusted', true);
-              return;
-            }
-
-            // Check 2: Verify write access via API (author_association can be unreliable)
+            // Check 1: Does the author have write access?
+            // author_association is not enough: MEMBER and COLLABORATOR include read-only users.
             if (await hasWriteAccess(pr.user.login)) {
               console.log(`Author has write access`);
               core.setOutput('is-trusted', true);
               return;
             }
 
-            // Check 3: Was 'run-ci' label added by someone with write access AFTER the push that
-            // created this run? This enables re-runs triggered by the run-ci.yml workflow.
+            // Check 2: Was 'run-ci' label added by someone with write access (or a trusted app) AFTER
+            // the latest push of this SHA? This enables re-runs triggered by the run-ci.yml workflow.
             // NOTE: We use workflow run created_at instead of commit timestamp because
             // git commit timestamps can be arbitrarily backdated by attackers
             if (pr.labels?.some(l => l.name === 'run-ci')) {
@@ -121,20 +117,30 @@ jobs:
               if (labelEvent) {
                 // This run's created_at is the time of the push that triggered it and is kept across
                 // re-runs, while every new push (including re-pushing an older SHA) creates a new run.
-                // Comparing against the oldest run for the SHA instead would let an author re-push a
-                // previously seen SHA after approval of different code.
+                // Newer runs for the same SHA count too: otherwise, after an author pushes A, gets B
+                // approved and re-pushes A, re-running the original A run would accept B's approval.
                 const { data: thisRun } = await github.rest.actions.getWorkflowRun({
                   owner,
                   repo,
                   run_id: context.runId,
                 });
+                const { data: shaRuns } = await github.rest.actions.listWorkflowRuns({
+                  owner,
+                  repo,
+                  workflow_id: 'pr.yml',
+                  head_sha: headSha,
+                  per_page: 100,
+                });
 
                 const labelTime = new Date(labelEvent.created_at);
-                const pushTime = new Date(thisRun.created_at);
+                const pushTime = new Date(
+                  Math.max(...[thisRun, ...shaRuns.workflow_runs].map(run => Date.parse(run.created_at)))
+                );
 
                 if (labelTime > pushTime) {
                   const adder = labelEvent.actor.login;
-                  if (await hasWriteAccess(adder)) {
+                  const isTrustedBot = labelEvent.actor.type === 'Bot' && trustedBotLogins.includes(adder);
+                  if (isTrustedBot || (await hasWriteAccess(adder))) {
                     console.log(`Approved via 'run-ci' label added by ${adder} after push (label: ${labelTime.toISOString()}, push: ${pushTime.toISOString()})`);
                     core.setOutput('is-trusted', true);
                     return;
