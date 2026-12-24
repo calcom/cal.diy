@@ -182,6 +182,7 @@ export default function Success(props: PageProps) {
   const calendarLinks = getCalendarLinks({
     booking: bookingWithParsedMetadata,
     eventType: eventType,
+    recurringBookingStartTimes: allRemainingBookings ? props.recurringBookings : null,
     t,
   });
 

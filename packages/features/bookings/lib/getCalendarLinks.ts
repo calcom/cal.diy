@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { createEvent } from "ics";
+import { createEvents } from "ics";
 import { RRule } from "rrule";
 import type { z } from "zod";
 
@@ -20,36 +20,38 @@ export const enum CalendarLinkType {
 }
 
 const buildICalLink = ({
-  startTime,
-  endTime,
+  startTimes,
+  durationInMinutes,
   title,
   description,
   location,
 }: {
-  startTime: Dayjs;
-  endTime: Dayjs;
+  startTimes: Dayjs[];
+  durationInMinutes: number;
   title: string;
   description: string | null;
   location: string | null;
 }) => {
-  const durationInMinutes = endTime.diff(startTime, "minutes");
-
-  const iCalEvent = createEvent({
-    start: [
-      startTime.toDate().getUTCFullYear(),
-      (startTime.toDate().getUTCMonth() as number) + 1,
-      startTime.toDate().getUTCDate(),
-      startTime.toDate().getUTCHours(),
-      startTime.toDate().getUTCMinutes(),
-    ],
-    startInputType: "utc",
-    title,
-    duration: {
-      minutes: durationInMinutes,
-    },
-    ...(description ? { description } : {}),
-    ...(location ? { location } : {}),
-  });
+  // One event per occurrence instead of an RRULE: a rule on a UTC start drifts by an hour after a DST change
+  // and can't leave out occurrences that were cancelled or moved.
+  const iCalEvent = createEvents(
+    startTimes.map((startTime) => ({
+      start: [
+        startTime.toDate().getUTCFullYear(),
+        (startTime.toDate().getUTCMonth() as number) + 1,
+        startTime.toDate().getUTCDate(),
+        startTime.toDate().getUTCHours(),
+        startTime.toDate().getUTCMinutes(),
+      ],
+      startInputType: "utc",
+      title,
+      duration: {
+        minutes: durationInMinutes,
+      },
+      ...(description ? { description } : {}),
+      ...(location ? { location } : {}),
+    }))
+  );
 
   if (iCalEvent.error) {
     throw iCalEvent.error;
@@ -65,6 +67,7 @@ const buildGoogleCalendarLink = ({
   eventDescription,
   bookingLocation,
   recurringEvent,
+  occurrenceCount,
 }: {
   startTime: Dayjs;
   endTime: Dayjs;
@@ -72,10 +75,14 @@ const buildGoogleCalendarLink = ({
   eventDescription: string | null;
   bookingLocation: string | null;
   recurringEvent: RecurringEventOrPrismaJsonObject;
+  occurrenceCount: number;
 }) => {
   const startTimeInUtcFormat = startTime.utc().format("YYYYMMDDTHHmmss[Z]");
   const endTimeInUtcFormat = endTime.utc().format("YYYYMMDDTHHmmss[Z]");
-  const recurrence = recurringEvent ? encodeURIComponent(new RRule(recurringEvent).toString()) : "";
+  const recurrence =
+    recurringEvent && occurrenceCount > 1
+      ? encodeURIComponent(new RRule({ ...recurringEvent, count: occurrenceCount }).toString())
+      : "";
 
   const location = bookingLocation ? encodeURIComponent(bookingLocation) : "";
   const description = encodeURIComponent(eventDescription ?? "");
@@ -138,6 +145,7 @@ const buildMicrosoftOutlookLink = ({
 export const getCalendarLinks = ({
   booking,
   eventType,
+  recurringBookingStartTimes,
   t,
 }: {
   booking: {
@@ -162,6 +170,11 @@ export const getCalendarLinks = ({
     }[];
     title: string;
   };
+  /**
+   * Start times of the booked occurrences to add for a recurring booking. Without it, only `booking` is added:
+   * `eventType.recurringEvent.count` is the maximum a booker can choose, not what was booked.
+   */
+  recurringBookingStartTimes?: (string | Date)[] | null;
   t: TFunction;
 }) => {
   let evtName = eventType.eventName;
@@ -188,15 +201,21 @@ export const getCalendarLinks = ({
   // Calculate start and end times
   const startTime = dayjs(booking.startTime);
   const endTime = dayjs(booking.endTime);
+  const durationInMinutes = endTime.diff(startTime, "minutes");
   const recurringEvent = eventType.recurringEvent;
 
+  const occurrences = recurringBookingStartTimes?.length
+    ? recurringBookingStartTimes.map((time) => dayjs(time)).sort((a, b) => a.valueOf() - b.valueOf())
+    : [startTime];
+
   const googleCalendarLink = buildGoogleCalendarLink({
-    startTime,
-    endTime,
+    startTime: occurrences[0],
+    endTime: occurrences[0].add(durationInMinutes, "minutes"),
     eventName,
     eventDescription,
     bookingLocation: videoCallUrl ?? null,
     recurringEvent,
+    occurrenceCount: occurrences.length,
   });
 
   const microsoftOfficeLink = buildMicrosoftOfficeLink({
@@ -219,8 +238,8 @@ export const getCalendarLinks = ({
   let icsFileLink = "";
   try {
     icsFileLink = buildICalLink({
-      startTime,
-      endTime,
+      startTimes: occurrences,
+      durationInMinutes,
       title: eventName,
       description: eventDescription ?? null,
       location: videoCallUrl ?? null,

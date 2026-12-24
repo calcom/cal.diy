@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { createEvent } from "ics";
+import { createEvents } from "ics";
 import { RRule } from "rrule";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
@@ -10,7 +10,7 @@ import { getCalendarLinks, CalendarLinkType } from "./getCalendarLinks";
 
 // Mock dependencies
 vi.mock("ics", () => ({
-  createEvent: vi.fn(),
+  createEvents: vi.fn(),
 }));
 
 vi.mock("@calcom/lib/isRecurringEvent", () => ({
@@ -27,7 +27,7 @@ describe("getCalendarLinks", () => {
   // Mock translation function
   const mockT = ((key: string) => key) as TFunction;
 
-  // Mock createEvent implementation
+  // Mock createEvents implementation
   const mockIcsValue = "BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR";
 
   // Baseline mock objects that can be reused across tests
@@ -56,7 +56,7 @@ describe("getCalendarLinks", () => {
     vi.resetAllMocks();
 
     // Default mock implementations
-    (createEvent as jest.Mock).mockReturnValue({ value: mockIcsValue });
+    (createEvents as jest.Mock).mockReturnValue({ value: mockIcsValue });
     (parseRecurringEvent as jest.Mock).mockReturnValue(null);
   });
 
@@ -106,12 +106,12 @@ describe("getCalendarLinks", () => {
       expect(icsLink).toBeDefined();
       expect(icsLink?.link).toContain("data:text/calendar");
       expect(icsLink?.link).toContain(encodeURIComponent(mockIcsValue));
-      expect(createEvent).toHaveBeenCalled();
-      expect(createEvent).toHaveBeenCalledWith(
+      expect(createEvents).toHaveBeenCalled();
+      expect(createEvents).toHaveBeenCalledWith([
         expect.objectContaining({
           description: baseMockEventType.description,
-        })
-      );
+        }),
+      ]);
     })();
   });
 
@@ -163,7 +163,7 @@ describe("getCalendarLinks", () => {
     expect(microsoftOutlookLink?.link).toContain(`subject=${encodeURIComponent(customTitle)}`);
   });
 
-  it("should handle recurring events - Only Google Calendar supports at the moment", async () => {
+  it("should add the recurrence rule to the Google Calendar link for recurring events", async () => {
     // Mock a recurring event rule
     const mockRecurringRule = {
       freq: 2, // WEEKLY
@@ -181,7 +181,15 @@ describe("getCalendarLinks", () => {
     const mockRRuleString = "FREQ=WEEKLY;INTERVAL=1;COUNT=5";
     vi.spyOn(RRule.prototype, "toString").mockReturnValue(mockRRuleString);
 
-    const result = getCalendarLinks({ booking: baseMockBooking, eventType, t: mockT });
+    const recurringBookingStartTimes = Array.from({ length: 5 }, (_, week) =>
+      mockDayjsStartTime.add(week, "week").toDate()
+    );
+    const result = getCalendarLinks({
+      booking: baseMockBooking,
+      eventType,
+      recurringBookingStartTimes,
+      t: mockT,
+    });
     const googleLink = result.find((link) => link.id === "googleCalendar");
 
     expect(googleLink).toBeDefined();
@@ -189,8 +197,8 @@ describe("getCalendarLinks", () => {
   });
 
   it("should handle error in ICS generation", async () => {
-    // Mock createEvent to return an error
-    (createEvent as jest.Mock).mockReturnValue({ error: new Error("ICS generation failed") });
+    // Mock createEvents to return an error
+    (createEvents as jest.Mock).mockReturnValue({ error: new Error("ICS generation failed") });
 
     // Mock console.error to avoid test output noise
     const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -202,12 +210,12 @@ describe("getCalendarLinks", () => {
     expect(icsLink?.link).toBe("");
     expect(consoleErrorSpy).toHaveBeenCalled();
 
-    // Verify createEvent was called with the correct description
-    expect(createEvent).toHaveBeenCalledWith(
+    // Verify createEvents was called with the correct description
+    expect(createEvents).toHaveBeenCalledWith([
       expect.objectContaining({
         description: baseMockEventType.description,
-      })
-    );
+      }),
+    ]);
 
     consoleErrorSpy.mockRestore();
   });
