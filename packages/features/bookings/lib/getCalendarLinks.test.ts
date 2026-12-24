@@ -181,13 +181,15 @@ describe("getCalendarLinks", () => {
     const mockRRuleString = "FREQ=WEEKLY;INTERVAL=1;COUNT=5";
     vi.spyOn(RRule.prototype, "toString").mockReturnValue(mockRRuleString);
 
-    const recurringBookingStartTimes = Array.from({ length: 5 }, (_, week) =>
-      mockDayjsStartTime.add(week, "week").toDate()
-    );
+    const recurringBookings = Array.from({ length: 5 }, (_, week) => ({
+      startTime: mockDayjsStartTime.add(week, "week").toDate(),
+      endTime: mockDayjsStartTime.add(week, "week").add(30, "minutes").toDate(),
+      videoCallUrl: null,
+    }));
     const result = getCalendarLinks({
       booking: baseMockBooking,
       eventType,
-      recurringBookingStartTimes,
+      recurringBookings,
       t: mockT,
     });
     const googleLink = result.find((link) => link.id === "googleCalendar");

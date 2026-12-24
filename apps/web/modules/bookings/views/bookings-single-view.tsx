@@ -182,9 +182,10 @@ export default function Success(props: PageProps) {
   const calendarLinks = getCalendarLinks({
     booking: bookingWithParsedMetadata,
     eventType: eventType,
-    recurringBookingStartTimes: allRemainingBookings ? props.recurringBookings : null,
+    recurringBookings: allRemainingBookings ? props.recurringBookings : null,
     t,
   });
+  const recurringBookingDates = props.recurringBookings?.map(({ startTime }) => startTime) ?? null;
 
   // TODO: We could transform the JSX to just iterate over calendarLinks and render a link for each type
   const icsLink = calendarLinks.find((link) => link.id === CalendarLinkType.ICS)?.link;
@@ -614,7 +615,7 @@ export default function Success(props: PageProps) {
                               <RecurringBookings
                                 eventType={eventType}
                                 duration={calculatedDuration}
-                                recurringBookings={props.recurringBookings}
+                                recurringBookings={recurringBookingDates}
                                 allRemainingBookings={allRemainingBookings}
                                 date={dayjs(formerTime)}
                                 is24h={is24h}
@@ -626,7 +627,7 @@ export default function Success(props: PageProps) {
                           <RecurringBookings
                             eventType={eventType}
                             duration={calculatedDuration}
-                            recurringBookings={props.recurringBookings}
+                            recurringBookings={recurringBookingDates}
                             allRemainingBookings={allRemainingBookings}
                             date={date}
                             is24h={is24h}
@@ -1208,7 +1209,7 @@ const DisplayLocation = ({
 
 type RecurringBookingsProps = {
   eventType: PageProps["eventType"];
-  recurringBookings: PageProps["recurringBookings"];
+  recurringBookings: string[] | null;
   date: dayjs.Dayjs;
   duration: number | undefined;
   is24h: boolean;
