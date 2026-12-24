@@ -2030,6 +2030,14 @@ async function handler(
         undefined;
     }
 
+    if (!isDryRun && isConfirmedByDefault && evt.iCalUID && evt.iCalUID !== booking.iCalUID) {
+      await deps.prismaClient.booking.update({
+        where: { id: booking.id },
+        data: { iCalUID: evt.iCalUID },
+      });
+      booking.iCalUID = evt.iCalUID;
+    }
+
     evt.appsStatus = handleAppsStatus(results, booking, reqAppsStatus);
 
     if (!noEmail && isConfirmedByDefault && !isDryRun) {
