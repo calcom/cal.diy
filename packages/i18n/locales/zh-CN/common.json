@@ -4595,7 +4595,7 @@
   "active_users_billing_description": "账单周期：{{start}} - {{end}}",
   "active_as_host": "主持人",
   "active_as_attendee": "参与者",
-  "inactive_member": "未激活",
+  "inactive_member": "不活跃",
   "active_users_summary": "{{hosts}} 位主持人 + {{attendees}} 位参与者 = {{active}} 位活跃 / 共 {{total}} 位成员",
   "no_active_users": "此账单周期内没有活跃用户",
   "use_different_email": "使用其他邮箱",
