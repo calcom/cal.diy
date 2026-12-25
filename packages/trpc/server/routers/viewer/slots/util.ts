@@ -1172,6 +1172,17 @@ export class AvailableSlotsService {
       }
     }
 
+    type SlotItem = ReturnType<typeof getSlots>[number];
+    type DateRangeItem = { start: dayjs.Dayjs; end: dayjs.Dayjs };
+    type RRGroupCandidate = { eventLength: number; dateRanges: DateRangeItem[] };
+    const coversInterval = (ranges: DateRangeItem[], slotStart: dayjs.Dayjs, slotLength: number): boolean => {
+      const slotStartMs = slotStart.valueOf();
+      const slotEndMs = slotStart.add(slotLength, "minute").valueOf();
+      return ranges.some(
+        (range) => slotStartMs >= range.start.valueOf() && slotEndMs <= range.end.valueOf()
+      );
+    };
+
     const filterSlotsByRestriction = <T extends { time: dayjs.Dayjs }>(
       slotsToFilter: T[],
       slotLength: number
@@ -1179,28 +1190,7 @@ export class AvailableSlotsService {
       if (!restrictionRanges) {
         return slotsToFilter;
       }
-      return slotsToFilter.filter((slot) => {
-        const slotStart = slot.time;
-        const slotEnd = slot.time.add(slotLength, "minute");
-
-        return restrictionRanges!.some(
-          (range) =>
-            (slotStart.isAfter(range.start) || slotStart.isSame(range.start)) &&
-            (slotEnd.isBefore(range.end) || slotEnd.isSame(range.end))
-        );
-      });
-    };
-
-    type SlotItem = ReturnType<typeof getSlots>[number];
-    type DateRangeItem = { start: dayjs.Dayjs; end: dayjs.Dayjs };
-    type RRGroupCandidate = { eventLength: number; dateRanges: DateRangeItem[] };
-    const coversInterval = (ranges: DateRangeItem[], slotStart: dayjs.Dayjs, slotLength: number): boolean => {
-      const slotEnd = slotStart.add(slotLength, "minute");
-      return ranges.some(
-        (range) =>
-          (slotStart.isAfter(range.start) || slotStart.isSame(range.start)) &&
-          (slotEnd.isBefore(range.end) || slotEnd.isSame(range.end))
-      );
+      return slotsToFilter.filter((slot) => coversInterval(restrictionRanges!, slot.time, slotLength));
     };
     const hasValidResolvedInterval = ({
       slotTime,
