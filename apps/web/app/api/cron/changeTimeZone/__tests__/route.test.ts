@@ -78,33 +78,68 @@ describe("/api/cron/changeTimeZone", () => {
       expect(await prismock.travelSchedule.count()).toBe(0);
     });
 
-    test("should wait until the host's trip with an end date is over", async () => {
-      await createHostWithTrip("America/New_York", {
-        startDate: new Date("2026-01-10T00:00:00Z"),
-        endDate: new Date("2026-01-15T00:00:00Z"),
-        timeZone: "America/New_York",
-        prevTimeZone: HOME_TIME_ZONE,
-      });
-      const startDate = new Date("2026-01-14T20:30:00-05:00");
-      await prismock.travelSchedule.create({
-        data: { id: 2, userId: 1, timeZone: TRIP_TIME_ZONE, startDate },
-      });
+    test("should apply the trip when it was added in the last hour of its first day", async () => {
+      vi.setSystemTime("2026-01-16T00:00:05Z");
+      await createHostWithTrip(HOME_TIME_ZONE, { startDate: new Date("2026-01-15T00:00:00Z") });
 
-      for (const hour of ["02", "03", "04"]) {
-        vi.setSystemTime(`2026-01-15T${hour}:00:00Z`);
-        expect(await runCron()).toEqual({ timeZonesChanged: 0 });
-      }
-
-      await expectHostTimeZone("America/New_York");
-      expect(await prismock.travelSchedule.count()).toBe(2);
-
-      for (const hour of ["05", "06"]) {
-        vi.setSystemTime(`2026-01-15T${hour}:00:00Z`);
-        await runCron();
-      }
+      expect(await runCron()).toEqual({ timeZonesChanged: 1 });
 
       await expectHostTimeZone(TRIP_TIME_ZONE);
       expect(await prismock.travelSchedule.count()).toBe(0);
+    });
+
+    test("should apply the later trip when two trips start in the same run", async () => {
+      await createHostWithTrip(HOME_TIME_ZONE, { startDate: new Date("2026-01-15T11:30:00Z") });
+      await prismock.travelSchedule.create({
+        data: { id: 2, userId: 1, timeZone: "America/New_York", startDate: new Date("2026-01-15T11:00:00Z") },
+      });
+
+      await runCron();
+
+      await expectHostTimeZone(TRIP_TIME_ZONE);
+      expect(await prismock.travelSchedule.count()).toBe(0);
+    });
+
+    describe("Host with another trip that has an end date", () => {
+      const trip = { userId: 1, timeZone: "America/New_York", startDate: new Date("2026-01-15T00:00:00Z") };
+
+      beforeEach(async () => {
+        await createHostWithTrip(HOME_TIME_ZONE, { startDate: new Date("2026-01-15T11:30:00Z") });
+      });
+
+      test.each([
+        ["before", "2026-01-15T11:00:00Z"],
+        ["in the same run", "2026-01-15T12:00:00Z"],
+      ])("should apply the timezone after the other trip when that one starts %s", async (_, firstRun) => {
+        await prismock.travelSchedule.create({
+          data: { ...trip, id: 2, endDate: new Date("2026-01-20T00:00:00Z") },
+        });
+
+        vi.setSystemTime(firstRun);
+        await runCron();
+        vi.setSystemTime("2026-01-15T12:00:00Z");
+        await runCron();
+
+        await expectHostTimeZone("America/New_York");
+
+        vi.setSystemTime("2026-01-20T05:00:00Z");
+        await runCron();
+
+        await expectHostTimeZone(TRIP_TIME_ZONE);
+        expect(await prismock.travelSchedule.count()).toBe(0);
+      });
+
+      test("should apply the timezone when the other trip ends in the same run", async () => {
+        await prismock.user.update({ where: { id: 1 }, data: { timeZone: trip.timeZone } });
+        await prismock.travelSchedule.create({
+          data: { ...trip, id: 2, endDate: new Date("2026-01-15T06:30:00Z"), prevTimeZone: HOME_TIME_ZONE },
+        });
+
+        await runCron();
+
+        await expectHostTimeZone(TRIP_TIME_ZONE);
+        expect(await prismock.travelSchedule.count()).toBe(0);
+      });
     });
 
     test("should apply every host's trip when one of them has no schedule", async () => {

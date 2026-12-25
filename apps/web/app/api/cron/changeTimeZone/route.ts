@@ -106,7 +106,7 @@ async function postHandler(request: NextRequest) {
       OR: [
         {
           startDate: {
-            gte: dayjs.utc().subtract(1, "day").toDate(),
+            gte: dayjs.utc().subtract(2, "day").toDate(),
             lte: dayjs.utc().add(1, "day").toDate(),
           },
         },
@@ -117,8 +117,8 @@ async function postHandler(request: NextRequest) {
           },
         },
       ],
-      NOT: { endDate: null, user: { travelSchedules: { some: { prevTimeZone: { not: null } } } } },
     },
+    orderBy: [{ endDate: { sort: "asc", nulls: "last" } }, { startDate: "asc" }],
     select: travelScheduleSelect,
   });
 
@@ -137,11 +137,19 @@ async function postHandler(request: NextRequest) {
     const hasEnded = !!travelSchedule.endDate && !dayjs.utc().isBefore(endDateUTC);
     if (!dayjs.utc().isBefore(startDateUTC) && !hasEnded && !travelSchedule.prevTimeZone) {
       // if travel schedule has started and prevTimeZone is not yet set, we need to change time zone
-      await setNewTimeZone(travelSchedule.timeZone, travelSchedule.user);
-
       if (!travelSchedule.endDate) {
+        const { count: activeTrips } = await prisma.travelSchedule.updateMany({
+          where: {
+            userId: travelSchedule.user.id,
+            prevTimeZone: { not: null },
+            id: { notIn: travelScheduleIdsToDelete },
+          },
+          data: { prevTimeZone: travelSchedule.timeZone },
+        });
+        if (activeTrips === 0) await setNewTimeZone(travelSchedule.timeZone, travelSchedule.user);
         travelScheduleIdsToDelete.push(travelSchedule.id);
       } else {
+        await setNewTimeZone(travelSchedule.timeZone, travelSchedule.user);
         await prisma.travelSchedule.update({
           where: {
             id: travelSchedule.id,
