@@ -129,11 +129,8 @@ async function postHandler(request: NextRequest) {
     const startDateUTC = dayjs(travelSchedule.startDate).subtract(offset, "minute");
     // 23:59 of user's time zone in utc time
     const endDateUTC = dayjs(travelSchedule.endDate).subtract(offset, "minute");
-    if (
-      !dayjs.utc().isBefore(startDateUTC) &&
-      dayjs.utc().isBefore(endDateUTC) &&
-      !travelSchedule.prevTimeZone
-    ) {
+    const hasEnded = !!travelSchedule.endDate && !dayjs.utc().isBefore(endDateUTC);
+    if (!dayjs.utc().isBefore(startDateUTC) && !hasEnded && !travelSchedule.prevTimeZone) {
       // if travel schedule has started and prevTimeZone is not yet set, we need to change time zone
       await setNewTimeZone(travelSchedule.timeZone, travelSchedule.user);
 
@@ -150,7 +147,7 @@ async function postHandler(request: NextRequest) {
         });
       }
     }
-    if (!dayjs.utc().isBefore(endDateUTC)) {
+    if (hasEnded) {
       if (travelSchedule.prevTimeZone) {
         // travel schedule ended, change back to original timezone
         await setNewTimeZone(travelSchedule.prevTimeZone, travelSchedule.user);
