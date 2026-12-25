@@ -38,7 +38,8 @@ export const Switch = (
     size = "base",
     ...primitiveProps
   } = props;
-  const id = useId();
+  const generatedId = useId();
+  const id = primitiveProps.id ?? generatedId;
   return (
     <Wrapper tooltip={props.tooltip}>
       <div
