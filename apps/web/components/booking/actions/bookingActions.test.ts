@@ -486,6 +486,24 @@ describe("Booking Actions", () => {
       expect(shouldShowPendingActions(context)).toBe(true);
     });
 
+    it("should still show confirm/reject for legacy pending bookings after seats were enabled", () => {
+      const base = createMockContext();
+      const context = createMockContext({
+        isPending: true,
+        isUpcoming: true,
+        isCancelled: false,
+        booking: {
+          ...base.booking,
+          seatsReferences: [],
+          eventType: {
+            ...base.booking.eventType,
+            seatsPerTimeSlot: 5,
+          } as typeof base.booking.eventType,
+        },
+      });
+      expect(shouldShowPendingActions(context)).toBe(true);
+    });
+
     it("should return false for cancelled bookings", () => {
       const context = createMockContext({ isPending: true, isUpcoming: true, isCancelled: true });
       expect(shouldShowPendingActions(context)).toBe(false);

@@ -213,7 +213,11 @@ export class BookingsRepository_2024_08_13 {
         recurringEventId: uid,
       },
       include: {
-        attendees: true,
+        attendees: {
+          include: {
+            bookingSeat: true,
+          },
+        },
         user: true,
         eventType: true,
       },

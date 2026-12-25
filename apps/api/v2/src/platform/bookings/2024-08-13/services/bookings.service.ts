@@ -58,6 +58,29 @@ import { KyselyReadService } from "@/modules/kysely/kysely-read.service";
 import { OAuthClientRepository } from "@/modules/oauth-clients/oauth-client.repository";
 import { OAuthClientUsersService } from "@/modules/oauth-clients/services/oauth-clients-users.service";
 import { PrismaReadService } from "@/modules/prisma/prisma-read.service";
+
+/**
+ * Event types can gain seats after bookings already exist.
+ * Legacy bookings without BookingSeat rows must keep the regular booking output
+ * so hosts can still confirm them (API + companion apps).
+ */
+function bookingHasSeatRecords(booking: {
+  seatsReferences?: { length: number } | null;
+  attendees?: { bookingSeat?: unknown | null }[];
+}): boolean {
+  if ((booking.seatsReferences?.length ?? 0) > 0) return true;
+  return !!booking.attendees?.some((attendee) => !!attendee.bookingSeat);
+}
+
+function isSeatedBookingOutput(
+  seatsPerTimeSlot: number | null | undefined,
+  booking: {
+    seatsReferences?: { length: number } | null;
+    attendees?: { bookingSeat?: unknown | null }[];
+  }
+): boolean {
+  return !!seatsPerTimeSlot && bookingHasSeatRecords(booking);
+}
 import { TeamsEventTypesRepository } from "@/modules/teams/event-types/teams-event-types.repository";
 import { TeamsRepository } from "@/modules/teams/teams/teams.repository";
 import { UsersService } from "@/modules/users/services/users.service";
@@ -560,7 +583,7 @@ export class BookingsService_2024_08_13 {
 
     if (booking) {
       const isRecurring = !!booking.recurringEventId;
-      const isSeated = !!booking.eventType?.seatsPerTimeSlot;
+      const isSeated = isSeatedBookingOutput(booking.eventType?.seatsPerTimeSlot, booking);
 
       if (isRecurring && !isSeated) {
         return this.outputService.getOutputRecurringBooking(booking);
@@ -581,7 +604,10 @@ export class BookingsService_2024_08_13 {
       throw new NotFoundException(`Booking with uid=${uid} was not found in the database`);
     }
     const ids = recurringBooking.map((booking) => booking.id);
-    const isRecurringSeated = !!recurringBooking[0].eventType?.seatsPerTimeSlot;
+    const isRecurringSeated = isSeatedBookingOutput(
+      recurringBooking[0].eventType?.seatsPerTimeSlot,
+      recurringBooking[0]
+    );
     if (isRecurringSeated) {
       const showAttendees =
         userIsEventTypeAdminOrOwner || !!recurringBooking[0].eventType?.seatsShowAttendees;
@@ -691,7 +717,7 @@ export class BookingsService_2024_08_13 {
       };
 
       const isRecurring = !!formatted.recurringEventId;
-      const isSeated = !!formatted.eventType?.seatsPerTimeSlot;
+      const isSeated = isSeatedBookingOutput(formatted.eventType?.seatsPerTimeSlot, formatted);
       if (isRecurring && !isSeated) {
         formattedBookings.push(this.outputService.getOutputRecurringBooking(formatted));
       } else if (isRecurring && isSeated) {
@@ -791,7 +817,7 @@ export class BookingsService_2024_08_13 {
           ? await this.eventTypeAccessService.userIsEventTypeAdminOrOwner(authUser, databaseBooking.eventType)
           : false;
       const isRecurring = !!databaseBooking.recurringEventId;
-      const isSeated = !!databaseBooking.eventType?.seatsPerTimeSlot;
+      const isSeated = isSeatedBookingOutput(databaseBooking.eventType?.seatsPerTimeSlot, databaseBooking);
       const isPlatformManagedUserBooking = !!(booking.userId && booking.user?.isPlatformManaged);
 
       if (isRecurring && !isSeated) {
