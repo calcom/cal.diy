@@ -1185,3 +1185,40 @@ describe("Tests 40-minute duration slot generation", () => {
     expect(slots).toHaveLength(4);
   });
 });
+
+describe("Slot start lower bounds", () => {
+  it.each([
+    {
+      now: "2021-06-20T12:00:01Z",
+      start: "2021-06-20T12:00:00Z",
+      notice: 15,
+      expected: "2021-06-20T12:30:00.000Z",
+    },
+    {
+      now: "2021-06-20T12:00:00Z",
+      start: "2021-06-20T12:15:00.001Z",
+      notice: 0,
+      expected: "2021-06-20T12:30:00.000Z",
+    },
+    {
+      now: "2021-06-20T12:00:00Z",
+      start: "2021-06-20T12:15:00Z",
+      notice: 15,
+      expected: "2021-06-20T12:15:00.000Z",
+    },
+  ])("does not offer a slot before the lower bound ($start, $now)", ({ now, start, notice, expected }) => {
+    vi.setSystemTime(new Date(now));
+    try {
+      const slots = getSlots({
+        inviteeDate: dayjs.utc(now),
+        frequency: 15,
+        minimumBookingNotice: notice,
+        eventLength: 15,
+        dateRanges: [{ start: dayjs.utc(start), end: dayjs.utc("2021-06-20T13:00:00Z") }],
+      });
+      expect(slots[0]?.time.toISOString()).toBe(expected);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
