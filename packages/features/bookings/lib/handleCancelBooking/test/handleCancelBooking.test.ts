@@ -14,6 +14,7 @@ import {
   expectBookingCancelledWebhookToHaveBeenFired,
 } from "@calcom/testing/lib/bookingScenario/expects";
 import { setupAndTeardown } from "@calcom/testing/lib/bookingScenario/setupAndTeardown";
+import prismaMock from "@calcom/testing/lib/__mocks__/prisma";
 
 import { describe, expect, vi } from "vitest";
 
@@ -1234,6 +1235,257 @@ describe("Cancel Booking", () => {
     expect(result.success).toBe(true);
     expect(result.onlyRemovedAttendee).toBe(false);
     expect(result.bookingId).toBe(idOfBookingToBeCancelled);
+  });
+
+  describe("Cancelling all remaining bookings of a recurring series whose first occurrence has ended", () => {
+    const recurringEventId = "recurring-event-first-passed";
+    const firstOccurrenceUid = "recurring-first-passed-1";
+    const firstOccurrenceId = 7080;
+    const seriesWebhookUrl = "http://series-webhook.example.com";
+
+    async function setupSeries({
+      dateIncrements,
+    }: {
+      dateIncrements: number[];
+    }): Promise<{ booker: ReturnType<typeof getBooker> }> {
+      const booker = getBooker({
+        email: "booker@example.com",
+        name: "Booker",
+      });
+
+      const organizer = getOrganizer({
+        name: "Organizer",
+        email: "organizer@example.com",
+        id: 101,
+        schedules: [TestData.schedules.IstWorkHours],
+      });
+
+      await createBookingScenario(
+        getScenarioData({
+          webhooks: [
+            {
+              userId: organizer.id,
+              eventTriggers: ["BOOKING_CANCELLED"],
+              subscriberUrl: seriesWebhookUrl,
+              active: true,
+              eventTypeId: 1,
+              appId: null,
+            },
+          ],
+          eventTypes: [
+            {
+              id: 1,
+              slotInterval: 30,
+              length: 30,
+              recurringEvent: {
+                freq: 2,
+                count: dateIncrements.length,
+                interval: 1,
+              },
+              users: [
+                {
+                  id: 101,
+                },
+              ],
+            },
+          ],
+          bookings: dateIncrements.map((dateIncrement, index) => {
+            const { dateString } = getDate({ dateIncrement });
+            return {
+              id: firstOccurrenceId + index,
+              uid: index === 0 ? firstOccurrenceUid : `recurring-first-passed-${index + 1}`,
+              recurringEventId,
+              attendees: [
+                {
+                  email: booker.email,
+                },
+              ],
+              eventTypeId: 1,
+              userId: 101,
+              responses: {
+                email: booker.email,
+                name: booker.name,
+                location: { optionValue: "", value: BookingLocations.CalVideo },
+              },
+              status: BookingStatus.ACCEPTED,
+              startTime: `${dateString}T05:00:00.000Z`,
+              endTime: `${dateString}T05:30:00.000Z`,
+              references: [
+                {
+                  type: "daily_video",
+                  uid: `daily-ref-${index + 1}`,
+                  meetingId: `daily-meeting-${index + 1}`,
+                  meetingUrl: `https://daily.co/meeting-${index + 1}`,
+                  credentialId: null,
+                  deleted: null,
+                },
+              ],
+            };
+          }),
+          organizer,
+          apps: [TestData.apps["daily-video"]],
+        })
+      );
+
+      return { booker };
+    }
+
+    test("Should cancel the occurrences that have not started yet and keep the past one", async () => {
+      const handleCancelBooking = (await import("@calcom/features/bookings/lib/handleCancelBooking")).default;
+      const { booker } = await setupSeries({ dateIncrements: [-1, 6, 13] });
+
+      const result = await handleCancelBooking({
+        bookingData: {
+          id: firstOccurrenceId,
+          uid: firstOccurrenceUid,
+          cancelledBy: booker.email,
+          cancellationReason: "No longer needed",
+          allRemainingBookings: true,
+        },
+      });
+
+      expect(result.success).toBe(true);
+
+      const seriesBookings = await prismaMock.booking.findMany({
+        where: { recurringEventId },
+        orderBy: { startTime: "asc" },
+        select: { uid: true, status: true },
+      });
+
+      expect(seriesBookings).toEqual([
+        { uid: firstOccurrenceUid, status: BookingStatus.ACCEPTED },
+        { uid: "recurring-first-passed-2", status: BookingStatus.CANCELLED },
+        { uid: "recurring-first-passed-3", status: BookingStatus.CANCELLED },
+      ]);
+    });
+
+    test("Should describe the first cancelled occurrence, not the ended one, in the webhook and result", async () => {
+      const handleCancelBooking = (await import("@calcom/features/bookings/lib/handleCancelBooking")).default;
+      const { booker } = await setupSeries({ dateIncrements: [-1, 6, 13] });
+      const { dateString: secondOccurrenceDate } = getDate({ dateIncrement: 6 });
+
+      const result = await handleCancelBooking({
+        bookingData: {
+          id: firstOccurrenceId,
+          uid: firstOccurrenceUid,
+          cancelledBy: booker.email,
+          cancellationReason: "No longer needed",
+          allRemainingBookings: true,
+        },
+      });
+
+      expect(result.bookingUid).toBe("recurring-first-passed-2");
+
+      const organizer = await prismaMock.user.findUniqueOrThrow({ where: { id: 101 } });
+      expectBookingCancelledWebhookToHaveBeenFired({
+        booker,
+        organizer: {
+          email: organizer.email,
+          name: organizer.name ?? "",
+          username: organizer.username ?? undefined,
+        },
+        location: BookingLocations.CalVideo,
+        subscriberUrl: seriesWebhookUrl,
+        payload: {
+          uid: "recurring-first-passed-2",
+          bookingId: firstOccurrenceId + 1,
+          startTime: `${secondOccurrenceDate}T05:00:00+00:00`,
+          status: "CANCELLED",
+        },
+      });
+
+      const references = await prismaMock.bookingReference.findMany({
+        where: { bookingId: { in: [firstOccurrenceId, firstOccurrenceId + 1] } },
+        select: { bookingId: true, deleted: true },
+      });
+      const deletedFlagsOf = (bookingId: number): (boolean | null)[] =>
+        Array.from(
+          new Set(
+            references
+              .filter((reference) => reference.bookingId === bookingId)
+              .map((reference) => reference.deleted)
+          )
+        );
+      // The ended occurrence keeps its references (e.g. for a recording that is still being processed).
+      expect(deletedFlagsOf(firstOccurrenceId)).toEqual([null]);
+      expect(deletedFlagsOf(firstOccurrenceId + 1)).toEqual([true]);
+    });
+
+    test("Should still cancel the selected occurrence if it starts while the request is being handled", async () => {
+      const handleCancelBooking = (await import("@calcom/features/bookings/lib/handleCancelBooking")).default;
+      const { BookingRepository } = await import("@calcom/features/bookings/repositories/BookingRepository");
+      const { booker } = await setupSeries({ dateIncrements: [-1, 6, 13] });
+      const { dateString: secondOccurrenceDate } = getDate({ dateIncrement: 6 });
+
+      const findFirstActive = BookingRepository.prototype.findFirstActiveByRecurringEventIdStartingFrom;
+      const lookupSpy = vi
+        .spyOn(BookingRepository.prototype, "findFirstActiveByRecurringEventIdStartingFrom")
+        .mockImplementation(async function (this: InstanceType<typeof BookingRepository>, args) {
+          const occurrence = await findFirstActive.call(this, args);
+          // Occurrence 2 starts right after it was selected and before the bulk update runs.
+          vi.setSystemTime(new Date(`${secondOccurrenceDate}T05:00:01.000Z`));
+          return occurrence;
+        });
+
+      try {
+        await handleCancelBooking({
+          bookingData: {
+            id: firstOccurrenceId,
+            uid: firstOccurrenceUid,
+            cancelledBy: booker.email,
+            cancellationReason: "No longer needed",
+            allRemainingBookings: true,
+          },
+        });
+      } finally {
+        lookupSpy.mockRestore();
+        vi.useRealTimers();
+      }
+
+      const seriesBookings = await prismaMock.booking.findMany({
+        where: { recurringEventId },
+        orderBy: { startTime: "asc" },
+        select: { uid: true, status: true },
+      });
+      expect(seriesBookings).toEqual([
+        { uid: firstOccurrenceUid, status: BookingStatus.ACCEPTED },
+        { uid: "recurring-first-passed-2", status: BookingStatus.CANCELLED },
+        { uid: "recurring-first-passed-3", status: BookingStatus.CANCELLED },
+      ]);
+    });
+
+    test("Should still block the request when every occurrence has ended", async () => {
+      const handleCancelBooking = (await import("@calcom/features/bookings/lib/handleCancelBooking")).default;
+      const { booker } = await setupSeries({ dateIncrements: [-15, -8, -1] });
+
+      await expect(
+        handleCancelBooking({
+          bookingData: {
+            id: firstOccurrenceId,
+            uid: firstOccurrenceUid,
+            cancelledBy: booker.email,
+            cancellationReason: "No longer needed",
+            allRemainingBookings: true,
+          },
+        })
+      ).rejects.toThrow("Cannot cancel a booking that has already ended");
+    });
+
+    test("Should still block cancelling only the ended occurrence", async () => {
+      const handleCancelBooking = (await import("@calcom/features/bookings/lib/handleCancelBooking")).default;
+      const { booker } = await setupSeries({ dateIncrements: [-1, 6, 13] });
+
+      await expect(
+        handleCancelBooking({
+          bookingData: {
+            id: firstOccurrenceId,
+            uid: firstOccurrenceUid,
+            cancelledBy: booker.email,
+            cancellationReason: "No longer needed",
+          },
+        })
+      ).rejects.toThrow("Cannot cancel a booking that has already ended");
+    });
   });
 
   test("Should cancel subsequent bookings when cancelSubsequentBookings is true", async () => {
