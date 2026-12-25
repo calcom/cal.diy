@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="232" height="44" viewBox="0 0 232 44" role="img" aria-labelledby="title">
+  <title id="title">Deploy on Weeny Cloud</title>
+  <rect width="232" height="44" rx="4" fill="#34d399"/>
+  <g fill="none" stroke="#052e24" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6">
+    <path d="m23 13-7 11h7l-1 7 8-11h-7l1-7z"/>
+    <path d="M202 22h13m-5-5 5 5-5 5"/>
+  </g>
+  <text x="40" y="27" font-family="system-ui, sans-serif" font-weight="650" font-size="14" fill="#052e24">Deploy on Weeny Cloud</text>
+</svg>
