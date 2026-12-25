@@ -28,4 +28,4 @@ The `lazyImport` parameter in `getExportedObject()` determines whether to use dy
 
 ## Calendar Cache Features
 
-The calendar cache system follows specific patterns in `packages/features/calendar-cache-sql`. When implementing provider-specific calendar cache services (like for Outlook/Office365), the provider-specific code should be placed in the corresponding provider directory (e.g., `packages/app-store/office365calendar`).
+The calendar cache and sync system lives in `packages/features/calendar-subscription`. The cache code is in `lib/cache/`, and each provider has an adapter in `adapters/` (e.g., `Office365CalendarSubscription.adapter.ts`). See the README in that directory.

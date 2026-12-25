@@ -26,9 +26,8 @@ tags: reference, navigation, file-locations
 
 ## Features
 
-- Workflow constants: `packages/features/ee/workflows/lib/constants.ts`
 - Round-robin/host prioritization: `packages/features/bookings/lib/getLuckyUser.ts`
-- Calendar cache: `packages/features/calendar-cache-sql`
+- Calendar cache and sync: `packages/features/calendar-subscription`
 - DataTable guide: `packages/features/data-table/GUIDE.md`
 
 ## Translations
