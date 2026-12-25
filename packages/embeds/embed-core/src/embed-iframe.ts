@@ -567,16 +567,49 @@ function main() {
     }
   });
 
+  let clickGesture: { pointerId: number; start: Node; end: Node | null } | null = null;
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      clickGesture =
+        e.isPrimary && e.button === 0 && e.target instanceof Node
+          ? { pointerId: e.pointerId, start: e.target, end: null }
+          : null;
+    },
+    true
+  );
+  document.addEventListener(
+    "pointerup",
+    (e) => {
+      if (clickGesture?.pointerId === e.pointerId) {
+        // Touch implicitly captures the pointer, so its event target may not be where it was released.
+        clickGesture.end = document.elementFromPoint(e.clientX, e.clientY);
+      }
+    },
+    true
+  );
+  document.addEventListener(
+    "pointercancel",
+    (e) => {
+      if (clickGesture?.pointerId === e.pointerId) {
+        clickGesture = null;
+      }
+    },
+    true
+  );
   document.addEventListener("click", (e) => {
-    if (!e.target || !(e.target instanceof Node)) {
+    const gesture = clickGesture;
+    clickGesture = null;
+    if (e.detail === 0 || !gesture?.end || !(e.target instanceof Node)) {
       return;
     }
     const mainElement =
       document.getElementsByClassName("main")[0] ||
       document.getElementsByTagName("main")[0] ||
       document.documentElement;
-    if (e.target.contains(mainElement)) {
-      // Because the iframe can take the entire width but the actual content could still be smaller and everything beyond that would be considered backdrop
+    const isBackdrop = (target: Node) => target !== mainElement && target.contains(mainElement);
+    // A portal opening between press and release can retarget the click to an ancestor like body.
+    if (isBackdrop(gesture.start) && isBackdrop(gesture.end) && isBackdrop(e.target)) {
       sdkActionManager?.fire("__closeIframe", {});
     }
   });
