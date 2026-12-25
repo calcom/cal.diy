@@ -15,9 +15,11 @@ const queryNumberArray = z
   .string()
   .or(z.number())
   .or(z.array(z.number()))
+  .or(z.array(z.string()))
   .transform((a) => {
     if (typeof a === "string") return a.split(",").map((a) => Number(a));
-    if (Array.isArray(a)) return a;
+    // Repeated query params (e.g. ?teamIds=1&teamIds=2) arrive as an array of strings
+    if (Array.isArray(a)) return a.flatMap((value) => String(value).split(",").map(Number));
     return [a];
   });
 
