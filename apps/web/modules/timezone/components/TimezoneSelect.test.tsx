@@ -171,6 +171,23 @@ describe("Test TimezoneSelect", () => {
 
       expect(onChangeMock).toBeCalled();
     });
+
+    test("Should offer UTC when searching for it and select it as UTC", async () => {
+      renderSelect({ value: timezoneMockValues[0], onChange: onChangeMock });
+      const element = screen.getByLabelText("Test");
+      element.focus();
+      fireEvent.change(element, { target: { value: "UTC" } });
+
+      fireEvent.click(await screen.findByText("UTC GMT +0:00"));
+
+      expect(onChangeMock).toHaveBeenCalledWith(expect.objectContaining({ value: "UTC" }));
+    });
+
+    test("Should show UTC as the selected value", () => {
+      renderSelect({ value: "UTC" });
+
+      expect(screen.getByText("UTC")).toBeInTheDocument();
+    });
   });
 
   describe("Test TimezoneSelect with isPending = true", () => {

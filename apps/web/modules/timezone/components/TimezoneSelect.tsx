@@ -27,6 +27,8 @@ const SELECT_SEARCH_DATA: Timezones = [
   { label: "South Africa Standard Time", timezone: "Africa/Johannesburg" },
   { label: "Brazil Time", timezone: "America/Sao_Paulo" },
   { label: "Hawaii-Aleutian Standard Time", timezone: "Pacific/Honolulu" },
+  // UTC has no city in the city-timezones dataset, so it would otherwise be missing entirely.
+  { label: "UTC", timezone: "UTC" },
 ];
 
 export type TimezoneSelectProps = SelectProps & {
