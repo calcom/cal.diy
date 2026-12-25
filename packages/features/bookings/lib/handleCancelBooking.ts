@@ -375,6 +375,7 @@ async function handler(input: CancelBookingInput, dependencies?: Dependencies) {
         status: BookingStatus.CANCELLED,
         cancellationReason: cancellationReason,
         cancelledBy: cancelledBy,
+        oneTimePassword: null,
       },
     });
     const allUpdatedBookings = await bookingRepository.findManyIncludeReferences({
@@ -399,6 +400,7 @@ async function handler(input: CancelBookingInput, dependencies?: Dependencies) {
         status: BookingStatus.CANCELLED,
         cancellationReason: cancellationReason,
         cancelledBy: cancelledBy,
+        oneTimePassword: null,
         // Assume that canceling the booking is the last action
         iCalSequence: evt.iCalSequence || 100,
       },

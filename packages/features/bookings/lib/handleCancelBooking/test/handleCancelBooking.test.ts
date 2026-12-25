@@ -18,6 +18,7 @@ import { setupAndTeardown } from "@calcom/testing/lib/bookingScenario/setupAndTe
 import { describe, expect, vi } from "vitest";
 
 import { processPaymentRefund } from "@calcom/features/bookings/lib/payment/processPaymentRefund";
+import prismock from "@calcom/testing/lib/__mocks__/prisma";
 import { BookingStatus } from "@calcom/prisma/enums";
 import { test } from "@calcom/testing/lib/fixtures/fixtures";
 
@@ -142,6 +143,56 @@ describe("Cancel Booking", () => {
         },
       },
     });
+  });
+
+  test("Should invalidate the accept/reject email token of a pending booking", async () => {
+    const handleCancelBooking = (await import("@calcom/features/bookings/lib/handleCancelBooking")).default;
+
+    const booker = getBooker({ email: "booker@example.com", name: "Booker" });
+    const organizer = getOrganizer({
+      name: "Organizer",
+      email: "organizer@example.com",
+      id: 101,
+      schedules: [TestData.schedules.IstWorkHours],
+    });
+
+    const uid = "pending-with-token-uid";
+    const id = 1030;
+    const { dateString: plus1DateString } = getDate({ dateIncrement: 1 });
+
+    await createBookingScenario(
+      getScenarioData({
+        eventTypes: [{ id: 1, slotInterval: 30, length: 30, requiresConfirmation: true, users: [{ id: 101 }] }],
+        bookings: [
+          {
+            id,
+            uid,
+            attendees: [{ email: booker.email, timeZone: "Asia/Kolkata" }],
+            eventTypeId: 1,
+            userId: 101,
+            responses: { email: booker.email, name: booker.name },
+            status: BookingStatus.PENDING,
+            oneTimePassword: "request-email-token",
+            startTime: `${plus1DateString}T05:00:00.000Z`,
+            endTime: `${plus1DateString}T05:30:00.000Z`,
+          },
+        ],
+        organizer,
+      })
+    );
+
+    await handleCancelBooking({
+      bookingData: { id, uid, cancelledBy: booker.email, cancellationReason: "Can no longer make it" },
+    });
+
+    const cancelled = await prismock.booking.findUnique({
+      where: { id },
+      select: { status: true, oneTimePassword: true },
+    });
+    expect(cancelled?.status).toBe(BookingStatus.CANCELLED);
+    // Prismock fills `@default(uuid())` when an update writes null (Postgres stores NULL), so assert the
+    // emailed token no longer matches rather than asserting null.
+    expect(cancelled?.oneTimePassword).not.toBe("request-email-token");
   });
 
   test("Should throw when cancelling a non-existing booking", async () => {
