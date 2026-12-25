@@ -920,6 +920,8 @@
   "duration": "Duration",
   "available_durations": "Available durations",
   "default_duration": "Default duration",
+  "scroll_durations_left": "Scroll durations left",
+  "scroll_durations_right": "Scroll durations right",
   "default_duration_no_options": "Please choose available durations first",
   "hide_duration_selector_in_booking_page": "Hide duration selector",
   "multiple_duration_mins": "{{count}} $t(minute_timeUnit)",
