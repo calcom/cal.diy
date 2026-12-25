@@ -1,7 +1,6 @@
 import dayjs from "@calcom/dayjs";
-
 import type { QuickAvailabilityCheck } from "../types";
-import { isSlotEquivalent, isValidISOFormat } from "./isSlotEquivalent";
+import { isSlotEquivalent, parseSlotTime } from "./isSlotEquivalent";
 
 type Maybe<T> = T | undefined;
 
@@ -41,10 +40,10 @@ function _isSlotPresentInSchedule({
   slotToCheckInIso: SlotInIsoFormat;
 }) {
   // Check if the slot is present under the date, previous date and next date
-  // Timezones can't be more than 1 day apart, so we can safely assume that previous and next day covers all the dates where a time slot can be present
+  // The booker's local date is at most one day away from the UTC date.
   // We don't want to look up for a slot over all the dates in the schedule data unnecessarily for performance reasons
-  const dateBefore = dayjs(dateInGMT).subtract(1, "day").format("YYYY-MM-DD");
-  const dateAfter = dayjs(dateInGMT).add(1, "day").format("YYYY-MM-DD");
+  const dateBefore = dayjs.utc(dateInGMT).subtract(1, "day").format("YYYY-MM-DD");
+  const dateAfter = dayjs.utc(dateInGMT).add(1, "day").format("YYYY-MM-DD");
 
   // No matter what timezone the booker is in, the slot has to be in one of these three dates
   const slotsInIsoForDate = scheduleData.slots[dateInGMT] as Maybe<SlotsInIso>;
@@ -91,14 +90,12 @@ export const isTimeSlotAvailable = ({
     return true;
   }
 
-  const dateInGMT = isValidISOFormat(slotToCheckInIso) ? slotToCheckInIso.split("T")[0] : null;
-  // If the date is not in ISO format, we could erroneously consider the slot unavailable, so be on the safe side and consider it available
-  // Though this could be a false positive, it's better to consider the slot available than unavailable
-  if (!dateInGMT) return true;
+  const selectedTime = parseSlotTime(slotToCheckInIso);
+  if (Number.isNaN(selectedTime)) return true;
 
   return _isSlotPresentInSchedule({
     scheduleData,
-    dateInGMT,
+    dateInGMT: dayjs.utc(selectedTime).format("YYYY-MM-DD"),
     slotToCheckInIso,
   });
 };
