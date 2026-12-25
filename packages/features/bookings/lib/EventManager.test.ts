@@ -683,9 +683,21 @@ describe("EventManager calendar references", () => {
     ]);
   });
 
-  it("saves no calendar when the event is created with another credential than the destination's", async () => {
+  it.each([
+    { integration: "google_calendar", type: "google_calendar", externalCalendarId: undefined },
+    { integration: "office365_calendar", type: "office365_calendar", externalCalendarId: "team-calendar" },
+    { integration: "office365_calendar", type: "exchange_calendar", externalCalendarId: undefined },
+  ])("saves where $type creates the event when the destination's credential is switched off", async ({
+    integration,
+    type,
+    externalCalendarId,
+  }) => {
+    eventManager = new EventManager({
+      credentials: [buildCalendarCredential({ id: 7, type })],
+      destinationCalendar: null,
+    });
     const destinationCalendar = {
-      ...buildDestinationCalendar({ id: 1, integration: "google_calendar", externalId: "team-calendar" }),
+      ...buildDestinationCalendar({ id: 1, integration, externalId: "team-calendar" }),
       delegationCredentialId: "switched-off",
     };
 
@@ -693,8 +705,6 @@ describe("EventManager calendar references", () => {
       buildCalendarEvent({ location: "Office A", destinationCalendar: [destinationCalendar] })
     );
 
-    expect(referencesToCreate).toMatchObject([
-      { uid: "event-id", externalCalendarId: undefined, credentialId: 7 },
-    ]);
+    expect(referencesToCreate).toMatchObject([{ uid: "event-id", externalCalendarId, credentialId: 7 }]);
   });
 });

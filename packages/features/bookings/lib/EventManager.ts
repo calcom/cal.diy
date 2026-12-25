@@ -954,7 +954,8 @@ export default class EventManager {
                 (cred) => !cred.type.endsWith("other_calendar") && !cred.delegatedToId
               );
               credential = firstNonDelegatedCalendarCredential;
-              externalId = undefined;
+              const createsInDestinationCalendar = credential?.type === "office365_calendar";
+              if (!createsInDestinationCalendar) externalId = undefined;
             }
           }
           if (credential) {
