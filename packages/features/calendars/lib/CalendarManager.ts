@@ -533,6 +533,8 @@ export const updateEvent = async (
     originalEvent: calEvent,
     calError,
     calWarnings,
+    externalId: externalCalendarId,
+    credentialId: credential.id,
   };
 };
 

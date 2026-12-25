@@ -362,6 +362,25 @@ class GoogleCalendarService implements Calendar {
     }
   }
 
+  private async findCalendarOfEvent(
+    calendar: calendar_v3.Calendar,
+    uid: string,
+    externalCalendarId?: string | null
+  ): Promise<string> {
+    if (!externalCalendarId) return "primary";
+
+    try {
+      const { data } = await calendar.events.get({ calendarId: "primary", eventId: uid });
+      const isGuestCopy = !data.organizer?.self;
+      return isGuestCopy ? externalCalendarId : "primary";
+    } catch (error) {
+      if ((error as GoogleCalError).code !== 404) {
+        this.log.warn("Failed to look for the event in the primary calendar", safeStringify(error));
+      }
+      return externalCalendarId;
+    }
+  }
+
   async updateEvent(uid: string, event: CalendarServiceEvent, externalCalendarId: string): Promise<any> {
     // Fetch custom reminder duration for this credential's destination calendar
     const customReminderMinutes = await this.getReminderDuration(this.credential.id);
@@ -397,7 +416,7 @@ class GoogleCalendarService implements Calendar {
 
     const calendar = await this.authedCalendar();
 
-    const selectedCalendar = externalCalendarId || "primary";
+    const selectedCalendar = await this.findCalendarOfEvent(calendar, uid, externalCalendarId);
 
     try {
       const evt = await calendar.events.update({
@@ -461,7 +480,7 @@ class GoogleCalendarService implements Calendar {
   async deleteEvent(uid: string, event: CalendarEvent, externalCalendarId?: string | null): Promise<void> {
     const calendar = await this.authedCalendar();
 
-    const selectedCalendar = externalCalendarId || "primary";
+    const selectedCalendar = await this.findCalendarOfEvent(calendar, uid, externalCalendarId);
 
     try {
       const event = await calendar.events.delete({

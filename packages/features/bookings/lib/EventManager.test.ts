@@ -25,9 +25,12 @@ vi.mock("@calcom/lib/i18n", () => ({
 }));
 
 import process from "node:process";
+import { getCalendar } from "@calcom/app-store/_utils/getCalendar";
 import { CredentialRepository } from "@calcom/features/credentials/repositories/CredentialRepository";
 import { symmetricDecrypt } from "@calcom/lib/crypto";
+import { buildCalendarEvent } from "@calcom/lib/test/builder";
 import type { DestinationCalendar } from "@calcom/prisma/client";
+import type { Calendar } from "@calcom/types/Calendar";
 import type { CredentialForCalendarService } from "@calcom/types/Credential";
 import EventManager from "./EventManager";
 
@@ -37,6 +40,10 @@ vi.mock("@calcom/prisma", () => ({
 
 vi.mock("@calcom/lib/crypto", () => ({
   symmetricDecrypt: vi.fn(),
+}));
+
+vi.mock("@calcom/app-store/_utils/getCalendar", () => ({
+  getCalendar: vi.fn(),
 }));
 
 vi.mock("@calcom/features/credentials/repositories/CredentialRepository", () => ({
@@ -628,5 +635,66 @@ describe("EventManager credential lookup methods", () => {
       expect(result).toMatchObject({ id: 22, type: "google_calendar" });
       expect(mockedCredentialRepository.findCredentialForCalendarServiceById).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("EventManager calendar references", () => {
+  const calendarEvent = { id: "event-id", type: "google_calendar", password: "", url: "" };
+  let eventManager: EventManager;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    const calendar: Calendar = {
+      createEvent: vi.fn().mockResolvedValue(calendarEvent),
+      updateEvent: vi.fn().mockResolvedValue(calendarEvent),
+      deleteEvent: vi.fn(),
+      getAvailability: vi.fn(),
+      listCalendars: vi.fn(),
+    };
+    vi.mocked(getCalendar).mockResolvedValue(calendar);
+    eventManager = new EventManager({
+      credentials: [buildCalendarCredential({ id: 7 })],
+      destinationCalendar: null,
+    });
+  });
+
+  it("keeps the calendar and credential when a reschedule changes the location", async () => {
+    prisma.booking.findUnique.mockResolvedValue({
+      id: 1,
+      userId: 1,
+      attendees: [],
+      location: "Office A",
+      endTime: new Date(),
+      references: [
+        { type: "google_calendar", uid: "event-id", externalCalendarId: "team-calendar", credentialId: 7 },
+      ],
+      destinationCalendar: null,
+      payment: [],
+      eventType: null,
+    } as never);
+
+    const { referencesToCreate } = await eventManager.reschedule(
+      buildCalendarEvent({ location: "Office B" }),
+      "booking-uid"
+    );
+
+    expect(referencesToCreate).toMatchObject([
+      { uid: "event-id", externalCalendarId: "team-calendar", credentialId: 7 },
+    ]);
+  });
+
+  it("saves no calendar when the event is created with another credential than the destination's", async () => {
+    const destinationCalendar = {
+      ...buildDestinationCalendar({ id: 1, integration: "google_calendar", externalId: "team-calendar" }),
+      delegationCredentialId: "switched-off",
+    };
+
+    const { referencesToCreate } = await eventManager.create(
+      buildCalendarEvent({ location: "Office A", destinationCalendar: [destinationCalendar] })
+    );
+
+    expect(referencesToCreate).toMatchObject([
+      { uid: "event-id", externalCalendarId: undefined, credentialId: 7 },
+    ]);
   });
 });
