@@ -54,11 +54,11 @@ test("check SSR and OG - User Event Type", async ({ page, users }) => {
 
   expect(canonicalLink).toEqual(`${WEBAPP_URL}/${user.username}/30-min`);
   // Verify that there is correct URL that would generate the awesome OG image
-  expect(ogImage).toContain(
-    "/_next/image?w=1200&q=100&url=%2Fapi%2Fsocial%2Fog%2Fimage%3Ftype%3Dmeeting%26title%3D30%2Bmin"
-  );
+  expect(ogImage).toContain("/api/social/og/image?type=meeting&title=30+min");
+  // /_next/image is not served (images.unoptimized), so og:image must not go through it
+  expect(ogImage).not.toContain("/_next/image");
   // Verify Organizer Name in the URL
-  expect(ogImage).toContain("meetingProfileName%3DTest%2BUser");
+  expect(ogImage).toContain("meetingProfileName=Test+User");
 });
 
 todo("check SSR and OG - Team Event Type");

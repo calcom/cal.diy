@@ -1,20 +1,61 @@
+import { WEBAPP_URL } from "@calcom/lib/constants";
+import {
+  App,
+  Generic,
+  getOGImageVersion,
+  Meeting,
+  OG_MEETING_LIMITS,
+  sanitizeSameOriginImageUrl,
+} from "@calcom/lib/OgImages";
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 import type { SatoriOptions } from "satori";
-import { z, ZodError } from "zod";
-
-import { Meeting, App, Generic, getOGImageVersion } from "@calcom/lib/OgImages";
-import { WEBAPP_URL } from "@calcom/lib/constants";
+import { ZodError, z } from "zod";
 
 export const runtime = "edge";
 
 const meetingSchema = z.object({
   imageType: z.literal("meeting"),
-  title: z.string(),
-  names: z.string().array(),
-  usernames: z.string().array(),
-  meetingProfileName: z.string(),
-  meetingImage: z.string().nullable().optional(),
+  title: z
+    .string()
+    .max(OG_MEETING_LIMITS.title * 10)
+    .transform((s) => s.slice(0, OG_MEETING_LIMITS.title)),
+  names: z
+    .string()
+    .max(OG_MEETING_LIMITS.name * 10)
+    .transform((s) => s.slice(0, OG_MEETING_LIMITS.name))
+    .array()
+    .max(OG_MEETING_LIMITS.maxUsers * 10)
+    .transform((a) => a.slice(0, OG_MEETING_LIMITS.maxUsers)),
+  usernames: z
+    .string()
+    .max(OG_MEETING_LIMITS.username * 10)
+    .transform((s) => s.slice(0, OG_MEETING_LIMITS.username))
+    .array()
+    .max(OG_MEETING_LIMITS.maxUsers * 10)
+    .transform((a) => a.slice(0, OG_MEETING_LIMITS.maxUsers)),
+  meetingProfileName: z
+    .string()
+    .max(OG_MEETING_LIMITS.meetingProfileName * 10)
+    .transform((s) => s.slice(0, OG_MEETING_LIMITS.meetingProfileName)),
+  meetingImage: z
+    .string()
+    .max(OG_MEETING_LIMITS.url * 10)
+    .nullable()
+    .optional(),
+  description: z
+    .string()
+    .max(OG_MEETING_LIMITS.description * 10)
+    .transform((s) => s.slice(0, OG_MEETING_LIMITS.description))
+    .nullable()
+    .optional(),
+  duration: z.coerce.number().int().positive().optional(),
+  url: z
+    .string()
+    .max(OG_MEETING_LIMITS.url * 10)
+    .transform((s) => s.slice(0, OG_MEETING_LIMITS.url))
+    .nullable()
+    .optional(),
 });
 
 const appSchema = z.object({
@@ -40,6 +81,7 @@ async function handler(req: NextRequest) {
       fetch(new URL("/fonts/cal.ttf", WEBAPP_URL)).then((res) => res.arrayBuffer()),
       fetch(new URL("/fonts/Inter-Regular.ttf", WEBAPP_URL)).then((res) => res.arrayBuffer()),
       fetch(new URL("/fonts/Inter-Medium.ttf", WEBAPP_URL)).then((res) => res.arrayBuffer()),
+      fetch(new URL("/fonts/Newsreader-Medium.ttf", WEBAPP_URL)).then((res) => res.arrayBuffer()),
     ]);
 
     const fonts: SatoriOptions["fonts"] = [];
@@ -57,6 +99,10 @@ async function handler(req: NextRequest) {
       fonts.push({ name: "cal", data: fontResults[0].value, weight: 600 });
     }
 
+    if (fontResults[3].status === "fulfilled") {
+      fonts.push({ name: "newsreader", data: fontResults[3].value, weight: 500 });
+    }
+
     const ogConfig = {
       width: 1200,
       height: 630,
@@ -66,23 +112,32 @@ async function handler(req: NextRequest) {
     switch (imageType) {
       case "meeting": {
         try {
-          const { names, usernames, title, meetingProfileName, meetingImage } = meetingSchema.parse({
-            names: searchParams.getAll("names"),
-            usernames: searchParams.getAll("usernames"),
-            title: searchParams.get("title"),
-            meetingProfileName: searchParams.get("meetingProfileName"),
-            meetingImage: searchParams.get("meetingImage"),
-            imageType,
-          });
+          const { names, usernames, title, meetingProfileName, meetingImage, description, duration, url } =
+            meetingSchema.parse({
+              names: searchParams.getAll("names"),
+              usernames: searchParams.getAll("usernames"),
+              title: searchParams.get("title"),
+              meetingProfileName: searchParams.get("meetingProfileName"),
+              meetingImage: searchParams.get("meetingImage"),
+              description: searchParams.get("description"),
+              duration: searchParams.get("duration") || undefined,
+              url: searchParams.get("url"),
+              imageType,
+            });
 
+          const safeMeetingImage = sanitizeSameOriginImageUrl(meetingImage);
           const etag = await getOGImageVersion("meeting");
           const img = new ImageResponse(
             <Meeting
               title={title}
-              profile={{ name: meetingProfileName, image: meetingImage }}
+              profile={{ name: meetingProfileName, image: safeMeetingImage }}
               users={names.map((name, index) => ({ name, username: usernames[index] }))}
+              description={description}
+              duration={duration}
+              url={url}
+              scale={2}
             />,
-            ogConfig
+            { ...ogConfig, width: 2400, height: 1260 }
           );
 
           return new Response(img.body, {
@@ -100,7 +155,7 @@ async function handler(req: NextRequest) {
               JSON.stringify({
                 error: "Invalid parameters for meeting image",
                 message:
-                  "Required parameters: title, meetingProfileName. Optional: names, usernames, meetingImage",
+                  "Required parameters: title, meetingProfileName. Optional: names, usernames, meetingImage, description, duration, url",
               }),
               {
                 status: 400,
