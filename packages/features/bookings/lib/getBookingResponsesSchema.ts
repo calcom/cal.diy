@@ -117,7 +117,8 @@ async function superRefineField({
     return `{${field.name}}${translatedMessage}`;
   };
 
-  if (isRequired && !isPartialSchema && !value) {
+  const isWhitespaceOnlyString = typeof value === "string" && value.trim() === "";
+  if (isRequired && !isPartialSchema && (!value || isWhitespaceOnlyString)) {
     zodCtx.addIssue({ code: z.ZodIssueCode.custom, message: m(`error_required_field`) });
     return;
   }

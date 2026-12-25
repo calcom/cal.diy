@@ -100,6 +100,43 @@ describe("getBookingResponsesSchema", () => {
     }
   });
 
+  test(`should error if required text field contains only whitespace`, async ({}) => {
+    const schema = getBookingResponsesSchema({
+      bookingFields: [
+        {
+          name: "name",
+          type: "name",
+          required: true,
+        },
+        {
+          name: "email",
+          type: "email",
+          required: true,
+        },
+        {
+          name: "testField",
+          type: "text",
+          required: true,
+        },
+      ] as z.infer<typeof eventTypeBookingFields> & z.BRAND<"HAS_SYSTEM_FIELDS">,
+      view: "ALL_VIEWS",
+    });
+    const parsedResponses = await schema.safeParseAsync({
+      email: "test@test.com",
+      name: "test",
+      testField: "   ",
+    });
+    expect(parsedResponses.success).toBe(false);
+    if (!parsedResponses.success) {
+      expect(parsedResponses.error.issues[0]).toEqual(
+        expect.objectContaining({
+          code: "custom",
+          message: `{testField}${CUSTOM_REQUIRED_FIELD_ERROR_MSG}`,
+        })
+      );
+    }
+  });
+
   describe("Field Type: name", () => {
     test(`'name' must be required`, async ({}) => {
       const schema = getBookingResponsesSchema({
