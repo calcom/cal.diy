@@ -1,0 +1,22 @@
+{
+  "/*": "Don't modify slug - If required, do it using cli edit command",
+  "name": "Cevanos",
+  "slug": "cevanos",
+  "type": "cevanos_automation",
+  "logo": "icon.svg",
+  "url": "https://www.cevanos.ai/dashboard/integrations",
+  "variant": "automation",
+  "categories": [
+    "automation"
+  ],
+  "publisher": "Cevanos by Cogninest AI",
+  "email": "integrations@cevanos.ai",
+  "description": "AI customer service agent that answers your customers and books meetings on your Cal.com availability.",
+  "isTemplate": false,
+  "__createdUsingCli": true,
+  "externalLink": {
+    "url": "https://www.cevanos.ai/dashboard/integrations",
+    "newTab": true
+  },
+  "__template": "link-as-an-app"
+}
