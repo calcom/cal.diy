@@ -128,7 +128,8 @@ async function saveBooking(
     }
   }
 
-  if (typeof paymentAppData.price === "number" && paymentAppData.price > 0) {
+  const requiresPayment = typeof paymentAppData.price === "number" && paymentAppData.price > 0;
+  if (requiresPayment) {
     await prisma.credential.findFirstOrThrow({
       where: {
         appId: paymentAppData.appId,
@@ -141,7 +142,7 @@ async function saveBooking(
   return prisma.$transaction(async (tx) => {
     if (originalBookingUpdateDataForCancellation) {
       const originalBooking = await tx.booking.update(originalBookingUpdateDataForCancellation);
-      if (await hasLiveReplacement(tx, originalBooking.uid)) {
+      if (await hasLiveReplacement(tx, originalBooking.uid, requiresPayment)) {
         throw new ErrorWithCode(
           ErrorCode.CancelledBookingsCannotBeRescheduled,
           ErrorCode.CancelledBookingsCannotBeRescheduled
@@ -155,15 +156,21 @@ async function saveBooking(
   });
 }
 
-async function hasLiveReplacement(tx: PrismaTransaction, bookingUid: string): Promise<boolean> {
+async function hasLiveReplacement(
+  tx: PrismaTransaction,
+  bookingUid: string,
+  requiresPayment: boolean
+): Promise<boolean> {
   const replacements = await tx.booking.findMany({
     where: { fromReschedule: bookingUid },
-    select: { uid: true, status: true },
+    select: { uid: true, status: true, paid: true },
   });
 
-  for (const { uid, status } of replacements) {
-    if (status !== BookingStatus.CANCELLED && status !== BookingStatus.REJECTED) return true;
-    if (await hasLiveReplacement(tx, uid)) return true;
+  for (const { uid, status, paid } of replacements) {
+    const isCancelled = status === BookingStatus.CANCELLED || status === BookingStatus.REJECTED;
+    const isAwaitingPayment = requiresPayment && status === BookingStatus.PENDING && !paid;
+    if (!isCancelled && !isAwaitingPayment) return true;
+    if (await hasLiveReplacement(tx, uid, requiresPayment)) return true;
   }
 
   return false;
