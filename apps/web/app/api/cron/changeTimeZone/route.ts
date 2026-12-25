@@ -39,8 +39,11 @@ async function postHandler(request: NextRequest) {
         timeZone: timeZone,
       },
     });
+    timeZonesChanged++;
 
     const scheduleRepository = new ScheduleRepository(prisma);
+    if (!(await scheduleRepository.hasDefaultSchedule(user))) return;
+
     const defaultScheduleId = await scheduleRepository.getDefaultScheduleId(user.id);
 
     if (!user.defaultScheduleId) {
@@ -63,7 +66,6 @@ async function postHandler(request: NextRequest) {
         timeZone: timeZone,
       },
     });
-    timeZonesChanged++;
   };
 
   /* travelSchedules should be deleted automatically when timezone is set back to original tz,

@@ -59,6 +59,22 @@ describe("/api/cron/changeTimeZone", () => {
       await expectHostTimeZone(HOME_TIME_ZONE);
       expect(await prismock.travelSchedule.count()).toBe(1);
     });
+
+    test("should apply every host's trip when one of them has no schedule", async () => {
+      const startDate = new Date("2026-01-15T00:00:00Z");
+      await prismock.user.create({
+        data: { id: 2, email: "host-without-schedule@example.com", timeZone: HOME_TIME_ZONE },
+      });
+      await prismock.travelSchedule.create({
+        data: { id: 2, userId: 2, timeZone: TRIP_TIME_ZONE, startDate },
+      });
+      await createHostWithTrip(HOME_TIME_ZONE, { startDate });
+
+      expect(await runCron()).toEqual({ timeZonesChanged: 2 });
+
+      expect(await prismock.user.count({ where: { timeZone: TRIP_TIME_ZONE } })).toBe(2);
+      expect(await prismock.travelSchedule.count()).toBe(0);
+    });
   });
 
   describe("Trip with an end date", () => {
