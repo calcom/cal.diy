@@ -11,10 +11,13 @@ const queryStringArray = z
     return [a];
   });
 
+const numericIdString = z.string().regex(/^\d+$/).transform(Number).pipe(z.number().finite());
+
 const queryNumberArray = z
   .string()
   .or(z.number())
   .or(z.array(z.number()))
+  .or(z.array(numericIdString))
   .transform((a) => {
     if (typeof a === "string") return a.split(",").map((a) => Number(a));
     if (Array.isArray(a)) return a;
