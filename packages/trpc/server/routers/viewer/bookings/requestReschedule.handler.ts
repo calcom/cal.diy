@@ -207,6 +207,8 @@ export const requestRescheduleHandler = async ({ ctx, input, source }: RequestRe
     builder.calendarEvent,
     {
       rescheduleLink: builder.rescheduleLink,
+      // calEvent.type stays the slug because links are built from it; subjects need the title.
+      eventTypeTitle: eventType?.title,
     },
     eventType?.metadata as EventTypeMetadata
   );

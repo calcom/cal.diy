@@ -6,8 +6,8 @@ import renderEmail from "../src/renderEmail";
 import OrganizerScheduledEmail from "./organizer-scheduled-email";
 
 export default class OrganizerRequestedToRescheduleEmail extends OrganizerScheduledEmail {
-  private metadata: { rescheduleLink: string };
-  constructor(calEvent: CalendarEvent, metadata: { rescheduleLink: string }) {
+  private metadata: { rescheduleLink: string; eventTypeTitle?: string };
+  constructor(calEvent: CalendarEvent, metadata: { rescheduleLink: string; eventTypeTitle?: string }) {
     super({ calEvent });
     this.metadata = metadata;
   }
@@ -23,7 +23,7 @@ export default class OrganizerRequestedToRescheduleEmail extends OrganizerSchedu
       from: `${EMAIL_FROM_NAME} <${this.getMailerOptions().from}>`,
       to: toAddresses.join(","),
       subject: `${this.t("rescheduled_event_type_subject", {
-        eventType: this.calEvent.type,
+        eventType: this.metadata.eventTypeTitle ?? this.calEvent.type,
         name: this.calEvent.attendees[0].name,
         date: this.getFormattedDate(),
       })}`,

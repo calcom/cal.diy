@@ -603,7 +603,7 @@ export const sendAwaitingPaymentEmailAndSMS = async (
 
 export const sendRequestRescheduleEmailAndSMS = async (
   calEvent: CalendarEvent,
-  metadata: { rescheduleLink: string },
+  metadata: { rescheduleLink: string; eventTypeTitle?: string },
   eventTypeMetadata?: EventTypeMetadata
 ) => {
   const emailsToSend: Promise<unknown>[] = [];
