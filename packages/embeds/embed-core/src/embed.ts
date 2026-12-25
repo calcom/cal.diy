@@ -394,11 +394,7 @@ export class Cal {
     return this.__config;
   }
 
-  doInIframe(doInIframeArg: DoInIframeArg) {
-    if (!this.iframeReady) {
-      this.iframeDoQueue.push(doInIframeArg);
-      return;
-    }
+  private postToIframe(doInIframeArg: DoInIframeArg) {
     if (!this.iframe) {
       throw new Error("iframe doesn't exist. `createIframe` must be called before `doInIframe`");
     }
@@ -409,6 +405,17 @@ export class Cal {
         { originator: "CAL", method: doInIframeArg.method, arg: doInIframeArg.arg },
         "*"
       );
+    }
+  }
+
+  doInIframe(doInIframeArg: DoInIframeArg) {
+    const persist = this.commandsPersistAcrossIframeResets.includes(doInIframeArg.method);
+    if (!this.iframeReady || persist) {
+      // Replay the submitted values even if the caller later mutates the UI config.
+      this.iframeDoQueue.push(persist ? structuredClone(doInIframeArg) : doInIframeArg);
+    }
+    if (this.iframeReady) {
+      this.postToIframe(doInIframeArg);
     }
   }
 
@@ -475,7 +482,7 @@ export class Cal {
       }
       this.doInIframe({ method: "parentKnowsIframeReady" } as const);
       this.iframeDoQueue.forEach((doInIframeArg) => {
-        this.doInIframe(doInIframeArg);
+        this.postToIframe(doInIframeArg);
       });
       this.resetQueue();
     });
