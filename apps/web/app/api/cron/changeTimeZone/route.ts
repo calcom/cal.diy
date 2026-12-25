@@ -29,7 +29,7 @@ async function postHandler(request: NextRequest) {
   }
 
   let timeZonesChanged = 0;
-  const newTimeZones = new Map<number, string>();
+  const restoredTimeZones = new Map<number, string>();
 
   const setNewTimeZone = async (timeZone: string, user: { id: number; defaultScheduleId: number | null }) => {
     await prisma.user.update({
@@ -41,7 +41,6 @@ async function postHandler(request: NextRequest) {
       },
     });
     timeZonesChanged++;
-    newTimeZones.set(user.id, timeZone);
 
     const scheduleRepository = new ScheduleRepository(prisma);
     if (!(await scheduleRepository.hasDefaultSchedule(user))) return;
@@ -151,7 +150,7 @@ async function postHandler(request: NextRequest) {
         if (activeTrips === 0) await setNewTimeZone(travelSchedule.timeZone, travelSchedule.user);
         travelScheduleIdsToDelete.push(travelSchedule.id);
       } else {
-        const prevTimeZone = newTimeZones.get(travelSchedule.user.id) ?? travelSchedule.user.timeZone;
+        const prevTimeZone = restoredTimeZones.get(travelSchedule.user.id) ?? travelSchedule.user.timeZone;
         await setNewTimeZone(travelSchedule.timeZone, travelSchedule.user);
         await prisma.travelSchedule.update({
           where: {
@@ -167,6 +166,9 @@ async function postHandler(request: NextRequest) {
       if (travelSchedule.prevTimeZone) {
         // travel schedule ended, change back to original timezone
         await setNewTimeZone(travelSchedule.prevTimeZone, travelSchedule.user);
+        if (travelSchedule.timeZone === userTz) {
+          restoredTimeZones.set(travelSchedule.user.id, travelSchedule.prevTimeZone);
+        }
       }
       travelScheduleIdsToDelete.push(travelSchedule.id);
     }

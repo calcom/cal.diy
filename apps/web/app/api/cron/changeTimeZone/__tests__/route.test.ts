@@ -183,8 +183,11 @@ describe("/api/cron/changeTimeZone", () => {
       ]);
     });
 
-    test("should remember the home timezone when the host's other trip ended more than a day ago", async () => {
-      await createHostWithTrip("America/New_York", {
+    test.each([
+      ["home timezone", "America/New_York", HOME_TIME_ZONE],
+      ["timezone picked by hand", "Europe/Berlin", "Europe/Berlin"],
+    ])("should remember the %s when the host's other trip ended more than a day ago", async (_, currentTimeZone, prevTimeZone) => {
+      await createHostWithTrip(currentTimeZone, {
         startDate: new Date("2026-01-15T00:00:00Z"),
         endDate: new Date("2026-01-20T00:00:00Z"),
       });
@@ -202,7 +205,28 @@ describe("/api/cron/changeTimeZone", () => {
       await runCron();
 
       await expectHostTimeZone(TRIP_TIME_ZONE);
+      expect(
+        await prismock.travelSchedule.findUnique({ where: { id: 1 }, select: { prevTimeZone: true } })
+      ).toEqual({ prevTimeZone });
+    });
+
+    test("should remember the home timezone for both trips when two trips start in the same run", async () => {
+      const startDate = new Date("2026-01-15T00:00:00Z");
+      await createHostWithTrip(HOME_TIME_ZONE, { startDate, endDate: new Date("2026-01-20T00:00:00Z") });
+      await prismock.travelSchedule.create({
+        data: {
+          id: 2,
+          userId: 1,
+          timeZone: "America/New_York",
+          startDate,
+          endDate: new Date("2026-01-17T00:00:00Z"),
+        },
+      });
+
+      await runCron();
+
       expect(await prismock.travelSchedule.findMany({ select: { prevTimeZone: true } })).toEqual([
+        { prevTimeZone: HOME_TIME_ZONE },
         { prevTimeZone: HOME_TIME_ZONE },
       ]);
     });
