@@ -84,6 +84,13 @@ describe("getRichDescription", () => {
     expect(description).toContain("what:");
     expect(description).toContain("who:");
   });
+
+  it("should include formatted start and end date/time in plain-text description", () => {
+    const description = getRichDescription(mockCalEvent, t);
+    expect(description).toContain("when:");
+    expect(description).toContain("Sunday, January 1, 2023 | 5:00am - 6:00am (America/New_York)");
+    expect(description).toContain("invitee_timezone:\nAmerica/New_York");
+  });
 });
 
 describe("getUserFieldsResponses", () => {
