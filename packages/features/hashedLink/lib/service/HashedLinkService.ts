@@ -1,11 +1,14 @@
 import { MembershipService } from "@calcom/features/membership/services/membershipService";
 import { ErrorCode } from "@calcom/lib/errorCodes";
-import { validateHashedLinkData } from "@calcom/lib/hashedLinksUtils";
+import {
+  getHashedLinkEndReason,
+  type HashedLinkEndReason,
+  validateHashedLinkData,
+} from "@calcom/lib/hashedLinksUtils";
 import logger from "@calcom/lib/logger";
 import { safeStringify } from "@calcom/lib/safeStringify";
-
-import { HashedLinkRepository } from "../repository/HashedLinkRepository";
-import { type HashedLinkInputType } from "../repository/HashedLinkRepository";
+import slugify from "@calcom/lib/slugify";
+import { type HashedLinkInputType, HashedLinkRepository } from "../repository/HashedLinkRepository";
 
 type NormalizedLink = {
   link: string;
@@ -107,6 +110,24 @@ export class HashedLinkService {
     validateHashedLinkData(hashedLink);
 
     return hashedLink;
+  }
+
+  /**
+   * Tells why a link that exists can no longer be used, so its booking page can say so instead of a 404.
+   * The event slug must match too: the reason is only shown to someone holding the whole shared URL.
+   * @param linkId - The hashed link ID
+   * @param eventSlug - The event type slug from the same URL, slugified once as the route does
+   * @returns "expired" or "used"; null when the link is unknown, still valid, or belongs to another event
+   */
+  async getEndReason(linkId: string, eventSlug: string): Promise<HashedLinkEndReason | null> {
+    if (!linkId || typeof linkId !== "string" || !eventSlug) return null;
+
+    const hashedLink = await this.hashedLinkRepository.findLinkWithValidationData(linkId);
+    // eventSlug arrives slugified once by the route, so slugify the stored slug once to match it
+    // (slugify is not idempotent: "intro-.-" -> "intro-" -> "intro")
+    if (!hashedLink || slugify(hashedLink.eventType.slug) !== eventSlug) return null;
+
+    return getHashedLinkEndReason(hashedLink);
   }
 
   /**

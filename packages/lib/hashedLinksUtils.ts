@@ -110,6 +110,19 @@ export function validateHashedLinkData(linkData: HashedLinkData): void {
   }
 }
 
+export type HashedLinkEndReason = "expired" | "used";
+
+/**
+ * Why a link can no longer be used, in the same order `validateHashedLinkData` checks it
+ * @param linkData - The hashed link data to inspect
+ * @returns "expired" when its date has passed, "used" when its usage limit is spent, null if it is still valid
+ */
+export function getHashedLinkEndReason(linkData: HashedLinkData): HashedLinkEndReason | null {
+  if (isTimeBasedExpired(linkData.expiresAt, linkData.eventType)) return "expired";
+  if (isUsageBasedExpired(linkData.usageCount, linkData.maxUsageCount)) return "used";
+  return null;
+}
+
 /**
  * Checks if a link has expired
  * @param link - Link object with expiration and usage data
