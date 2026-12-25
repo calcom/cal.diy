@@ -1,5 +1,5 @@
+import process from "node:process";
 import { loadTranslations } from "@calcom/i18n/server";
-import { BookingStatus } from "@calcom/prisma/enums";
 import { buildLegacyCtx } from "@lib/buildLegacyCtx";
 import type { PageProps as _PageProps } from "app/_types";
 import { _generateMetadata } from "app/_utils";
@@ -11,20 +11,24 @@ import {
   type PageProps as ClientPageProps,
   getServerSideProps,
 } from "~/bookings/views/bookings-single-view.getServerSideProps";
+import { getBookingMetadataKey } from "./getBookingMetadataKey";
 
 const getData = withAppDirSsr<ClientPageProps>(getServerSideProps);
 
 export const generateMetadata = async ({ params, searchParams }: _PageProps) => {
-  const { bookingInfo, eventType, recurringBookings, orgSlug } = await getData(
+  const { bookingInfo, eventType, recurringBookings } = await getData(
     buildLegacyCtx(await headers(), await cookies(), await params, await searchParams)
   );
-  const needsConfirmation = bookingInfo.status === BookingStatus.PENDING && eventType.requiresConfirmation;
+  const titleKey = getBookingMetadataKey({
+    status: bookingInfo.status,
+    rescheduled: bookingInfo.rescheduled,
+    requiresConfirmation: eventType.requiresConfirmation,
+    isRecurring: Boolean(recurringBookings),
+  });
 
   const metadata = await _generateMetadata(
-    (t) =>
-      t(`booking_${needsConfirmation ? "submitted" : "confirmed"}${recurringBookings ? "_recurring" : ""}`),
-    (t) =>
-      t(`booking_${needsConfirmation ? "submitted" : "confirmed"}${recurringBookings ? "_recurring" : ""}`),
+    (t) => t(titleKey),
+    (t) => t(titleKey),
     false,
     process.env.NEXT_PUBLIC_WEBAPP_URL ?? "",
     `/booking/${(await params).uid}`
