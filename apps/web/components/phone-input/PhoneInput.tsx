@@ -1,6 +1,5 @@
 "use client";
 
-import { isSupportedCountry } from "libphonenumber-js";
 import type { CSSProperties } from "react";
 import { useEffect, useState } from "react";
 import PhoneInput from "react-phone-input-2";
@@ -11,6 +10,7 @@ import { type CountryCode, useBookerStore } from "@calcom/features/bookings/Book
 import { trpc } from "@calcom/trpc/react";
 import classNames from "@calcom/ui/classNames";
 import { CUSTOM_PHONE_MASKS } from "./phone-masks";
+import { resolveDefaultCountry } from "./resolveDefaultCountry";
 
 export type PhoneInputProps = {
   value?: string;
@@ -117,8 +117,8 @@ function BasePhoneInputWeb({
     <PhoneInput
       {...rest}
       value={value ? value.trim().replace(/^\+?/, "+") : undefined}
-      // react-phone-input-2 treats `country` as a fallback. Keeping it stable 
-      // preserves calling-code-only values like `+371` during async updates, 
+      // react-phone-input-2 treats `country` as a fallback. Keeping it stable
+      // preserves calling-code-only values like `+371` during async updates,
       // while full international numbers still resolve their country from `value`.
       country={defaultCountry}
       enableSearch
@@ -174,23 +174,16 @@ const useDefaultCountry = () => {
         return;
       }
 
-      const data = query.data;
-      if (!data?.countryCode) {
+      // Wait for the GeoIP lookup to settle. On error or an empty result (common on self-hosted
+      // instances without a GeoIP header) we still fall back to the browser's language region.
+      if (query.isPending) {
         return;
       }
 
-      if (isSupportedCountry(data?.countryCode)) {
-        setDefaultCountry(data.countryCode.toLowerCase() as CountryCode);
-      } else {
-        const navCountry = navigator.language.split("-")[1]?.toUpperCase();
-        if (navCountry && isSupportedCountry(navCountry)) {
-          setDefaultCountry(navCountry.toLowerCase() as CountryCode);
-        } else {
-          setDefaultCountry("us");
-        }
-      }
+      const browserLanguages = navigator.languages?.length ? navigator.languages : [navigator.language];
+      setDefaultCountry(resolveDefaultCountry(query.data?.countryCode, browserLanguages) as CountryCode);
     },
-    [query.data, defaultPhoneCountryFromStore]
+    [query.isPending, query.data, defaultPhoneCountryFromStore]
   );
 
   return defaultCountry;
