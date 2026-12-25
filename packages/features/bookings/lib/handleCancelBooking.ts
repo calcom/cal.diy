@@ -6,7 +6,10 @@ import { sendCancelledEmailsAndSMS } from "@calcom/emails/email-manager";
 import { BookingReferenceRepository } from "@calcom/features/bookingReference/repositories/BookingReferenceRepository";
 import EventManager from "@calcom/features/bookings/lib/EventManager";
 import { getCalEventResponses } from "@calcom/features/bookings/lib/getCalEventResponses";
-import { processNoShowFeeOnCancellation } from "@calcom/features/bookings/lib/payment/processNoShowFeeOnCancellation";
+import {
+  getCancellationFeePayment,
+  processNoShowFeeOnCancellation,
+} from "@calcom/features/bookings/lib/payment/processNoShowFeeOnCancellation";
 import { processPaymentRefund } from "@calcom/features/bookings/lib/payment/processPaymentRefund";
 import {
   type EventTypeBrandingData,
@@ -324,6 +327,29 @@ async function handler(input: CancelBookingInput, dependencies?: Dependencies) {
       isPlatformManagedUserBooking: bookingToDelete.user.isPlatformManaged,
     } satisfies HandleCancelBookingResponse;
 
+  const recurringEventId =
+    bookingToDelete.eventType?.recurringEvent && (allRemainingBookings || cancelSubsequentBookings)
+      ? bookingToDelete.recurringEventId
+      : null;
+  const hasUpfrontPayment = bookingToDelete.payment.some((payment) => payment.paymentOption === "ON_BOOKING");
+  const cancelledAt = new Date();
+  const isSignedOutOrganizerLink =
+    (!userId || userId < 0) &&
+    !!cancelledBy &&
+    (cancelledBy === bookingToDelete.user.email || cancelledBy === bookingToDelete.userPrimaryEmail);
+
+  if (
+    isSignedOutOrganizerLink &&
+    !recurringEventId &&
+    !hasUpfrontPayment &&
+    getCancellationFeePayment(bookingToDelete, bookingToDelete.payment, cancelledAt)
+  ) {
+    throw new HttpError({
+      statusCode: 401,
+      message: "Sign in as the organizer and reopen this link to cancel without charging the attendee.",
+    });
+  }
+
   const promises = webhooks.map((webhook) =>
     sendPayload(webhook.secret, eventTrigger, new Date().toISOString(), webhook, {
       ...evt,
@@ -356,12 +382,7 @@ async function handler(input: CancelBookingInput, dependencies?: Dependencies) {
 
   // by cancelling first, and blocking whilst doing so; we can ensure a cancel
   // action always succeeds even if subsequent integrations fail cancellation.
-  if (
-    bookingToDelete.eventType?.recurringEvent &&
-    bookingToDelete.recurringEventId &&
-    (allRemainingBookings || cancelSubsequentBookings)
-  ) {
-    const recurringEventId = bookingToDelete.recurringEventId;
+  if (recurringEventId) {
     const gte = cancelSubsequentBookings ? bookingToDelete.startTime : new Date();
     // Proceed to mark as cancelled all remaining recurring events instances (greater than or equal to right now)
     await bookingRepository.updateMany({
@@ -406,7 +427,7 @@ async function handler(input: CancelBookingInput, dependencies?: Dependencies) {
 
     updatedBookings.push(updatedBooking);
 
-    if (bookingToDelete.payment.some((payment) => payment.paymentOption === "ON_BOOKING")) {
+    if (hasUpfrontPayment) {
       try {
         await processPaymentRefund({
           booking: bookingToDelete,
@@ -420,6 +441,7 @@ async function handler(input: CancelBookingInput, dependencies?: Dependencies) {
           booking: bookingToDelete,
           payments: bookingToDelete.payment,
           cancelledByUserId: userId,
+          cancelledAt,
         });
       } catch (error) {
         log.error(`Error processing no-show fee for booking ${bookingToDelete.uid}:`, error);
