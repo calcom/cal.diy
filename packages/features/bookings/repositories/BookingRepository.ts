@@ -649,6 +649,7 @@ export class BookingRepository implements IBookingRepository {
       select: {
         uid: true,
       },
+      orderBy: { id: "desc" },
     });
   }
 

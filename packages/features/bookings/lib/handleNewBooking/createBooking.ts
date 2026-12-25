@@ -3,7 +3,7 @@ import { ErrorCode } from "@calcom/lib/errorCodes";
 import { ErrorWithCode } from "@calcom/lib/errors";
 import { isPrismaObjOrUndefined } from "@calcom/lib/isPrismaObj";
 import { withReporting } from "@calcom/lib/sentryWrapper";
-import prisma from "@calcom/prisma";
+import prisma, { type PrismaTransaction } from "@calcom/prisma";
 import { Prisma } from "@calcom/prisma/client";
 import type { CreationSource } from "@calcom/prisma/enums";
 import { BookingStatus } from "@calcom/prisma/enums";
@@ -141,11 +141,7 @@ async function saveBooking(
   return prisma.$transaction(async (tx) => {
     if (originalBookingUpdateDataForCancellation) {
       const originalBooking = await tx.booking.update(originalBookingUpdateDataForCancellation);
-      const replacementBooking = await tx.booking.findFirst({
-        where: { fromReschedule: originalBooking.uid },
-        select: { id: true },
-      });
-      if (replacementBooking) {
+      if (await hasLiveReplacement(tx, originalBooking.uid)) {
         throw new ErrorWithCode(
           ErrorCode.CancelledBookingsCannotBeRescheduled,
           ErrorCode.CancelledBookingsCannotBeRescheduled
@@ -157,6 +153,20 @@ async function saveBooking(
 
     return { ...booking, userUuid: booking.user?.uuid ?? null };
   });
+}
+
+async function hasLiveReplacement(tx: PrismaTransaction, bookingUid: string): Promise<boolean> {
+  const replacements = await tx.booking.findMany({
+    where: { fromReschedule: bookingUid },
+    select: { uid: true, status: true },
+  });
+
+  for (const { uid, status } of replacements) {
+    if (status !== BookingStatus.CANCELLED && status !== BookingStatus.REJECTED) return true;
+    if (await hasLiveReplacement(tx, uid)) return true;
+  }
+
+  return false;
 }
 
 function getEventTypeRel(eventTypeId: EventTypeId) {

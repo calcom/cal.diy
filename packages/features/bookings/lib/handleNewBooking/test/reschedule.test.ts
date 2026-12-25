@@ -2293,32 +2293,34 @@ describe("handleNewBooking", () => {
 
       describe("when the original booking is already cancelled as rescheduled", () => {
         const originalBookingUid = "n5Wv3eHgconAED2j4gcVhP";
+        const bookingUids = [originalBookingUid, "first-replacement-uid", "second-replacement-uid"];
         const { dateString: plus1DateString } = getDate({ dateIncrement: 1 });
-        const originalBooking = {
-          uid: originalBookingUid,
-          eventTypeId: 1,
-          status: BookingStatus.CANCELLED,
-          rescheduled: true,
-          startTime: `${plus1DateString}T05:00:00.000Z`,
-          endTime: `${plus1DateString}T05:15:00.000Z`,
-        };
-        const rescheduleRequest = getMockRequestDataForBooking({
-          data: {
-            eventTypeId: 1,
-            rescheduleUid: originalBookingUid,
-            start: `${plus1DateString}T04:00:00.000Z`,
-            end: `${plus1DateString}T04:15:00.000Z`,
-            responses: { email: "booker@example.com", name: "Booker" },
-          },
-        });
+        const refusal = { statusCode: 400, message: ErrorCode.CancelledBookingsCannotBeRescheduled };
 
-        const createScenarioWithBookings = (
-          bookings: Parameters<typeof getScenarioData>[0]["bookings"]
+        const createScenarioWithReplacements = (
+          replacementStatuses: BookingStatus[]
         ): ReturnType<typeof createBookingScenario> =>
           createBookingScenario(
             getScenarioData({
               eventTypes: [{ id: 1, slotInterval: 15, length: 15, users: [{ id: 101 }] }],
-              bookings,
+              bookings: [
+                {
+                  uid: originalBookingUid,
+                  eventTypeId: 1,
+                  status: BookingStatus.CANCELLED,
+                  rescheduled: true,
+                  startTime: `${plus1DateString}T05:00:00.000Z`,
+                  endTime: `${plus1DateString}T05:15:00.000Z`,
+                },
+                ...replacementStatuses.map((status, index) => ({
+                  uid: bookingUids[index + 1],
+                  fromReschedule: bookingUids[index],
+                  eventTypeId: 1,
+                  status,
+                  startTime: `${plus1DateString}T06:00:00.000Z`,
+                  endTime: `${plus1DateString}T06:15:00.000Z`,
+                })),
+              ],
               organizer: getOrganizer({
                 name: "Organizer",
                 email: "organizer@example.com",
@@ -2328,42 +2330,60 @@ describe("handleNewBooking", () => {
             })
           );
 
-        test.each([BookingStatus.ACCEPTED, BookingStatus.CANCELLED])(
-          "should not reschedule it again when its replacement is %s",
-          async (replacementStatus) => {
-            await createScenarioWithBookings([
-              originalBooking,
-              {
-                uid: "replacement-booking-uid",
-                fromReschedule: originalBookingUid,
+        const rescheduleOriginalBooking = (hour: string): Promise<unknown> =>
+          getNewBookingHandler()({
+            bookingData: getMockRequestDataForBooking({
+              data: {
                 eventTypeId: 1,
-                status: replacementStatus,
-                startTime: `${plus1DateString}T06:00:00.000Z`,
-                endTime: `${plus1DateString}T06:15:00.000Z`,
+                rescheduleUid: originalBookingUid,
+                start: `${plus1DateString}T${hour}:00:00.000Z`,
+                end: `${plus1DateString}T${hour}:15:00.000Z`,
+                responses: { email: "booker@example.com", name: "Booker" },
               },
-            ]);
+            }),
+          });
 
-            await expect(getNewBookingHandler()({ bookingData: rescheduleRequest })).rejects.toMatchObject({
-              statusCode: 400,
-              message: ErrorCode.CancelledBookingsCannotBeRescheduled,
-            });
-            expect(await prismaMock.booking.count()).toBe(2);
+        test.each([
+          ["its replacement is confirmed", [BookingStatus.ACCEPTED]],
+          ["its replacement is pending", [BookingStatus.PENDING]],
+          [
+            "its replacement was rescheduled to a confirmed booking",
+            [BookingStatus.CANCELLED, BookingStatus.ACCEPTED],
+          ],
+        ])(
+          "should not reschedule it again when %s",
+          async (_, replacementStatuses) => {
+            await createScenarioWithReplacements(replacementStatuses);
+
+            await expect(rescheduleOriginalBooking("04")).rejects.toMatchObject(refusal);
+
+            expect(await prismaMock.booking.count()).toBe(1 + replacementStatuses.length);
           },
           timeout
         );
 
-        test(
-          "should reschedule it once when the organizer requested the reschedule",
-          async () => {
-            await createScenarioWithBookings([originalBooking]);
+        test.each([
+          ["it has no replacement", []],
+          ["its replacement was rejected", [BookingStatus.REJECTED]],
+          ["its replacement was cancelled", [BookingStatus.CANCELLED]],
+          [
+            "its replacement was rescheduled to a booking that was rejected",
+            [BookingStatus.CANCELLED, BookingStatus.REJECTED],
+          ],
+        ])(
+          "should reschedule it only once when %s",
+          async (_, replacementStatuses) => {
+            await createScenarioWithReplacements(replacementStatuses);
 
-            await getNewBookingHandler()({ bookingData: rescheduleRequest });
+            await rescheduleOriginalBooking("04");
+            await expect(rescheduleOriginalBooking("08")).rejects.toMatchObject(refusal);
 
             expect(
-              await prismaMock.booking.count({
-                where: { fromReschedule: originalBookingUid, status: BookingStatus.ACCEPTED },
+              await prismaMock.booking.findMany({
+                where: { status: BookingStatus.ACCEPTED },
+                select: { fromReschedule: true },
               })
-            ).toBe(1);
+            ).toEqual([{ fromReschedule: originalBookingUid }]);
           },
           timeout
         );
