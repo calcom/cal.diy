@@ -128,7 +128,9 @@ async function postHandler(request: NextRequest) {
     const offset = dayjs().tz(userTz).utcOffset();
 
     // midnight of user's time zone in utc time
-    const startDateUTC = dayjs(travelSchedule.startDate).subtract(offset, "minute");
+    const startDateUTC = travelSchedule.endDate
+      ? dayjs(travelSchedule.startDate).subtract(offset, "minute")
+      : dayjs(travelSchedule.startDate);
     // 23:59 of user's time zone in utc time
     const endDateUTC = dayjs(travelSchedule.endDate).subtract(offset, "minute");
     const hasEnded = !!travelSchedule.endDate && !dayjs.utc().isBefore(endDateUTC);

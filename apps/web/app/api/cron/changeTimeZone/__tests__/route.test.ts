@@ -60,6 +60,24 @@ describe("/api/cron/changeTimeZone", () => {
       expect(await prismock.travelSchedule.count()).toBe(1);
     });
 
+    test("should not apply the trip before midnight in the host's timezone", async () => {
+      await createHostWithTrip("Australia/Sydney", { startDate: new Date("2026-01-16T00:00:00+11:00") });
+
+      expect(await runCron()).toEqual({ timeZonesChanged: 0 });
+
+      await expectHostTimeZone("Australia/Sydney");
+      expect(await prismock.travelSchedule.count()).toBe(1);
+    });
+
+    test("should apply the trip from midnight in the host's timezone", async () => {
+      await createHostWithTrip("America/Los_Angeles", { startDate: new Date("2026-01-15T00:00:00-08:00") });
+
+      expect(await runCron()).toEqual({ timeZonesChanged: 1 });
+
+      await expectHostTimeZone(TRIP_TIME_ZONE);
+      expect(await prismock.travelSchedule.count()).toBe(0);
+    });
+
     test("should apply every host's trip when one of them has no schedule", async () => {
       const startDate = new Date("2026-01-15T00:00:00Z");
       await prismock.user.create({
