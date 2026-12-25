@@ -4,6 +4,7 @@ export default {
   elestio: "Elestio",
   gcp: "GCP",
   northflank: "Northflank",
+  noderings: "NodeRings",
   railway: "Railway",
   render: "Render",
   vercel: "Vercel",
