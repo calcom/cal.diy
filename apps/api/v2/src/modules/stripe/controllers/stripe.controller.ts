@@ -29,7 +29,6 @@ import { ConfigService } from "@nestjs/config";
 import { ApiTags as DocsTags, ApiOperation, ApiHeader } from "@nestjs/swagger";
 import { plainToClass } from "class-transformer";
 import { Request } from "express";
-import { stringify } from "querystring";
 
 import { SUCCESS_STATUS } from "@calcom/platform-constants";
 
@@ -129,7 +128,9 @@ export class StripeController {
       }
 
       if (error) {
-        throw new BadRequestException(stringify({ error, error_description }));
+        throw new BadRequestException(
+          new URLSearchParams({ error, error_description: error_description ?? "" }).toString()
+        );
       }
 
       if (!userId) {
