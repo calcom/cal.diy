@@ -1,6 +1,5 @@
 import { updateTriggerForExistingBookings } from "@calcom/features/webhooks/lib/scheduleTrigger";
 import { prisma } from "@calcom/prisma";
-import type { Prisma } from "@calcom/prisma/client";
 import type { TrpcSessionUser } from "@calcom/trpc/server/types";
 
 import type { TDeleteInputSchema } from "./delete.schema";
@@ -12,23 +11,14 @@ type DeleteOptions = {
   input: TDeleteInputSchema;
 };
 
-export const deleteHandler = async ({ ctx, input }: DeleteOptions) => {
+export const deleteHandler = async ({ input }: DeleteOptions): Promise<{ id: string }> => {
   const { id } = input;
 
-  const where: Prisma.WebhookWhereInput = { AND: [{ id: id }] };
-
-  if (Array.isArray(where.AND)) {
-    if (input.eventTypeId) {
-      where.AND.push({ eventTypeId: input.eventTypeId });
-    } else if (ctx.user.role === "ADMIN") {
-      where.AND.push({ OR: [{ platform: true }, { userId: ctx.user.id }] });
-    } else {
-      where.AND.push({ userId: ctx.user.id });
-    }
-  }
-
+  // Ownership is enforced by `createWebhookProcedure` using the stored webhook
+  // scope. Re-deriving ownership filters here would silently skip deletion of
+  // event-type team webhooks, which have both userId and teamId set to null.
   const webhookToDelete = await prisma.webhook.findFirst({
-    where,
+    where: { id },
   });
 
   if (webhookToDelete) {
