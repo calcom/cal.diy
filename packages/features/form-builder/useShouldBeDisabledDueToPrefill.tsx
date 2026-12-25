@@ -31,8 +31,16 @@ function intersected(arr1: string[], arr2: string[]): boolean {
   return !!arr1.find((value) => arr2.find((innerValue) => innerValue?.toString() == value?.toString()));
 }
 
+function normalizePhoneValue(value: string): string {
+  const sanitized = value
+    .trim()
+    .replace(/[^\d+]/g, "")
+    .replace(/^\+?/, "+");
+  return sanitized === "+" ? "" : sanitized;
+}
+
 function isEqual(searchParamValue: string | string[], formValue: string[] | string): boolean {
-  if (typeof formValue === "string") {
+  if (typeof formValue === "string" && !Array.isArray(searchParamValue)) {
     return searchParamValue?.toString() == formValue?.toString();
   }
 
@@ -43,7 +51,7 @@ function isEqual(searchParamValue: string | string[], formValue: string[] | stri
 }
 
 export const useShouldBeDisabledDueToPrefill = (field: FieldProps): boolean => {
-  const { getValues, formState } = useFormContext();
+  const { getValues, formState, watch } = useFormContext();
   const toPrefillValues = useRouterQuery();
   if (!field.disableOnPrefill) {
     return false;
@@ -58,7 +66,8 @@ export const useShouldBeDisabledDueToPrefill = (field: FieldProps): boolean => {
     return false;
   }
 
-  const prefilledValues = getValues()?.responses || {};
+  // Subscribe to value changes via watch (when available) so async form.reset() updates disable state
+  const prefilledValue = watch ? watch(`responses.${field.name}`) : getValues()?.responses?.[field.name];
   // radioInput and variantsConfig type fields have complex transformations, so we can't directly compare them with search params
   // e.g. name = John Doe in search params will be transformed to {firstName: John, lastName: Doe} and we can't directly compare it with toPrefill value
   const shouldMatchPrefilledValue = field.type !== "radioInput" && !field.variantsConfig;
@@ -68,8 +77,7 @@ export const useShouldBeDisabledDueToPrefill = (field: FieldProps): boolean => {
     return false;
   }
 
-  const searchParamValue = toPrefillValues[field.name];
-  const prefilledValue = prefilledValues[field.name];
+  const searchParamValue = toPrefillValues?.[field.name];
 
   if (!shouldMatchPrefilledValue) {
     // In this case we just ensure they have some values
@@ -85,7 +93,7 @@ export const useShouldBeDisabledDueToPrefill = (field: FieldProps): boolean => {
     return false;
   }
 
-  if (!toPrefillValues) {
+  if (!toPrefillValues || !isValueSet(searchParamValue)) {
     // If there are no toPrefillValues, nothing can be prefilled and thus nothing should be disabled
     return false;
   }
@@ -93,6 +101,15 @@ export const useShouldBeDisabledDueToPrefill = (field: FieldProps): boolean => {
   // If the specified prefill value is filled, then we disable the field. If it is changed due to some reason, then we don't disable the field
   if (searchParamValue == prefilledValue?.toString()) {
     return true;
+  }
+
+  if (field.type === "phone" && typeof prefilledValue === "string") {
+    const normalizedFormPhone = normalizePhoneValue(prefilledValue);
+    if (normalizedFormPhone) {
+      return toArray(searchParamValue).some(
+        (paramVal) => typeof paramVal === "string" && normalizePhoneValue(paramVal) === normalizedFormPhone
+      );
+    }
   }
 
   return isEqual(searchParamValue, prefilledValue);
