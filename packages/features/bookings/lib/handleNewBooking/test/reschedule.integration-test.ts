@@ -51,8 +51,8 @@ describe("Reschedule race condition (Integration)", () => {
       data: {
         uid: uniqueName,
         title: uniqueName,
-        userId,
-        eventTypeId,
+        user: { connect: { id: userId } },
+        eventType: { connect: { id: eventTypeId } },
         status: BookingStatus.ACCEPTED,
         startTime: new Date(`${tomorrow}T10:00:00.000Z`),
         endTime: new Date(`${tomorrow}T10:30:00.000Z`),
