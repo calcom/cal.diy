@@ -11,6 +11,7 @@ import { type CountryCode, useBookerStore } from "@calcom/features/bookings/Book
 import { trpc } from "@calcom/trpc/react";
 import classNames from "@calcom/ui/classNames";
 import { CUSTOM_PHONE_MASKS } from "./phone-masks";
+import { normalizePhoneInputValue } from "./normalizePhoneInputValue";
 
 export type PhoneInputProps = {
   value?: string;
@@ -76,7 +77,9 @@ function BasePhoneInput({
         autoComplete: "tel",
       }}
       onChange={(val: string) => {
-        onChange(val.startsWith("+") ? val : `+${val}`);
+        const normalized = normalizePhoneInputValue(val);
+        if (normalized === null) return;
+        onChange(normalized);
       }}
       containerClass={classNames(
         "hover:border-emphasis focus-within:border-emphasis border-default !bg-default rounded-md border focus-within:outline-none focus-within:ring-0 focus-within:ring-brand-default disabled:cursor-not-allowed",
@@ -131,7 +134,9 @@ function BasePhoneInputWeb({
         autoComplete: "tel",
       }}
       onChange={(val: string) => {
-        onChange(val.startsWith("+") ? val : `+${val}`);
+        const normalized = normalizePhoneInputValue(val);
+        if (normalized === null) return;
+        onChange(normalized);
       }}
       containerClass={classNames(
         "hover:border-emphasis focus-within:border-emphasis border-default !bg-default rounded-md border focus-within:outline-none focus-within:ring-0 focus-within:ring-brand-default disabled:cursor-not-allowed",

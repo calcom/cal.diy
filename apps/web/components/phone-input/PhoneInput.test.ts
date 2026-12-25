@@ -1,6 +1,24 @@
 import { isValidPhoneNumber, parsePhoneNumberFromString } from "libphonenumber-js/max";
 import { describe, expect, it } from "vitest";
+import { normalizePhoneInputValue } from "./normalizePhoneInputValue";
 import { CUSTOM_PHONE_MASKS } from "./phone-masks";
+
+describe("normalizePhoneInputValue", () => {
+  it("ignores non-string autofill values so string methods are never called", () => {
+    expect(normalizePhoneInputValue(undefined)).toBeNull();
+    expect(normalizePhoneInputValue(null)).toBeNull();
+    expect(normalizePhoneInputValue({ target: { value: "+15551234567" } })).toBeNull();
+    expect(normalizePhoneInputValue(15551234567)).toBeNull();
+  });
+
+  it("prefixes a leading plus when missing", () => {
+    expect(normalizePhoneInputValue("15551234567")).toBe("+15551234567");
+  });
+
+  it("keeps values that already include a leading plus", () => {
+    expect(normalizePhoneInputValue("+15551234567")).toBe("+15551234567");
+  });
+});
 
 /** Count the digit placeholders (dots) in a react-phone-input-2 mask */
 const countMaskDigits = (mask: string): number => (mask.match(/\./g) || []).length;
