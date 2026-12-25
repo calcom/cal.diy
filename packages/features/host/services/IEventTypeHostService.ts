@@ -8,6 +8,7 @@ export type AvailabilityHost = {
   priority: number;
   weight: number;
   scheduleId: number | null;
+  duration: number | null;
   groupId: string | null;
   name: string | null;
   avatarUrl: string | null;
@@ -19,6 +20,7 @@ export type AssignmentHost = {
   priority: number;
   weight: number;
   scheduleId: number | null;
+  duration: number | null;
   groupId: string | null;
   name: string | null;
   email: string;

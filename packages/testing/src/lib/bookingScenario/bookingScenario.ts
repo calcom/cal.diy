@@ -142,6 +142,7 @@ type InputHost = {
   isFixed?: boolean;
   scheduleId?: number | null;
   groupId?: string | null;
+  duration?: number | null;
   location?: InputHostLocation | null;
 };
 
@@ -335,6 +336,7 @@ async function addHostsToDb(eventTypes: InputEventType[]) {
           },
         },
         isFixed: host.isFixed ?? false,
+        duration: host.duration ?? null,
         user: {
           connect: {
             id: host.userId,
