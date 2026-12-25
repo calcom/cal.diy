@@ -20,6 +20,7 @@ import "vitest-fetch-mock";
 import process from "node:process";
 import { MeetLocationType } from "@calcom/app-store/constants";
 import logger from "@calcom/lib/logger";
+import { buildCalendarEvent } from "@calcom/lib/test/builder";
 import type { CredentialForCalendarServiceWithEmail } from "@calcom/types/Credential";
 import BuildCalendarService, { createGoogleCalendarServiceWithGoogleType } from "../CalendarService";
 import { createCredentialForCalendarService, createMockJWTInstance } from "./utils";
@@ -1165,6 +1166,55 @@ describe("updateEvent", () => {
     expect(eventsPatchMock).not.toHaveBeenCalled();
 
     log.info("updateEvent without hangoutLink should not patch test passed");
+  });
+
+  test.each([
+    [
+      "the booking reference's calendar after the destination calendar changed",
+      "old-calendar@group.calendar.google.com",
+      "old-calendar@group.calendar.google.com",
+    ],
+    ["the primary calendar when the booking reference has no calendar", null, "primary"],
+  ])("should update the event in %s", async (_name, externalCalendarId, expectedCalendarId) => {
+    const calendarService = BuildCalendarService(mockCredential);
+    setFullMockOAuthManagerRequest();
+
+    const mockUpdatedEvent = {
+      id: "existing-event-id",
+      hangoutLink: "https://meet.google.com/xyz-uvwx-rst",
+    };
+    const eventsUpdateMock = vi.fn().mockResolvedValue({ data: mockUpdatedEvent });
+    const eventsPatchMock = vi.fn().mockResolvedValue({ data: mockUpdatedEvent });
+
+    calendarMock.calendar_v3.Calendar().events.update = eventsUpdateMock;
+    calendarMock.calendar_v3.Calendar().events.patch = eventsPatchMock;
+
+    const testCalEvent = {
+      ...buildCalendarEvent({
+        location: MeetLocationType,
+        destinationCalendar: [
+          {
+            id: 1,
+            integration: "google_calendar",
+            externalId: "new-calendar@group.calendar.google.com",
+            primaryEmail: null,
+            userId: mockCredential.userId,
+            eventTypeId: null,
+            credentialId: mockCredential.id,
+            delegationCredentialId: null,
+            createdAt: new Date("2024-06-15T11:00:00Z"),
+            updatedAt: new Date("2024-06-15T11:00:00Z"),
+            customCalendarReminder: null,
+          },
+        ],
+      }),
+      calendarDescription: "Rescheduled meeting description",
+    };
+
+    await calendarService.updateEvent("existing-event-id", testCalEvent, externalCalendarId);
+
+    expect(eventsUpdateMock.mock.calls[0][0].calendarId).toBe(expectedCalendarId);
+    expect(eventsPatchMock.mock.calls[0][0].calendarId).toBe(expectedCalendarId);
   });
 });
 

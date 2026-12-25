@@ -397,10 +397,7 @@ class GoogleCalendarService implements Calendar {
 
     const calendar = await this.authedCalendar();
 
-    const selectedCalendar =
-      (externalCalendarId
-        ? event.destinationCalendar?.find((cal) => cal.externalId === externalCalendarId)?.externalId
-        : undefined) || "primary";
+    const selectedCalendar = externalCalendarId || "primary";
 
     try {
       const evt = await calendar.events.update({
