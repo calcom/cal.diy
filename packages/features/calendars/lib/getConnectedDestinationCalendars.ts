@@ -83,6 +83,8 @@ async function handleNoConnectedCalendars(user: UserWithCalendars) {
 type ToggledCalendarDetails = {
   externalId: string;
   integration: string;
+  credentialId: number;
+  delegationCredentialId: string | null;
 };
 
 async function handleNoDestinationCalendar({
@@ -116,7 +118,7 @@ async function handleNoDestinationCalendar({
   } = connectedCalendars[0].primary ?? {};
 
   // Select the first calendar matching the primary by default since that will also be the destination calendar
-  if (onboarding && externalId) {
+  if (onboarding && externalId && credentialId !== undefined) {
     const calendarIndex = (connectedCalendars[0].calendars || []).findIndex(
       (item) => item.externalId === externalId && item.integration === integration
     );
@@ -125,6 +127,8 @@ async function handleNoDestinationCalendar({
       calendarToEnsureIsEnabledForConflictCheck = {
         externalId,
         integration,
+        credentialId,
+        delegationCredentialId: delegationCredentialId ?? null,
       };
     }
   }
@@ -163,9 +167,15 @@ async function handleDestinationCalendarNotInConnectedCalendars({
   log.debug(
     `Destination calendar isn't in connectedCalendars, update it to the first primary connected calendar for user ${user.id}`
   );
-  const { integration = "", externalId = "", email: primaryEmail } = connectedCalendars[0].primary ?? {};
+  const {
+    integration = "",
+    externalId = "",
+    credentialId,
+    delegationCredentialId,
+    email: primaryEmail,
+  } = connectedCalendars[0].primary ?? {};
   // Select the first calendar matching the primary by default since that will also be the destination calendar
-  if (onboarding && externalId) {
+  if (onboarding && externalId && credentialId !== undefined) {
     const calendarIndex = (connectedCalendars[0].calendars || []).findIndex(
       (item) => item.externalId === externalId && item.integration === integration
     );
@@ -174,6 +184,8 @@ async function handleDestinationCalendarNotInConnectedCalendars({
       calendarToEnsureIsEnabledForConflictCheck = {
         externalId,
         integration,
+        credentialId,
+        delegationCredentialId: delegationCredentialId ?? null,
       };
     }
   }
@@ -219,6 +231,8 @@ async function ensureSelectedCalendarIsInDb({
   selectedCalendar: {
     integration: string;
     externalId: string;
+    credentialId: number;
+    delegationCredentialId: string | null;
   };
   eventTypeId: number | null;
 }) {
@@ -228,11 +242,13 @@ async function ensureSelectedCalendarIsInDb({
     )}`
   );
 
-  await SelectedCalendarRepository.createIfNotExists({
+  await SelectedCalendarRepository.upsert({
     userId: user.id,
     integration: selectedCalendar.integration,
     externalId: selectedCalendar.externalId,
     eventTypeId,
+    credentialId: selectedCalendar.credentialId,
+    delegationCredentialId: selectedCalendar.delegationCredentialId,
   });
 }
 
@@ -369,6 +385,8 @@ export async function getConnectedDestinationCalendarsAndEnsureDefaultsInDb({
             calendarToEnsureIsEnabledForConflictCheck = {
               externalId: destinationCal.externalId,
               integration: destinationCal.integration || "",
+              credentialId: destinationCal.credentialId,
+              delegationCredentialId: destinationCal.delegationCredentialId ?? null,
             };
             return false;
           }
