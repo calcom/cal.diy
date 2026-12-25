@@ -116,14 +116,15 @@ export const EventMeta = ({
   );
 
   useEffect(() => {
-    //In case the event has lockTimeZone enabled ,set the timezone to event's locked timezone
+    // The locked zone belongs to this booking page only, so it goes in the booker store.
+    // Writing it to time preferences would persist it as the visitor's own preferred zone.
     if (event?.lockTimeZoneToggleOnBookingPage) {
       const timezone = event.lockedTimeZone || event.schedule?.timeZone;
       if (timezone) {
-        setTimezone(timezone);
+        setBookerStoreTimezone(timezone);
       }
     }
-  }, [event, setTimezone]);
+  }, [event, setBookerStoreTimezone]);
 
   if (hideEventTypeDetails) {
     return null;
