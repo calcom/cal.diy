@@ -1,7 +1,9 @@
 import { decodeHTML } from "entities";
+import type { TFunction } from "i18next";
 import { z } from "zod";
 
 import dayjs from "@calcom/dayjs";
+import "@calcom/dayjs/locales";
 import { FeaturesRepository } from "@calcom/features/flags/features.repository";
 import isSmsCalEmail from "@calcom/lib/isSmsCalEmail";
 import { serverConfig } from "@calcom/lib/serverConfig";
@@ -24,6 +26,31 @@ export default class BaseEmail {
 
   protected getFormattedRecipientTime({ time, format }: { time: string; format: string }) {
     return dayjs(time).tz(this.getTimezone()).locale(this.getLocale()).format(format);
+  }
+
+  /**
+   * Formats a date like "Monday, March 1, 2027" in the recipient's locale.
+   *
+   * When dayjs has the recipient's locale loaded, its localized format gives
+   * the correct casing and field order (e.g. German "Montag, 1. März 2027").
+   * Passing the already-localized day/month names through the translator
+   * instead lower-cases them and misses the translation keys, producing
+   * "montag, märz 1, 2027". For locales dayjs does not ship, fall back to
+   * translating the English day/month names.
+   */
+  protected getFormattedRecipientDate({ time, t }: { time: string; t: TFunction }) {
+    const date = dayjs(time).tz(this.getTimezone());
+    const locale = this.getLocale();
+    const localized = date.locale(locale);
+
+    if (locale && localized.locale() === locale.toLowerCase()) {
+      return localized.format("dddd, LL");
+    }
+
+    const english = date.locale("en");
+    return `${t(english.format("dddd").toLowerCase())}, ${t(
+      english.format("MMMM").toLowerCase()
+    )} ${english.format("D, YYYY")}`;
   }
 
   protected async getNodeMailerPayload(): Promise<Record<string, unknown>> {

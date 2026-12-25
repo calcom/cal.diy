@@ -130,8 +130,6 @@ ${callToAction}
     const organizerTimeFormat = this.calEvent.organizer.timeFormat || TimeFormat.TWELVE_HOUR;
     return `${this.getOrganizerStart(organizerTimeFormat)} - ${this.getOrganizerEnd(
       organizerTimeFormat
-    )}, ${this.t(this.getOrganizerStart("dddd").toLowerCase())}, ${this.t(
-      this.getOrganizerStart("MMMM").toLowerCase()
-    )} ${this.getOrganizerStart("D, YYYY")}`;
+    )}, ${this.getFormattedRecipientDate({ time: this.calEvent.startTime, t: this.t })}`;
   }
 }
