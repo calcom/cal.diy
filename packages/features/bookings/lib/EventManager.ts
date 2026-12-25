@@ -913,6 +913,7 @@ export default class EventManager {
         if (eventCreated) break;
         log.silly("Creating Calendar event", JSON.stringify({ destination }));
         if (destination.credentialId || destination.delegationCredentialId) {
+          let externalId: string | undefined = destination.externalId;
           let credential = getCredential({
             id: {
               credentialId: destination.credentialId,
@@ -953,10 +954,12 @@ export default class EventManager {
                 (cred) => !cred.type.endsWith("other_calendar") && !cred.delegatedToId
               );
               credential = firstNonDelegatedCalendarCredential;
+              const createsInDestinationCalendar = credential?.type === "office365_calendar";
+              if (!createsInDestinationCalendar) externalId = undefined;
             }
           }
           if (credential) {
-            const createdEvent = await createEvent(credential, event, destination.externalId);
+            const createdEvent = await createEvent(credential, event, externalId);
             if (createdEvent) {
               createdEvents.push(createdEvent);
               eventCreated = true;

@@ -20,6 +20,7 @@ import "vitest-fetch-mock";
 import process from "node:process";
 import { MeetLocationType } from "@calcom/app-store/constants";
 import logger from "@calcom/lib/logger";
+import { buildCalendarEvent } from "@calcom/lib/test/builder";
 import type { CredentialForCalendarServiceWithEmail } from "@calcom/types/Credential";
 import BuildCalendarService, { createGoogleCalendarServiceWithGoogleType } from "../CalendarService";
 import { createCredentialForCalendarService, createMockJWTInstance } from "./utils";
@@ -1165,6 +1166,109 @@ describe("updateEvent", () => {
     expect(eventsPatchMock).not.toHaveBeenCalled();
 
     log.info("updateEvent without hangoutLink should not patch test passed");
+  });
+});
+
+describe("calendar of an existing event", () => {
+  const savedCalendarId = "old-calendar@group.calendar.google.com";
+  const updatedEvent = { id: "existing-event-id", hangoutLink: "https://meet.google.com/xyz-uvwx-rst" };
+  const eventsUpdateMock = vi.fn();
+  const eventsPatchMock = vi.fn();
+  const eventsDeleteMock = vi.fn();
+
+  const testCalEvent = {
+    ...buildCalendarEvent({
+      location: MeetLocationType,
+      destinationCalendar: [
+        {
+          id: 1,
+          integration: "google_calendar",
+          externalId: "new-calendar@group.calendar.google.com",
+          primaryEmail: null,
+          userId: mockCredential.userId,
+          eventTypeId: null,
+          credentialId: mockCredential.id,
+          delegationCredentialId: null,
+          createdAt: new Date("2024-06-15T11:00:00Z"),
+          updatedAt: new Date("2024-06-15T11:00:00Z"),
+          customCalendarReminder: null,
+        },
+      ],
+    }),
+    calendarDescription: "Rescheduled meeting description",
+  };
+
+  const buildGoogleError = (code: number): Error =>
+    Object.assign(new Error(`Google error ${code}`), { code });
+
+  const cases = [
+    [
+      "the saved calendar when the event isn't in the primary calendar",
+      savedCalendarId,
+      vi.fn().mockRejectedValue(buildGoogleError(404)),
+      savedCalendarId,
+    ],
+    [
+      "the saved calendar when the primary calendar only has a guest copy",
+      savedCalendarId,
+      vi.fn().mockResolvedValue({ data: { organizer: { email: savedCalendarId } } }),
+      savedCalendarId,
+    ],
+    [
+      "the saved calendar when the lookup fails",
+      savedCalendarId,
+      vi.fn().mockRejectedValue(buildGoogleError(500)),
+      savedCalendarId,
+    ],
+    [
+      "the primary calendar when the event was moved there",
+      savedCalendarId,
+      vi.fn().mockResolvedValue({ data: { organizer: { email: "user@example.com", self: true } } }),
+      "primary",
+    ],
+    [
+      "the primary calendar when no calendar is saved",
+      null,
+      vi.fn().mockRejectedValue(buildGoogleError(404)),
+      "primary",
+    ],
+  ] as const;
+
+  beforeEach(() => {
+    setFullMockOAuthManagerRequest();
+    eventsUpdateMock.mockReset().mockResolvedValue({ data: updatedEvent });
+    eventsPatchMock.mockReset().mockResolvedValue({ data: updatedEvent });
+    eventsDeleteMock.mockReset().mockResolvedValue({});
+    Object.assign(calendarMock.calendar_v3.Calendar().events, {
+      update: eventsUpdateMock,
+      patch: eventsPatchMock,
+      delete: eventsDeleteMock,
+    });
+  });
+
+  test.each(cases)("should update the event in %s", async (_name, externalCalendarId, get, calendarId) => {
+    Object.assign(calendarMock.calendar_v3.Calendar().events, { get });
+
+    await BuildCalendarService(mockCredential).updateEvent(
+      "existing-event-id",
+      testCalEvent,
+      externalCalendarId
+    );
+
+    expect(eventsUpdateMock.mock.calls).toEqual([[expect.objectContaining({ calendarId })]]);
+    expect(eventsPatchMock.mock.calls).toEqual([[expect.objectContaining({ calendarId })]]);
+  });
+
+  test.each(cases)("should delete the event from %s", async (_name, externalCalendarId, get, calendarId) => {
+    Object.assign(calendarMock.calendar_v3.Calendar().events, { get });
+
+    await BuildCalendarService(mockCredential).deleteEvent(
+      "existing-event-id",
+      testCalEvent,
+      externalCalendarId
+    );
+
+    expect(eventsDeleteMock.mock.calls).toEqual([[expect.objectContaining({ calendarId })]]);
   });
 });
 
