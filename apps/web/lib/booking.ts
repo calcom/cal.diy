@@ -160,7 +160,12 @@ export const handleSeatsEventTypeOnBooking = async (
   seatReferenceUid?: string,
   isHost?: boolean
 ) => {
-  bookingInfo.responses = {};
+  // A booking made before seats were turned on has no seats. Its responses belong to its only
+  // attendee, so clearing them would title the page "between <host> and Nameless". The attendee
+  // visibility rules below still apply to it.
+  if (bookingInfo.seatsReferences?.length) {
+    bookingInfo.responses = {};
+  }
   type seatAttendee = {
     attendee: {
       email: string;
@@ -210,6 +215,12 @@ export const handleSeatsEventTypeOnBooking = async (
       bookingInfo.attendees = attendee ? [attendee] : [];
     } else {
       bookingInfo.attendees = [];
+      // A booking made before seats were turned on keeps its responses. Only its name is needed to
+      // title the page, so the hidden attendee's email, guests and other answers are dropped.
+      const responses = bookingInfo.responses;
+      const name =
+        responses && typeof responses === "object" && !Array.isArray(responses) ? responses.name : undefined;
+      bookingInfo.responses = name !== undefined && name !== null ? { name } : {};
     }
   }
 
