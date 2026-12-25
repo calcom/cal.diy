@@ -31,16 +31,20 @@ const SENSITIVE_FIELDS_SET = new Set<string>(SENSITIVE_FIELDS);
  * This approach is more efficient as it leverages native JSON serialization.
  */
 function createReplacer(): (key: string, value: unknown) => unknown {
-  // Use a WeakSet to track circular references
-  const seen = new WeakSet();
+  // Only the chain of objects currently being serialized counts, so that an object
+  // referenced from two places is not mistaken for a circular reference.
+  const ancestors: object[] = [];
 
-  return function replacer(key: string, value: unknown): unknown {
+  return function replacer(this: unknown, key: string, value: unknown): unknown {
     // Handle circular references
     if (value && typeof value === "object") {
-      if (seen.has(value)) {
+      while (ancestors.length > 0 && ancestors[ancestors.length - 1] !== this) {
+        ancestors.pop();
+      }
+      if (ancestors.includes(value)) {
         return "[Circular]";
       }
-      seen.add(value);
+      ancestors.push(value);
     }
 
     // Redact sensitive fields
@@ -64,6 +68,8 @@ function createReplacer(): (key: string, value: unknown) => unknown {
         errorObj.cause = value.cause;
       }
 
+      // The error's children are serialized with errorObj as their holder
+      ancestors.push(errorObj);
       return errorObj;
     }
 
