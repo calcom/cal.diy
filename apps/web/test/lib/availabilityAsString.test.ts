@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { availabilityAsString } from "@calcom/lib/availability";
 
@@ -113,3 +113,23 @@ it("correctly produces days and times - 24 hours", async () => {
 const replaceUnicodeSpace = (string: string) => {
   return string.replace(/\u202f/g, " ");
 };
+
+it.each([
+  { hour12: false, expected: "Sun, 02:30 - 04:00" },
+  { hour12: true, expected: "Sun, 2:30 AM - 4:00 AM" },
+])("preserves wall-clock hours across a DST gap (hour12=$hour12)", ({ hour12, expected }) => {
+  vi.stubEnv("TZ", "America/New_York");
+  try {
+    const availability = {
+      days: [0],
+      startTime: new Date("2026-03-08T02:30:00.000Z"),
+      endTime: new Date("2026-03-08T04:00:00.000Z"),
+    };
+
+    expect(replaceUnicodeSpace(availabilityAsString(availability, { locale: "en-US", hour12 }))).toBe(
+      expected
+    );
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

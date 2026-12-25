@@ -153,11 +153,14 @@ export function availabilityAsString(
   };
 
   const timeSpan = (availability: Pick<Availability, "days" | "startTime" | "endTime">) => {
-    return `${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "numeric", hour12 }).format(
-      new Date(availability.startTime.toISOString().slice(0, -1))
-    )} - ${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "numeric", hour12 }).format(
-      new Date(availability.endTime.toISOString().slice(0, -1))
-    )}`;
+    // Availability stores wall-clock hours in UTC; local parsing can shift them across DST gaps.
+    const formatter = new Intl.DateTimeFormat(locale, {
+      hour: "numeric",
+      minute: "numeric",
+      hour12,
+      timeZone: "UTC",
+    });
+    return `${formatter.format(availability.startTime)} - ${formatter.format(availability.endTime)}`;
   };
 
   return `${weekSpan(availability)}, ${timeSpan(availability)}`;
