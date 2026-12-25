@@ -6,7 +6,7 @@ import { POST } from "../route";
 const HOME_TIME_ZONE = "Europe/London";
 const TRIP_TIME_ZONE = "Asia/Tokyo";
 
-type Trip = { startDate: Date; endDate?: Date; prevTimeZone?: string };
+type Trip = { startDate: Date; endDate?: Date; timeZone?: string; prevTimeZone?: string };
 
 const createHostWithTrip = async (currentTimeZone: string, trip: Trip): Promise<void> => {
   await prismock.user.create({
@@ -73,6 +73,35 @@ describe("/api/cron/changeTimeZone", () => {
       await createHostWithTrip("America/Los_Angeles", { startDate: new Date("2026-01-15T00:00:00-08:00") });
 
       expect(await runCron()).toEqual({ timeZonesChanged: 1 });
+
+      await expectHostTimeZone(TRIP_TIME_ZONE);
+      expect(await prismock.travelSchedule.count()).toBe(0);
+    });
+
+    test("should wait until the host's trip with an end date is over", async () => {
+      await createHostWithTrip("America/New_York", {
+        startDate: new Date("2026-01-10T00:00:00Z"),
+        endDate: new Date("2026-01-15T00:00:00Z"),
+        timeZone: "America/New_York",
+        prevTimeZone: HOME_TIME_ZONE,
+      });
+      const startDate = new Date("2026-01-14T20:30:00-05:00");
+      await prismock.travelSchedule.create({
+        data: { id: 2, userId: 1, timeZone: TRIP_TIME_ZONE, startDate },
+      });
+
+      for (const hour of ["02", "03", "04"]) {
+        vi.setSystemTime(`2026-01-15T${hour}:00:00Z`);
+        expect(await runCron()).toEqual({ timeZonesChanged: 0 });
+      }
+
+      await expectHostTimeZone("America/New_York");
+      expect(await prismock.travelSchedule.count()).toBe(2);
+
+      for (const hour of ["05", "06"]) {
+        vi.setSystemTime(`2026-01-15T${hour}:00:00Z`);
+        await runCron();
+      }
 
       await expectHostTimeZone(TRIP_TIME_ZONE);
       expect(await prismock.travelSchedule.count()).toBe(0);

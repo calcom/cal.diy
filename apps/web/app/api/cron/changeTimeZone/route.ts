@@ -117,6 +117,7 @@ async function postHandler(request: NextRequest) {
           },
         },
       ],
+      NOT: { endDate: null, user: { travelSchedules: { some: { prevTimeZone: { not: null } } } } },
     },
     select: travelScheduleSelect,
   });
