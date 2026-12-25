@@ -1,10 +1,16 @@
 "use client";
 
 import type { Timezones } from "@calcom/lib/timezone";
-import { addTimezonesToDropdown, filterBySearchText, handleOptionLabel } from "@calcom/lib/timezone";
+import {
+  addTimezonesToDropdown,
+  buildRankedTimezoneOptions,
+  filterBySearchText,
+  handleOptionLabel,
+} from "@calcom/lib/timezone";
 import classNames from "@calcom/ui/classNames";
 import { getReactSelectProps, inputStyles } from "@calcom/ui/components/form";
 import { useCallback, useMemo, useState } from "react";
+import type { InputActionMeta } from "react-select";
 import type { ITimezone, ITimezoneOption, Props as SelectProps } from "react-timezone-select";
 import BaseSelect from "react-timezone-select";
 
@@ -41,13 +47,16 @@ export function TimezoneSelectComponent({
    *
    * We make sure to be able to search through both options, and flip the key/value on final display.
    */
+  const [searchText, setSearchText] = useState("");
   const [additionalTimezones, setAdditionalTimezones] = useState<Timezones>([]);
 
   const handleInputChange = useCallback(
-    (searchText: string) => {
-      if (data) setAdditionalTimezones(filterBySearchText(searchText, data));
+    (inputValue: string, actionMeta: InputActionMeta) => {
+      setSearchText(inputValue);
+      if (data) setAdditionalTimezones(filterBySearchText(inputValue, data));
+      props.onInputChange?.(inputValue, actionMeta);
     },
-    [data]
+    [data, props.onInputChange]
   );
 
   const reactSelectProps = useMemo(() => getReactSelectProps({ components: components || {} }), [components]);
@@ -59,6 +68,11 @@ export function TimezoneSelectComponent({
     }),
     [data, isWebTimezoneSelect, additionalTimezones]
   );
+
+  const rankedOptions = useMemo(() => {
+    if (!searchText.trim()) return undefined;
+    return buildRankedTimezoneOptions(timezones, searchText);
+  }, [timezones, searchText]);
 
   const handleChange = useCallback(
     (selectedOption: ITimezoneOption | null) => {
@@ -112,8 +126,9 @@ export function TimezoneSelectComponent({
             height: grow ? "h-auto " : size === "sm" ? "200px" : "180px",
           }),
       }}
-      onInputChange={handleInputChange}
       {...props}
+      {...(rankedOptions ? { options: rankedOptions } : {})}
+      onInputChange={handleInputChange}
       onChange={handleChange}
       formatOptionLabel={formatOption}
       getOptionLabel={getLabel}

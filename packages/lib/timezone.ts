@@ -1,7 +1,5 @@
-import type { ITimezoneOption } from "react-timezone-select";
-
 import dayjs from "@calcom/dayjs";
-
+import type { ITimezoneOption } from "react-timezone-select";
 import isProblematicTimezone from "./isProblematicTimezone";
 
 export type Timezones = { label: string; timezone: string }[];
@@ -22,6 +20,58 @@ export const addTimezonesToDropdown = (timezones: Timezones) => {
       })
       .map(({ label, timezone }) => [timezone, label])
   );
+};
+
+export const getTimezoneMatchRank = (cityLabel: string, timezone: string, searchText: string): number => {
+  const query = searchText.trim().toLowerCase();
+  if (!query) return 0;
+
+  const normalizedLabel = cityLabel.trim().toLowerCase();
+  if (normalizedLabel === query) return 0;
+  if (normalizedLabel.startsWith(query)) return 1;
+
+  const ianaCity = (timezone.split("/").pop() ?? timezone).replace(/_/g, " ").toLowerCase();
+  if (ianaCity === query) return 2;
+  if (ianaCity.startsWith(query)) return 3;
+
+  if (normalizedLabel.includes(query)) return 4;
+  if (timezone.toLowerCase().includes(query)) return 5;
+
+  return 6;
+};
+
+const formatGmtOffsetLabel = (utcOffsetMinutes: number): string => {
+  const sign = utcOffsetMinutes < 0 ? "-" : "+";
+  const absMinutes = Math.abs(utcOffsetMinutes);
+  const hours = Math.floor(absMinutes / 60);
+  const minutes = String(absMinutes % 60).padStart(2, "0");
+  return `GMT${sign}${hours}:${minutes}`;
+};
+
+export const buildRankedTimezoneOptions = (
+  timezones: Record<string, string>,
+  searchText: string
+): ITimezoneOption[] => {
+  return Object.entries(timezones)
+    .map(([timezone, cityLabel]) => {
+      const utcOffsetMinutes = dayjs.tz(undefined, timezone).utcOffset();
+      const offset = utcOffsetMinutes / 60;
+      const gmtLabel = formatGmtOffsetLabel(utcOffsetMinutes);
+      return {
+        rank: getTimezoneMatchRank(cityLabel, timezone, searchText),
+        option: {
+          value: timezone,
+          label: `(${gmtLabel}) ${cityLabel}`,
+          offset,
+        } satisfies ITimezoneOption,
+      };
+    })
+    .sort((a, b) => {
+      const rankDiff = a.rank - b.rank;
+      if (rankDiff !== 0) return rankDiff;
+      return (a.option.offset ?? 0) - (b.option.offset ?? 0);
+    })
+    .map(({ option }) => option);
 };
 
 const formatOffset = (offset: string) =>
