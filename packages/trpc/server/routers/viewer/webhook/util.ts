@@ -82,7 +82,7 @@ export async function assertWebhookManagementPermission(
   if (lookupId) {
     const webhook = await prisma.webhook.findUnique({
       where: { id: lookupId },
-      select: { id: true, userId: true, teamId: true, eventTypeId: true },
+      select: { id: true, userId: true, teamId: true, eventTypeId: true, platform: true },
     });
 
     if (!webhook) {
@@ -93,19 +93,29 @@ export async function assertWebhookManagementPermission(
       throw new TRPCError({ code: "UNAUTHORIZED" });
     }
 
+    // Platform webhooks are instance-wide and must stay admin-only even when
+    // the row also carries a teamId.
+    if (webhook.platform && user.role !== "ADMIN") {
+      throw new TRPCError({ code: "FORBIDDEN" });
+    }
+
     // Authorize the stored scope first. If a transfer only authorized the
     // destination team, a caller could edit or read someone else's webhook by
-    // supplying a team they manage.
+    // supplying a team they manage. A webhook can carry both a teamId and an
+    // eventTypeId, so both scopes must be authorized rather than only the first.
     if (webhook.teamId) {
       teamIdsToAuthorize.add(webhook.teamId);
-    } else if (webhook.eventTypeId) {
+    }
+    if (webhook.eventTypeId) {
       await collectEventTypeTeam(user, webhook.eventTypeId, teamIdsToAuthorize);
-    } else if (webhook.userId === null) {
-      if (user.role !== "ADMIN") {
+    } else if (!webhook.teamId) {
+      if (webhook.userId === null) {
+        if (user.role !== "ADMIN") {
+          throw new TRPCError({ code: "FORBIDDEN" });
+        }
+      } else if (webhook.userId !== user.id) {
         throw new TRPCError({ code: "FORBIDDEN" });
       }
-    } else if (webhook.userId !== user.id) {
-      throw new TRPCError({ code: "FORBIDDEN" });
     }
 
     // Transfers must also be authorized for the destination team. Both checks

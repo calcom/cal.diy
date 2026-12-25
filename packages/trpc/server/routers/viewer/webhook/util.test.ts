@@ -186,6 +186,40 @@ describe("assertWebhookManagementPermission", () => {
 
   });
 
+  describe("mixed-scope webhooks", () => {
+    it("rejects a team admin who does not manage the event type's team", async () => {
+      mockWebhookLookup({ id: "mw1", userId: null, teamId: 10, eventTypeId: 55 });
+      mockEventTypeLookup({ id: 55, userId: null, teamId: 20 });
+      mockMembershipLookup(10, MembershipRole.ADMIN);
+      mockMembershipLookup(20, null);
+
+      await expect(
+        assertWebhookManagementPermission(regularUser, { id: "mw1" })
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+
+    it("allows a caller who manages both the stored team and the event type's team", async () => {
+      mockWebhookLookup({ id: "mw1", userId: null, teamId: 10, eventTypeId: 55 });
+      mockEventTypeLookup({ id: 55, userId: null, teamId: 20 });
+      mockMembershipLookup(10, MembershipRole.ADMIN);
+      mockMembershipLookup(20, MembershipRole.ADMIN);
+
+      await expect(
+        assertWebhookManagementPermission(regularUser, { id: "mw1" })
+      ).resolves.toBeUndefined();
+    });
+
+    it("rejects a caller who does not manage the stored team even when they own the event type", async () => {
+      mockWebhookLookup({ id: "mw1", userId: null, teamId: 10, eventTypeId: 55 });
+      mockEventTypeLookup({ id: 55, userId: regularUser.id, teamId: null });
+      mockMembershipLookup(10, null);
+
+      await expect(
+        assertWebhookManagementPermission(regularUser, { id: "mw1" })
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+  });
+
   describe("webhook transfers", () => {
     it("rejects moving a team webhook to a destination team the caller does not manage", async () => {
       // Webhook belongs to team 10 (caller owns team 10), caller tries to move it to team 20 (not owned)
@@ -357,6 +391,33 @@ describe("assertWebhookManagementPermission", () => {
       await expect(
         assertWebhookManagementPermission(adminUser, { id: "pw1" })
       ).resolves.toBeUndefined();
+    });
+
+    it("rejects a team admin for a platform webhook that also has a teamId", async () => {
+      mockWebhookLookup({ id: "pw2", userId: null, teamId: 10, eventTypeId: null, platform: true });
+      mockMembershipLookup(10, MembershipRole.ADMIN);
+
+      await expect(
+        assertWebhookManagementPermission(regularUser, { id: "pw2" })
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+
+    it("allows an instance admin who manages the linked team for a platform webhook with a teamId", async () => {
+      mockWebhookLookup({ id: "pw2", userId: null, teamId: 10, eventTypeId: null, platform: true });
+      mockMembershipLookup(10, MembershipRole.ADMIN);
+
+      await expect(
+        assertWebhookManagementPermission(adminUser, { id: "pw2" })
+      ).resolves.toBeUndefined();
+    });
+
+    it("rejects an instance admin who does not manage the platform webhook's linked team", async () => {
+      mockWebhookLookup({ id: "pw2", userId: null, teamId: 10, eventTypeId: null, platform: true });
+      mockMembershipLookup(10, null);
+
+      await expect(
+        assertWebhookManagementPermission(adminUser, { id: "pw2" })
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
     });
   });
 
