@@ -40,6 +40,7 @@ import { describe, expect, beforeEach } from "vitest";
 
 import { appStoreMetadata } from "@calcom/app-store/apps.metadata.generated";
 import { WEBAPP_URL } from "@calcom/lib/constants";
+import { ErrorCode } from "@calcom/lib/errorCodes";
 import logger from "@calcom/lib/logger";
 import { resetTestSMS } from "@calcom/lib/testSMS";
 import { BookingStatus, SchedulingType } from "@calcom/prisma/enums";
@@ -2289,6 +2290,84 @@ describe("handleNewBooking", () => {
         },
         timeout
       );
+
+      describe("when the original booking is already cancelled as rescheduled", () => {
+        const originalBookingUid = "n5Wv3eHgconAED2j4gcVhP";
+        const { dateString: plus1DateString } = getDate({ dateIncrement: 1 });
+        const originalBooking = {
+          uid: originalBookingUid,
+          eventTypeId: 1,
+          status: BookingStatus.CANCELLED,
+          rescheduled: true,
+          startTime: `${plus1DateString}T05:00:00.000Z`,
+          endTime: `${plus1DateString}T05:15:00.000Z`,
+        };
+        const rescheduleRequest = getMockRequestDataForBooking({
+          data: {
+            eventTypeId: 1,
+            rescheduleUid: originalBookingUid,
+            start: `${plus1DateString}T04:00:00.000Z`,
+            end: `${plus1DateString}T04:15:00.000Z`,
+            responses: { email: "booker@example.com", name: "Booker" },
+          },
+        });
+
+        const createScenarioWithBookings = (
+          bookings: Parameters<typeof getScenarioData>[0]["bookings"]
+        ): ReturnType<typeof createBookingScenario> =>
+          createBookingScenario(
+            getScenarioData({
+              eventTypes: [{ id: 1, slotInterval: 15, length: 15, users: [{ id: 101 }] }],
+              bookings,
+              organizer: getOrganizer({
+                name: "Organizer",
+                email: "organizer@example.com",
+                id: 101,
+                schedules: [TestData.schedules.IstWorkHours],
+              }),
+            })
+          );
+
+        test.each([BookingStatus.ACCEPTED, BookingStatus.CANCELLED])(
+          "should not reschedule it again when its replacement is %s",
+          async (replacementStatus) => {
+            await createScenarioWithBookings([
+              originalBooking,
+              {
+                uid: "replacement-booking-uid",
+                fromReschedule: originalBookingUid,
+                eventTypeId: 1,
+                status: replacementStatus,
+                startTime: `${plus1DateString}T06:00:00.000Z`,
+                endTime: `${plus1DateString}T06:15:00.000Z`,
+              },
+            ]);
+
+            await expect(getNewBookingHandler()({ bookingData: rescheduleRequest })).rejects.toMatchObject({
+              statusCode: 400,
+              message: ErrorCode.CancelledBookingsCannotBeRescheduled,
+            });
+            expect(await prismaMock.booking.count()).toBe(2);
+          },
+          timeout
+        );
+
+        test(
+          "should reschedule it once when the organizer requested the reschedule",
+          async () => {
+            await createScenarioWithBookings([originalBooking]);
+
+            await getNewBookingHandler()({ bookingData: rescheduleRequest });
+
+            expect(
+              await prismaMock.booking.count({
+                where: { fromReschedule: originalBookingUid, status: BookingStatus.ACCEPTED },
+              })
+            ).toBe(1);
+          },
+          timeout
+        );
+      });
     });
     describe("Team event-type", () => {
       test(

@@ -1,4 +1,6 @@
 import dayjs from "@calcom/dayjs";
+import { ErrorCode } from "@calcom/lib/errorCodes";
+import { ErrorWithCode } from "@calcom/lib/errors";
 import { isPrismaObjOrUndefined } from "@calcom/lib/isPrismaObj";
 import { withReporting } from "@calcom/lib/sentryWrapper";
 import prisma from "@calcom/prisma";
@@ -138,7 +140,17 @@ async function saveBooking(
 
   return prisma.$transaction(async (tx) => {
     if (originalBookingUpdateDataForCancellation) {
-      await tx.booking.update(originalBookingUpdateDataForCancellation);
+      const originalBooking = await tx.booking.update(originalBookingUpdateDataForCancellation);
+      const replacementBooking = await tx.booking.findFirst({
+        where: { fromReschedule: originalBooking.uid },
+        select: { id: true },
+      });
+      if (replacementBooking) {
+        throw new ErrorWithCode(
+          ErrorCode.CancelledBookingsCannotBeRescheduled,
+          ErrorCode.CancelledBookingsCannotBeRescheduled
+        );
+      }
     }
 
     const booking = await tx.booking.create(createBookingObj);
