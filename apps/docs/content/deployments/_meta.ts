@@ -1,4 +1,5 @@
 export default {
+  appdonia: "Appdonia",
   aws: "AWS",
   azure: "Azure",
   elestio: "Elestio",
