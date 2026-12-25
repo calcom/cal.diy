@@ -188,7 +188,7 @@ const createNewSeat = async (
 
   /**
    * Remember objects are passed into functions as references
-   * so if you modify it in a inner function it will be modified in the outer function
+   * so if you modify it in an inner function it will be modified in the outer function
    * deep cloning evt to avoid this
    */
   if (!evt?.uid) {
