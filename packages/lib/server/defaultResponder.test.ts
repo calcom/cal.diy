@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ErrorCode } from "@calcom/lib/errorCodes";
 
 import { defaultResponder } from "./defaultResponder";
+import { performance } from "./perfObserver";
 
 /**
  * Creates a mock TRPC-like error for testing purposes.
@@ -61,5 +62,22 @@ describe("defaultResponder", () => {
     } as unknown as NextApiResponse;
     await defaultResponder(f)(req, res);
     expect(res.status).toHaveBeenCalledWith(429);
+  });
+
+  it("should not leave performance entries behind after a request", async () => {
+    performance.clearMarks();
+    performance.clearMeasures();
+    const f = vi.fn().mockResolvedValue({});
+    const req = { method: "GET", url: "/api/test" } as NextApiRequest;
+    const res = {
+      json: vi.fn(),
+      writableEnded: false,
+      setHeader: vi.fn(),
+    } as unknown as NextApiResponse;
+
+    await defaultResponder(f)(req, res);
+
+    expect(performance.getEntriesByType("mark")).toHaveLength(0);
+    expect(performance.getEntriesByType("measure")).toHaveLength(0);
   });
 });

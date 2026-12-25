@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { ErrorCode } from "@calcom/lib/errorCodes";
+import { performance } from "@calcom/lib/server/perfObserver";
 
 import { TRPCError } from "@trpc/server";
 
@@ -76,5 +77,18 @@ describe("defaultResponderForAppDir", () => {
       url: undefined,
       method: undefined,
     });
+  });
+
+  it("should not leave performance entries behind after a request", async () => {
+    performance.clearMarks();
+    performance.clearMeasures();
+    const f = vi.fn().mockResolvedValue(NextResponse.json({ success: true }));
+    const req = { method: "GET", url: "/api/test" } as unknown as NextRequest;
+    const params = Promise.resolve<Params>({});
+
+    await defaultResponderForAppDir(f)(req, { params });
+
+    expect(performance.getEntriesByType("mark")).toHaveLength(0);
+    expect(performance.getEntriesByType("measure")).toHaveLength(0);
   });
 });
