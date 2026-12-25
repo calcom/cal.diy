@@ -10,6 +10,8 @@ const config = {
   fallbackLng: {
     default: ["en"],
     zh: ["zh-CN"],
+    "fa-IR": ["fa", "en"],
+    "fa-AF": ["fa", "en"],
   },
   reloadOnPrerender: process.env.NODE_ENV !== "production",
   localePath: path.resolve(__dirname, "./locales"),

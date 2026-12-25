@@ -27,7 +27,7 @@ export function mergeWithEnglishFallback(localeTranslations: Record<string, stri
  * @returns {Promise<Record<string, string>>} Translations object or fallback translations on failure
  */
 export async function loadTranslations(_locale: string, _ns: string) {
-  let locale = _locale === "zh" ? "zh-CN" : _locale;
+  let locale = _locale === "zh" ? "zh-CN" : /^fa(?:-|$)/i.test(_locale) ? "fa" : _locale;
   locale = i18n.locales.includes(locale) ? locale : "en";
   const ns = SUPPORTED_NAMESPACES.includes(_ns) ? _ns : "common";
   const cacheKey = `${locale}-${ns}`;
@@ -55,7 +55,8 @@ export async function loadTranslations(_locale: string, _ns: string) {
  * @param {string} ns - The namespace for the translations
  * @returns {Promise<Function>} A translation function bound to the specified locale and namespace
  */
-export const getTranslation = async (locale: string, ns: string) => {
+export const getTranslation = async (requestedLocale: string, ns: string) => {
+  const locale = /^fa(?:-|$)/i.test(requestedLocale) ? "fa" : requestedLocale;
   const cacheKey = `${locale}-${ns}`;
   const cachedInstance = i18nInstanceCache.get(cacheKey);
   if (cachedInstance) {

@@ -16,6 +16,7 @@
       "es-419",
       "eu",
       "et",
+      "fa",
       "fi",
       "fr",
       "he",
@@ -44,7 +45,9 @@
   },
   "buckets": {
     "json": {
-      "include": ["packages/i18n/locales/[locale]/common.json"]
+      "include": [
+        "packages/i18n/locales/[locale]/common.json"
+      ]
     }
   },
   "$schema": "https://lingo.dev/schema/i18n.json"

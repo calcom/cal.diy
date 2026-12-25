@@ -34,7 +34,7 @@ export const getLocale = async (
   const tokenLocale = token?.["locale"];
 
   if (tokenLocale) {
-    return tokenLocale;
+    return typeof tokenLocale === "string" && /^fa(?:-|$)/i.test(tokenLocale) ? "fa" : tokenLocale;
   }
 
   const acceptLanguage =
@@ -54,6 +54,8 @@ export const getLocale = async (
   const testedRegion = /^[a-zA-Z0-9]+$/.test(region) ? region : "";
 
   const requestedLocale = `${testedCode}${testedRegion !== "" ? "-" : ""}${testedRegion}`;
+
+  if (testedCode.toLowerCase() === "fa") return "fa";
 
   // use fallback to closest supported locale.
   // for instance, es-419 will be transformed to es
