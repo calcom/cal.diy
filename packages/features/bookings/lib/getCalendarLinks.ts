@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { createEvent } from "ics";
+import { createEvents } from "ics";
 import { RRule } from "rrule";
 import type { z } from "zod";
 
@@ -19,43 +19,62 @@ export const enum CalendarLinkType {
   ICS = "ics",
 }
 
+type Occurrence = { startTime: Dayjs; endTime: Dayjs; videoCallUrl: string | null };
+
 const buildICalLink = ({
-  startTime,
-  endTime,
+  occurrences,
   title,
   description,
-  location,
 }: {
-  startTime: Dayjs;
-  endTime: Dayjs;
+  occurrences: Occurrence[];
   title: string;
   description: string | null;
-  location: string | null;
 }) => {
-  const durationInMinutes = endTime.diff(startTime, "minutes");
-
-  const iCalEvent = createEvent({
-    start: [
-      startTime.toDate().getUTCFullYear(),
-      (startTime.toDate().getUTCMonth() as number) + 1,
-      startTime.toDate().getUTCDate(),
-      startTime.toDate().getUTCHours(),
-      startTime.toDate().getUTCMinutes(),
-    ],
-    startInputType: "utc",
-    title,
-    duration: {
-      minutes: durationInMinutes,
-    },
-    ...(description ? { description } : {}),
-    ...(location ? { location } : {}),
-  });
+  // One event per occurrence instead of an RRULE: a rule on a UTC start drifts by an hour after a DST change
+  // and can't leave out occurrences that were cancelled or moved.
+  const iCalEvent = createEvents(
+    occurrences.map(({ startTime, endTime, videoCallUrl }) => ({
+      start: [
+        startTime.toDate().getUTCFullYear(),
+        (startTime.toDate().getUTCMonth() as number) + 1,
+        startTime.toDate().getUTCDate(),
+        startTime.toDate().getUTCHours(),
+        startTime.toDate().getUTCMinutes(),
+      ],
+      startInputType: "utc",
+      title,
+      duration: {
+        minutes: endTime.diff(startTime, "minutes"),
+      },
+      ...(description ? { description } : {}),
+      ...(videoCallUrl ? { location: videoCallUrl } : {}),
+    }))
+  );
 
   if (iCalEvent.error) {
     throw iCalEvent.error;
   }
 
   return `data:text/calendar,${encodeURIComponent(iCalEvent.value ? iCalEvent.value : false)}`;
+};
+
+/**
+ * Number of repeats needed to reach the last booked occurrence. Cancelled occurrences still use up a repeat, so
+ * counting only the booked ones would cut off the end of the series.
+ */
+const getRecurrenceCount = (recurringEvent: RecurringEventOrPrismaJsonObject, occurrences: Occurrence[]) => {
+  if (!recurringEvent || occurrences.length < 2) return occurrences.length;
+
+  const repeats = new RRule({
+    ...recurringEvent,
+    count: null,
+    tzid: null,
+    dtstart: occurrences[0].startTime.toDate(),
+    // The rule runs in UTC, so a DST change can put the last repeat slightly after the booked time.
+    until: occurrences[occurrences.length - 1].startTime.add(2, "hours").toDate(),
+  }).all().length;
+
+  return Math.max(repeats, occurrences.length);
 };
 
 const buildGoogleCalendarLink = ({
@@ -65,6 +84,7 @@ const buildGoogleCalendarLink = ({
   eventDescription,
   bookingLocation,
   recurringEvent,
+  recurrenceCount,
 }: {
   startTime: Dayjs;
   endTime: Dayjs;
@@ -72,10 +92,14 @@ const buildGoogleCalendarLink = ({
   eventDescription: string | null;
   bookingLocation: string | null;
   recurringEvent: RecurringEventOrPrismaJsonObject;
+  recurrenceCount: number;
 }) => {
   const startTimeInUtcFormat = startTime.utc().format("YYYYMMDDTHHmmss[Z]");
   const endTimeInUtcFormat = endTime.utc().format("YYYYMMDDTHHmmss[Z]");
-  const recurrence = recurringEvent ? encodeURIComponent(new RRule(recurringEvent).toString()) : "";
+  const recurrence =
+    recurringEvent && recurrenceCount > 1
+      ? encodeURIComponent(new RRule({ ...recurringEvent, count: recurrenceCount }).toString())
+      : "";
 
   const location = bookingLocation ? encodeURIComponent(bookingLocation) : "";
   const description = encodeURIComponent(eventDescription ?? "");
@@ -138,6 +162,7 @@ const buildMicrosoftOutlookLink = ({
 export const getCalendarLinks = ({
   booking,
   eventType,
+  recurringBookings,
   t,
 }: {
   booking: {
@@ -162,6 +187,13 @@ export const getCalendarLinks = ({
     }[];
     title: string;
   };
+  /**
+   * The booked occurrences to add for a recurring booking. Without them, only `booking` is added:
+   * `eventType.recurringEvent.count` is the maximum a booker can choose, not what was booked.
+   */
+  recurringBookings?:
+    | { startTime: string | Date; endTime: string | Date; videoCallUrl: string | null }[]
+    | null;
   t: TFunction;
 }) => {
   let evtName = eventType.eventName;
@@ -190,13 +222,24 @@ export const getCalendarLinks = ({
   const endTime = dayjs(booking.endTime);
   const recurringEvent = eventType.recurringEvent;
 
+  const occurrences: Occurrence[] = recurringBookings?.length
+    ? recurringBookings
+        .map((occurrence) => ({
+          startTime: dayjs(occurrence.startTime),
+          endTime: dayjs(occurrence.endTime),
+          videoCallUrl: occurrence.videoCallUrl,
+        }))
+        .sort((a, b) => a.startTime.valueOf() - b.startTime.valueOf())
+    : [{ startTime, endTime, videoCallUrl }];
+
   const googleCalendarLink = buildGoogleCalendarLink({
-    startTime,
-    endTime,
+    startTime: occurrences[0].startTime,
+    endTime: occurrences[0].endTime,
     eventName,
     eventDescription,
-    bookingLocation: videoCallUrl ?? null,
+    bookingLocation: occurrences[0].videoCallUrl,
     recurringEvent,
+    recurrenceCount: getRecurrenceCount(recurringEvent, occurrences),
   });
 
   const microsoftOfficeLink = buildMicrosoftOfficeLink({
@@ -219,11 +262,9 @@ export const getCalendarLinks = ({
   let icsFileLink = "";
   try {
     icsFileLink = buildICalLink({
-      startTime,
-      endTime,
+      occurrences,
       title: eventName,
       description: eventDescription ?? null,
-      location: videoCallUrl ?? null,
     });
   } catch (error) {
     console.error("Error generating ICS file", error);
