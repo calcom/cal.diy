@@ -232,18 +232,18 @@ export class StripeService {
     return null;
   }
 
-  async createStripeCustomerId(user: Pick<User, "email" | "name" | "metadata">) {
-    let customerId: string;
-
+  async createStripeCustomerId(user: Pick<User, "email" | "name" | "metadata">): Promise<string> {
     const stripe = this.getStripe();
-    try {
-      const customersResponse = await stripe.customers.list({
-        email: user.email,
-        limit: 1,
-      });
+    const customersResponse = await stripe.customers.list({
+      email: user.email,
+      limit: 1,
+    });
 
-      customerId = customersResponse.data[0].id;
-    } catch (error) {
+    const existingCustomer = customersResponse.data[0];
+    let customerId: string;
+    if (existingCustomer) {
+      customerId = existingCustomer.id;
+    } else {
       const customer = await stripe.customers.create({ email: user.email });
       customerId = customer.id;
     }
