@@ -23,5 +23,6 @@ test.describe("Change Password Test", () => {
     await submitAndWaitForResponse(page, "/api/trpc/auth/changePassword?batch=1", {
       action: () => page.locator("text=Update").click(),
     });
+    await pro.apiLogin(undefined, `${pro.username}Aa1111`);
   });
 });
