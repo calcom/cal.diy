@@ -1841,6 +1841,10 @@ model Task {
   lastError           String?
   lastFailedAttemptAt DateTime?
   referenceUid        String?
+  // The time at which a cron pass claimed (or last renewed) the task, cleared when the attempt finishes
+  lockedAt            DateTime?
+  // Token of the cron pass that holds the claim
+  lockedBy            String?
 
   // unique index on referenceUid,type to avoid duplicate tasks
   @@unique([referenceUid, type])

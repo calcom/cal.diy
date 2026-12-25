@@ -40,6 +40,11 @@ export async function handlePaymentSuccess(params: {
   log.debug(`handling payment success for bookingId ${bookingId}`);
   const { booking, user: userWithCredentials, evt, eventType } = await getBooking(bookingId);
   try {
+    const payment = await prisma.payment.findUnique({ where: { id: paymentId }, select: { uid: true } });
+    if (payment) {
+      await tasker.cancelWithReference(payment.uid, "sendAwaitingPaymentEmail");
+    }
+    // tasks created before keying by payment uid are referenced by the booking uid
     await tasker.cancelWithReference(booking.uid, "sendAwaitingPaymentEmail");
     log.debug(`Cancelled scheduled awaiting payment email for booking ${bookingId}`);
   } catch (error) {
