@@ -1,9 +1,10 @@
 import { createInstance } from "i18next";
 import type { i18n as I18nInstance } from "i18next";
 
-const { i18n } = require("@calcom/i18n/next-i18next.config");
 
-const englishTranslations: Record<string, string> = require("@calcom/i18n/locales/en/common.json");
+import { i18n } from "@calcom/i18n/next-i18next.config";
+
+import englishTranslations from "@calcom/i18n/locales/en/common.json";
 
 const translationCache = new Map<string, Record<string, string>>();
 const i18nInstanceCache = new Map<string, I18nInstance>();
@@ -71,7 +72,11 @@ export const getTranslation = async (locale: string, ns: string) => {
       [locale]: {
         [ns]: resources,
       },
+      
     },
+    interpolation: {
+  escapeValue: false,
+},
     fallbackLng: "en",
   });
 
