@@ -163,12 +163,13 @@ async function hasLiveReplacement(
 ): Promise<boolean> {
   const replacements = await tx.booking.findMany({
     where: { fromReschedule: bookingUid },
-    select: { uid: true, status: true, paid: true },
+    select: { uid: true, status: true, paid: true, payment: { select: { id: true } } },
   });
 
-  for (const { uid, status, paid } of replacements) {
+  for (const { uid, status, paid, payment } of replacements) {
     const isCancelled = status === BookingStatus.CANCELLED || status === BookingStatus.REJECTED;
-    const isAwaitingPayment = requiresPayment && status === BookingStatus.PENDING && !paid;
+    const isAwaitingPayment =
+      status === BookingStatus.PENDING && !paid && (requiresPayment || payment.length > 0);
     if (!isCancelled && !isAwaitingPayment) return true;
     if (await hasLiveReplacement(tx, uid, requiresPayment)) return true;
   }

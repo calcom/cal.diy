@@ -2416,6 +2416,22 @@ describe("handleNewBooking", () => {
           },
           timeout
         );
+
+        test(
+          "should reschedule it again when the event became free while its replacement was awaiting payment",
+          async () => {
+            await createScenarioWithReplacements([], { price: 100 });
+
+            await expect(rescheduleOriginalBooking("04")).resolves.toMatchObject({ paymentRequired: true });
+            await prismaMock.eventType.update({ where: { id: 1 }, data: { metadata: {} } });
+
+            await expect(rescheduleOriginalBooking("08")).resolves.toMatchObject({
+              fromReschedule: originalBookingUid,
+              paymentRequired: false,
+            });
+          },
+          timeout
+        );
       });
     });
     describe("Team event-type", () => {
