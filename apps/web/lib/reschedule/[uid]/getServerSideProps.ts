@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getServerSession } from "@calcom/features/auth/lib/getServerSession";
 import { buildEventUrlFromBooking } from "@calcom/features/bookings/lib/buildEventUrlFromBooking";
 import { determineReschedulePreventionRedirect } from "@calcom/features/bookings/lib/reschedule/determineReschedulePreventionRedirect";
+import { getBookedDurationForReschedule } from "@calcom/features/bookings/lib/reschedule/getBookedDurationForReschedule";
 import { getDefaultEvent } from "@calcom/features/eventtypes/lib/defaultEvents";
 import { UserRepository } from "@calcom/features/users/repositories/UserRepository";
 import { maybeGetBookingUidFromSeat } from "@calcom/lib/server/maybeGetBookingUidFromSeat";
@@ -57,6 +58,7 @@ export async function getServerSideProps(context: GetServerSidePropsContext) {
             },
           },
           slug: true,
+          metadata: true,
           allowReschedulingPastBookings: true,
           disableRescheduling: true,
           allowReschedulingCancelledBookings: true,
@@ -189,6 +191,17 @@ export async function getServerSideProps(context: GetServerSidePropsContext) {
   // TODO: I think we should just forward all the query params here including coep flag
   if (coepFlag) {
     destinationUrlSearchParams.set("flag.coep", coepFlag as string);
+  }
+
+  // Without this the booker falls back to the event type's default length, so a booking made with another
+  // of the offered durations would silently change length when it is moved.
+  const bookedDuration = getBookedDurationForReschedule({
+    startTime: booking.startTime,
+    endTime: booking.endTime,
+    eventTypeMetadata: eventType.metadata,
+  });
+  if (bookedDuration) {
+    destinationUrlSearchParams.set("duration", String(bookedDuration));
   }
 
   const currentUserEmail = rescheduledBy ?? session?.user?.email;
