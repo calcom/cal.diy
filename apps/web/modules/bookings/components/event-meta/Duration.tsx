@@ -104,7 +104,11 @@ export const EventDuration = ({
   return selectedDuration ? (
     <div className="border-default relative mr-5 flex flex-row items-center justify-between rounded-md border">
       {leftVisible && (
-        <button onClick={handleLeft} className="absolute bottom-0 left-0 flex">
+        <button
+          type="button"
+          aria-label={t("scroll_durations_left")}
+          onClick={handleLeft}
+          className="absolute bottom-0 left-0 flex">
           <div className="bg-default flex h-9 w-5 items-center justify-end rounded-md">
             <ChevronLeftIcon className="text-subtle h-4 w-4" />
           </div>
@@ -118,22 +122,28 @@ export const EventDuration = ({
         {durations
           .filter((dur) => state !== "booking" || dur === selectedDuration)
           .map((duration, index) => (
-            <li
-              data-testId={`multiple-choice-${duration}mins`}
-              data-active={selectedDuration === duration ? "true" : "false"}
-              key={index}
-              onClick={() => setSelectedDuration(duration)}
-              ref={(el) => (itemRefs.current[duration] = el)}
-              className={classNames(
-                selectedDuration === duration ? "bg-emphasis" : "hover:text-emphasis",
-                "text-default cursor-pointer rounded-[4px] px-3 py-1.5 text-sm leading-tight transition"
-              )}>
-              <div className="w-max">{getDurationFormatted(duration, t)}</div>
+            <li key={index} ref={(el) => (itemRefs.current[duration] = el)}>
+              <button
+                type="button"
+                data-testId={`multiple-choice-${duration}mins`}
+                data-active={selectedDuration === duration ? "true" : "false"}
+                aria-pressed={selectedDuration === duration}
+                onClick={() => setSelectedDuration(duration)}
+                className={classNames(
+                  selectedDuration === duration ? "bg-emphasis" : "hover:text-emphasis",
+                  "text-default cursor-pointer rounded-[4px] px-3 py-1.5 text-sm leading-tight transition"
+                )}>
+                <div className="w-max">{getDurationFormatted(duration, t)}</div>
+              </button>
             </li>
           ))}
       </ul>
       {rightVisible && (
-        <button onClick={handleRight} className="absolute bottom-0 right-0 flex">
+        <button
+          type="button"
+          aria-label={t("scroll_durations_right")}
+          onClick={handleRight}
+          className="absolute bottom-0 right-0 flex">
           <div className="to-default flex h-9 w-5 bg-linear-to-r from-transparent" />
           <div className="bg-default flex h-9 w-5 items-center justify-end rounded-md">
             <ChevronRightIcon className="text-subtle h-4 w-4" />
