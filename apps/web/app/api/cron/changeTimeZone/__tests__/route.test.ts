@@ -129,10 +129,19 @@ describe("/api/cron/changeTimeZone", () => {
         expect(await prismock.travelSchedule.count()).toBe(0);
       });
 
-      test("should apply the timezone when the other trip ends in the same run", async () => {
+      test.each([
+        ["ends in the same run", "2026-01-15T06:30:00Z"],
+        ["ended more than a day ago", "2026-01-14T00:00:00Z"],
+      ])("should apply the timezone when the other trip %s", async (_, endDate) => {
         await prismock.user.update({ where: { id: 1 }, data: { timeZone: trip.timeZone } });
         await prismock.travelSchedule.create({
-          data: { ...trip, id: 2, endDate: new Date("2026-01-15T06:30:00Z"), prevTimeZone: HOME_TIME_ZONE },
+          data: {
+            ...trip,
+            id: 2,
+            startDate: new Date("2026-01-10T00:00:00Z"),
+            endDate: new Date(endDate),
+            prevTimeZone: HOME_TIME_ZONE,
+          },
         });
 
         await runCron();
@@ -167,6 +176,30 @@ describe("/api/cron/changeTimeZone", () => {
       });
 
       expect(await runCron()).toEqual({ timeZonesChanged: 1 });
+
+      await expectHostTimeZone(TRIP_TIME_ZONE);
+      expect(await prismock.travelSchedule.findMany({ select: { prevTimeZone: true } })).toEqual([
+        { prevTimeZone: HOME_TIME_ZONE },
+      ]);
+    });
+
+    test("should remember the home timezone when the host's other trip ended more than a day ago", async () => {
+      await createHostWithTrip("America/New_York", {
+        startDate: new Date("2026-01-15T00:00:00Z"),
+        endDate: new Date("2026-01-20T00:00:00Z"),
+      });
+      await prismock.travelSchedule.create({
+        data: {
+          id: 2,
+          userId: 1,
+          timeZone: "America/New_York",
+          startDate: new Date("2026-01-10T00:00:00Z"),
+          endDate: new Date("2026-01-14T00:00:00Z"),
+          prevTimeZone: HOME_TIME_ZONE,
+        },
+      });
+
+      await runCron();
 
       await expectHostTimeZone(TRIP_TIME_ZONE);
       expect(await prismock.travelSchedule.findMany({ select: { prevTimeZone: true } })).toEqual([
