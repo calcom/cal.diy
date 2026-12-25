@@ -1,12 +1,15 @@
 import { useAutoAnimate } from "@formkit/auto-animate/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Controller, useFormContext } from "react-hook-form";
 
 import dayjs from "@calcom/dayjs";
 import type { EventTypeSetupProps } from "@calcom/features/eventtypes/lib/types";
 import type { FormValues, PrivateLinkWithOptions } from "@calcom/features/eventtypes/lib/types";
 import { generateHashedLink } from "@calcom/lib/generateHashedLink";
-import { isLinkExpired as utilsIsLinkExpired } from "@calcom/lib/hashedLinksUtils";
+import {
+  hasUnsavedPrivateLinkChanges,
+  isLinkExpired as utilsIsLinkExpired,
+} from "@calcom/lib/hashedLinksUtils";
 import { useCopy } from "@calcom/lib/hooks/useCopy";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
@@ -39,6 +42,13 @@ export const MultiplePrivateLinksController = ({
   const [selectedType, setSelectedType] = useState<"time" | "usage">("usage");
   const [expiryDate, setExpiryDate] = useState<Date>(new Date());
   const [maxUsageCount, setMaxUsageCount] = useState<number | null>(1);
+  const locallyModifiedLinksRef = useRef<Set<string>>(new Set());
+  const confirmedPersistedLinksRef = useRef<Set<string>>(new Set());
+
+  const markLinkLocallyModified = (linkId: string) => {
+    locallyModifiedLinksRef.current.add(linkId);
+    confirmedPersistedLinksRef.current.delete(linkId);
+  };
 
   // Updates the form data directly when settings change
   const updateLinkSettings = (
@@ -76,6 +86,9 @@ export const MultiplePrivateLinksController = ({
 
     // Update the form value and trigger form change
     // Store the full objects so the UI can display updated settings immediately
+    if (convertedValue[index]?.link) {
+      markLinkLocallyModified(convertedValue[index].link);
+    }
     formMethods.setValue("multiplePrivateLinks", convertedValue, {
       shouldDirty: true,
       shouldTouch: true,
@@ -106,19 +119,20 @@ export const MultiplePrivateLinksController = ({
             value = [];
           }
 
-          // Convert any string values to PrivateLinkWithOptions
+          // Convert any string values to PrivateLinkWithOptions (matching the DB default maxUsageCount: 1)
           const convertedValue = value.map((val: string | PrivateLinkWithOptions) =>
-            typeof val === "string" ? { link: val, expiresAt: null, maxUsageCount: null, usageCount: 0 } : val
+            typeof val === "string" ? { link: val, expiresAt: null, maxUsageCount: 1, usageCount: 0 } : val
           );
 
           // Query all links at once instead of individually
-          const { data: allLinksData } = trpc.viewer.eventTypes.getHashedLinks.useQuery(
-            { linkIds: convertedValue.map((val) => val.link) },
-            {
-              enabled: convertedValue.length > 0,
-              refetchOnMount: true,
-            }
-          );
+          const { data: allLinksData, isSuccess: hasLoadedPersistedLinks } =
+            trpc.viewer.eventTypes.getHashedLinks.useQuery(
+              { linkIds: convertedValue.map((val) => val.link) },
+              {
+                enabled: convertedValue.length > 0,
+                refetchOnMount: true,
+              }
+            );
 
           type HashedLinkData = {
             id: number | string;
@@ -141,6 +155,7 @@ export const MultiplePrivateLinksController = ({
               usageCount: 0,
             };
 
+            markLinkLocallyModified(newPrivateLink.link);
             const newValue = [...convertedValue, newPrivateLink];
             onChange(newValue);
           };
@@ -260,6 +275,23 @@ export const MultiplePrivateLinksController = ({
 
                 const isExpired = isLinkExpired(val);
                 const linkDescription = getLinkDescription(val, latestUsageCount);
+                const hasServerMismatch =
+                  hasLoadedPersistedLinks && hasUnsavedPrivateLinkChanges(val, latestLinkData);
+                if (hasLoadedPersistedLinks) {
+                  if (hasServerMismatch) {
+                    confirmedPersistedLinksRef.current.delete(val.link);
+                  } else {
+                    locallyModifiedLinksRef.current.delete(val.link);
+                    confirmedPersistedLinksRef.current.add(val.link);
+                  }
+                }
+                const hasUnsavedChanges =
+                  hasServerMismatch ||
+                  (!hasLoadedPersistedLinks && locallyModifiedLinksRef.current.has(val.link));
+                const isConfirmedPersisted = hasLoadedPersistedLinks
+                  ? !hasServerMismatch
+                  : confirmedPersistedLinksRef.current.has(val.link) &&
+                    !locallyModifiedLinksRef.current.has(val.link);
 
                 return (
                   <li data-testid="add-single-use-link" className="mb-4 flex flex-col" key={val.link}>
@@ -281,7 +313,14 @@ export const MultiplePrivateLinksController = ({
                                 StartIcon="copy"
                                 onClick={() => {
                                   copyToClipboard(singleUseURL);
-                                  showToast(t("link_copied"), "success");
+                                  showToast(
+                                    t(
+                                      isConfirmedPersisted
+                                        ? "link_copied"
+                                        : "private_link_copied_unsaved_warning"
+                                    ),
+                                    isConfirmedPersisted ? "success" : "warning"
+                                  );
                                 }}
                               />
                             </Tooltip>
@@ -328,8 +367,15 @@ export const MultiplePrivateLinksController = ({
                         />
                       </div>
                     </div>
-                    <div data-testid="private-link-description" className="mt-1 text-sm text-gray-500">
-                      {linkDescription}
+                    <div
+                      data-testid="private-link-description"
+                      className="mt-1 flex flex-wrap items-center gap-2 text-sm text-gray-500">
+                      <span>{linkDescription}</span>
+                      {hasUnsavedChanges && (
+                        <Badge data-testid="private-link-unsaved" variant="orange">
+                          {t("private_link_unsaved_changes")}
+                        </Badge>
+                      )}
                     </div>
                   </li>
                 );
@@ -424,7 +470,7 @@ export const MultiplePrivateLinksController = ({
                 }
                 setIsDialogOpen(false);
               }}>
-              {t("save")}
+              {t("apply")}
             </Button>
           </div>
         </DialogContent>

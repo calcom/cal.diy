@@ -146,6 +146,7 @@ const EventTypeWeb = ({
     async onSettled() {
       await utils.viewer.eventTypes.get.invalidate();
       await utils.viewer.eventTypes.getByViewer.invalidate();
+      await utils.viewer.eventTypes.getHashedLinks.invalidate();
     },
     onError: (err) => {
       let message = "";
