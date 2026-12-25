@@ -49,11 +49,8 @@ export const shouldChargeNoShowCancellationFee = ({
   };
   const timeInMinutes = timeValue * multiplier[timeUnit];
 
-  const now = new Date();
-  const startTime = new Date(booking.startTime);
-  const threshold = new Date(startTime);
+  // Cancellation notice is elapsed time, not local wall-clock time across DST transitions.
+  const threshold = new Date(booking.startTime).getTime() - timeInMinutes * 60 * 1000;
 
-  threshold.setMinutes(threshold.getMinutes() - timeInMinutes);
-
-  return now >= threshold;
+  return Date.now() >= threshold;
 };

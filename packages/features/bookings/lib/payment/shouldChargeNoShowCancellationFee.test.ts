@@ -184,4 +184,26 @@ describe("shouldChargeCancellationFee", () => {
 
     expect(result).toBe(false);
   });
+
+  it.each([
+    { start: "2026-03-08T08:30:00Z", now: "2026-03-08T06:30:00Z", expected: true },
+    { start: "2026-03-08T08:30:00Z", now: "2026-03-08T06:29:59Z", expected: false },
+    { start: "2026-11-01T08:30:00Z", now: "2026-11-01T06:30:00Z", expected: true },
+    { start: "2026-11-01T08:30:00Z", now: "2026-11-01T06:29:59Z", expected: false },
+  ])("uses elapsed time at the DST cutoff ($now)", ({ start, now, expected }) => {
+    vi.stubEnv("TZ", "America/New_York");
+    vi.setSystemTime(new Date(now));
+    try {
+      expect(
+        shouldChargeNoShowCancellationFee({
+          eventTypeMetadata: mockEventTypeMetadata as EventTypeMetadata,
+          booking: { startTime: new Date(start) },
+          payment: mockPayment,
+        })
+      ).toBe(expected);
+    } finally {
+      vi.setSystemTime(new Date("2024-09-01T10:00:00Z"));
+      vi.unstubAllEnvs();
+    }
+  });
 });
