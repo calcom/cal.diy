@@ -10,8 +10,10 @@ export type CommonProps<
     | {
         value: string;
         optionValue: string;
-      }
+      },
 > = {
+  id?: string;
+  inputId?: string;
   placeholder?: string;
   readOnly?: boolean;
   className?: string;
@@ -28,7 +30,7 @@ export type SelectLikeComponentProps<
     | {
         value: string;
         optionValue: string;
-      } = string
+      } = string,
 > = {
   options: {
     label: string;

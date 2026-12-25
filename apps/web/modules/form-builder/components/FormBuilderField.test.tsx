@@ -1,17 +1,29 @@
-import { render, screen, fireEvent } from "@testing-library/react";
-import * as React from "react";
-import { FormProvider, useForm } from "react-hook-form";
+import { TooltipProvider } from "@radix-ui/react-tooltip";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type * as React from "react";
 import type { UseFormReturn } from "react-hook-form";
+import { FormProvider, useForm } from "react-hook-form";
 import { vi } from "vitest";
-
 import { FormBuilderField } from "./FormBuilderField";
 
 vi.mock("@formkit/auto-animate/react", () => ({
   useAutoAnimate: () => [null],
 }));
 
+vi.mock("@calcom/trpc/react", () => ({
+  trpc: {
+    viewer: {
+      public: {
+        countryCode: {
+          useQuery: () => ({ data: { countryCode: "US" } }),
+        },
+      },
+    },
+  },
+}));
+
 const renderComponent = ({
-  props: props,
+  props,
   formDefaultValues,
 }: {
   props: Parameters<typeof FormBuilderField>[0];
@@ -25,7 +37,11 @@ const renderComponent = ({
       defaultValues: formDefaultValues,
     });
     formMethods = form;
-    return <FormProvider {...form}>{children}</FormProvider>;
+    return (
+      <TooltipProvider>
+        <FormProvider {...form}>{children}</FormProvider>
+      </TooltipProvider>
+    );
   };
   render(<FormBuilderField {...props} />, { wrapper: Wrapper });
   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -55,6 +71,61 @@ describe("FormBuilderField", () => {
       value: "test",
       formMethods,
     });
+  });
+
+  it("associates visible label as accessible name for url booking field", () => {
+    renderComponent({
+      props: {
+        field: {
+          name: "companyWebsite",
+          type: "url",
+          label: "Company website",
+          required: true,
+        },
+        readOnly: false,
+        className: "",
+      },
+      formDefaultValues: {},
+    });
+    expect(screen.getByRole("textbox", { name: /Company website/ })).toBeInTheDocument();
+  });
+
+  it("associates visible label as accessible name for phone booking field", async () => {
+    renderComponent({
+      props: {
+        field: {
+          name: "mobileNumber",
+          type: "phone",
+          label: "Mobile number",
+          required: true,
+        },
+        readOnly: false,
+        className: "",
+      },
+      formDefaultValues: {},
+    });
+    expect(await screen.findByRole("textbox", { name: /Mobile number/ })).toBeInTheDocument();
+  });
+
+  it("associates visible label as accessible name for select booking field", async () => {
+    renderComponent({
+      props: {
+        field: {
+          name: "teamSize",
+          type: "select",
+          label: "Team size",
+          required: true,
+          options: [
+            { label: "1-10", value: "1-10" },
+            { label: "11-50", value: "11-50" },
+          ],
+        },
+        readOnly: false,
+        className: "",
+      },
+      formDefaultValues: {},
+    });
+    expect(await screen.findByRole("combobox", { name: /Team size/ })).toBeInTheDocument();
   });
 });
 
