@@ -195,8 +195,8 @@ describe("getPeriodStartDatesBetween", () => {
 
   it("preserves existing behavior when no timeZone is provided", () => {
     const starts = getPeriodStartDatesBetween(
-      dayjs("2027-11-05T12:00:00Z"),
-      dayjs("2027-11-08T12:00:00Z"),
+      dayjs("2027-11-05T12:00:00"),
+      dayjs("2027-11-08T12:00:00"),
       "day"
     );
 
