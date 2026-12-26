@@ -1,5 +1,5 @@
 import dayjs from "@calcom/dayjs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getPeriodStartDatesBetween } from "./getPeriodStartDatesBetween";
 
 describe("getPeriodStartDatesBetween", () => {
@@ -161,19 +161,50 @@ describe("getPeriodStartDatesBetween", () => {
     ]);
   });
 
-  it("preserves existing behavior when no timeZone is provided", () => {
-    const from = dayjs("2027-11-05T00:00:00Z");
-    const to = dayjs("2027-11-08T23:59:59Z");
-    const starts = getPeriodStartDatesBetween(from, to, "day");
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
-    const expected: string[] = [];
-    let cursor = from.startOf("day");
-    const end = to.endOf("day");
-    while (cursor.isBefore(end)) {
-      expected.push(cursor.toISOString());
-      cursor = cursor.add(1, "day");
+  it("selects the first occurrence of an ambiguous midnight regardless of current clock", () => {
+    for (const now of ["2027-07-15T12:00:00Z", "2027-12-15T12:00:00Z"]) {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(now));
+
+      const singleDay = getPeriodStartDatesBetween(
+        dayjs("2027-11-07T04:00:00Z"),
+        dayjs("2027-11-08T04:59:59Z"),
+        "day",
+        "America/Havana"
+      );
+      expect(singleDay.map((start) => start.toISOString())).toEqual(["2027-11-07T04:00:00.000Z"]);
+
+      const twoDays = getPeriodStartDatesBetween(
+        dayjs("2027-11-07T04:00:00Z"),
+        dayjs("2027-11-09T04:59:59Z"),
+        "day",
+        "America/Havana"
+      );
+      expect(twoDays.map((start) => start.toISOString())).toEqual([
+        "2027-11-07T04:00:00.000Z",
+        "2027-11-08T05:00:00.000Z",
+      ]);
+
+      vi.useRealTimers();
     }
+  });
 
-    expect(starts.map((start) => start.toISOString())).toEqual(expected);
+  it("preserves existing behavior when no timeZone is provided", () => {
+    const starts = getPeriodStartDatesBetween(
+      dayjs("2027-11-05T12:00:00Z"),
+      dayjs("2027-11-08T12:00:00Z"),
+      "day"
+    );
+
+    expect(starts.map((start) => start.format("YYYY-MM-DD HH:mm"))).toEqual([
+      "2027-11-05 00:00",
+      "2027-11-06 00:00",
+      "2027-11-07 00:00",
+      "2027-11-08 00:00",
+    ]);
   });
 });

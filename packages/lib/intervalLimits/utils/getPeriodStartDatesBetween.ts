@@ -3,6 +3,8 @@ import dayjs from "@calcom/dayjs";
 import { withReporting } from "@calcom/lib/sentryWrapper";
 import type { IntervalLimitUnit } from "../intervalLimitSchema";
 
+const ONE_DAY_MS = 86_400_000;
+
 function getWallDateInTimeZone(date: Date, timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone,
@@ -10,6 +12,63 @@ function getWallDateInTimeZone(date: Date, timeZone: string): string {
     month: "2-digit",
     day: "2-digit",
   }).format(date);
+}
+
+function getTimeZoneOffsetMinutes(date: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+
+  const values: Record<string, number> = {};
+  for (const part of parts) {
+    if (part.type !== "literal") {
+      values[part.type] = Number(part.value);
+    }
+  }
+
+  const asUtc = Date.UTC(
+    values.year,
+    values.month - 1,
+    values.day,
+    values.hour,
+    values.minute,
+    values.second
+  );
+  const roundedMs = date.getTime() - (date.getTime() % 1000);
+  return (asUtc - roundedMs) / 60_000;
+}
+
+function getStartOfDayInTimeZone(wallDate: string, timeZone: string): Dayjs {
+  const [year, month, day] = wallDate.split("-").map(Number);
+  const midnightUtcMs = Date.UTC(year, month - 1, day, 0, 0, 0);
+
+  // dayjs.tz() resolves ambiguous wall times using the *current* clock offset instead of
+  // always picking the first occurrence. Probe both surrounding offsets so ambiguous
+  // fall-back midnights deterministically return the earlier instant regardless of today's
+  // date, and nonexistent spring-forward midnights fall through to the post-gap instant.
+  const earlierOffset = getTimeZoneOffsetMinutes(new Date(midnightUtcMs - ONE_DAY_MS), timeZone);
+  const laterOffset = getTimeZoneOffsetMinutes(new Date(midnightUtcMs + ONE_DAY_MS), timeZone);
+  const candidateOffsets = [Math.max(earlierOffset, laterOffset), Math.min(earlierOffset, laterOffset)];
+
+  for (const offset of candidateOffsets) {
+    const candidateMs = midnightUtcMs - offset * 60_000;
+    const candidateDate = new Date(candidateMs);
+    if (
+      getTimeZoneOffsetMinutes(candidateDate, timeZone) === offset &&
+      getWallDateInTimeZone(candidateDate, timeZone) === wallDate
+    ) {
+      return dayjs(candidateMs).tz(timeZone);
+    }
+  }
+
+  return dayjs(midnightUtcMs - Math.min(earlierOffset, laterOffset) * 60_000).tz(timeZone);
 }
 
 function _getPeriodStartDatesBetween(
@@ -37,12 +96,12 @@ function _getPeriodStartDatesBetween(
   const initialStart = dayjs(dateFrom).tz(timeZone).startOf(period);
   const endDate = dayjs(dateTo).tz(timeZone).endOf(period);
   let wallDate = dayjs.utc(getWallDateInTimeZone(initialStart.toDate(), timeZone));
-  let startDate = dayjs.tz(`${wallDate.format("YYYY-MM-DD")} 00:00:00`, timeZone);
+  let startDate = getStartOfDayInTimeZone(wallDate.format("YYYY-MM-DD"), timeZone);
 
   while (startDate.isBefore(endDate)) {
     dates.push(startDate);
     wallDate = wallDate.add(1, period);
-    startDate = dayjs.tz(`${wallDate.format("YYYY-MM-DD")} 00:00:00`, timeZone);
+    startDate = getStartOfDayInTimeZone(wallDate.format("YYYY-MM-DD"), timeZone);
   }
   return dates;
 }
