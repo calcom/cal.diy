@@ -508,8 +508,8 @@ export default function Success(props: PageProps) {
                   "px-8 pb-4 pt-5 text-left align-bottom transition-all sm:w-full sm:py-8 sm:align-middle"
                 )}
                 role="dialog"
-                aria-modal="true"
-                aria-labelledby="modal-headline">
+                aria-labelledby={isFeedbackMode ? undefined : "modal-headline"}
+                aria-label={isFeedbackMode ? (noShow ? t("host_no_show") : t("feedback")) : undefined}>
                 {!isFeedbackMode && (
                   <>
                     <div
