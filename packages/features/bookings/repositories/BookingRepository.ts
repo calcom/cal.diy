@@ -354,6 +354,25 @@ export class BookingRepository implements IBookingRepository {
     return booking?.fromReschedule ?? null;
   }
 
+  async findStartTimeAndFromRescheduleByUid({ uid }: { uid: string }) {
+    return await this.prismaClient.booking.findUnique({
+      where: { uid },
+      select: { startTime: true, fromReschedule: true },
+    });
+  }
+
+  /**
+   * Finds the first originally booked occurrence of a recurring series, which is the booking
+   * whose iCalUID and start time the series invite was sent with.
+   */
+  async findFirstOriginalByRecurringEventId({ recurringEventId }: { recurringEventId: string }) {
+    return await this.prismaClient.booking.findFirst({
+      where: { recurringEventId, fromReschedule: null },
+      orderBy: { startTime: "asc" },
+      select: { uid: true, iCalUID: true, startTime: true },
+    });
+  }
+
   async getBookingAttendees(bookingId: number) {
     return await this.prismaClient.attendee.findMany({
       where: {

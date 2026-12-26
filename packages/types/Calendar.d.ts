@@ -127,6 +127,13 @@ export interface ConferenceData {
   createRequest?: calendar_v3.Schema$CreateConferenceRequest;
 }
 
+export interface RecurringSeriesOccurrence {
+  /** iCalUID of the series invite that was sent when the recurring booking was made */
+  iCalUID: string;
+  /** Start of this occurrence as the series' RRULE expands it, as an ISO string */
+  recurrenceId: string;
+}
+
 export interface RecurringEvent {
   dtstart?: Date | undefined;
   interval: number;
@@ -207,6 +214,9 @@ export interface CalendarEvent {
   schedulingType?: SchedulingType | null;
   iCalUID?: string | null;
   iCalSequence?: number | null;
+  // Set when the event is a single occurrence of a recurring series, so its .ics updates that occurrence
+  // instead of adding a separate event to the attendee's calendar.
+  recurringSeriesOccurrence?: RecurringSeriesOccurrence | null;
   hideOrganizerEmail?: boolean;
   disableCancelling?: boolean;
   disableRescheduling?: boolean;
