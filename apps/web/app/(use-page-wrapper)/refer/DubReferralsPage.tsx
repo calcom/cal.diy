@@ -55,9 +55,9 @@ function useIframeLoadState(
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
+    setIsLoaded(false);
     if (!active) return;
 
-    setIsLoaded(false);
     const wrapper = wrapperRef.current;
     if (!wrapper) return;
 
@@ -107,6 +107,7 @@ export const DubReferralsPage = () => {
 
   const embedWrapperRef = useRef<HTMLDivElement>(null);
   const requestIdRef = useRef(0);
+  const embedErrorHandledRef = useRef(false);
   const { t } = useLocale();
   const tRef = useRef(t);
   tRef.current = t;
@@ -123,6 +124,7 @@ export const DubReferralsPage = () => {
     }
 
     const requestId = ++requestIdRef.current;
+    embedErrorHandledRef.current = false;
     setIsLoading(true);
     setHasError(false);
     setToken(null);
@@ -160,6 +162,8 @@ export const DubReferralsPage = () => {
   );
 
   const handleEmbedError = useCallback((error: Error) => {
+    if (embedErrorHandledRef.current) return;
+    embedErrorHandledRef.current = true;
     console.error("Dub referrals embed error:", error);
     setHasError(true);
     showToast(tRef.current("unexpected_error_try_again"), "error");

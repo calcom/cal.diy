@@ -278,6 +278,94 @@ describe("DubReferralsPage", () => {
     fetchMock.mockRestore();
   });
 
+  it("handles repeated embed error callbacks only once per attempt and resets on retry", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ publicToken: "tok_dup_1" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ publicToken: "tok_dup_2" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+
+    render(<DubReferralsPage />);
+
+    await waitFor(() => {
+      expect(triggerEmbedError).toBeDefined();
+    });
+
+    const staleOnError = triggerEmbedError;
+    act(() => {
+      staleOnError?.(new Error("First error"));
+      staleOnError?.(new Error("Duplicate listener error"));
+    });
+
+    const retryButton = await screen.findByRole("button", { name: "try_again" });
+    expect(mockShowToast).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(retryButton);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("mock-dub-embed")).toBeInTheDocument();
+      expect(triggerEmbedError).toBeDefined();
+    });
+
+    act(() => {
+      triggerEmbedError?.(new Error("Second attempt error"));
+    });
+
+    expect(await screen.findByRole("button", { name: "try_again" })).toBeInTheDocument();
+    expect(mockShowToast).toHaveBeenCalledTimes(2);
+
+    fetchMock.mockRestore();
+  });
+
+  it("resets iframe readiness after failure so retrying starts with the loading overlay", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ publicToken: "tok_first" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ publicToken: "tok_second" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+
+    render(<DubReferralsPage />);
+
+    const firstIframe = await waitFor(() => screen.getByTestId("dub-iframe"));
+    fireEvent.load(firstIframe);
+    await waitFor(() => {
+      expect(screen.queryByTestId("referrals-loading-overlay")).toBeNull();
+    });
+
+    act(() => {
+      triggerEmbedError?.(new Error("Embed crashed after load"));
+    });
+
+    const retryButton = await screen.findByRole("button", { name: "try_again" });
+    fireEvent.click(retryButton);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("dub-iframe")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("referrals-loading-overlay")).toBeInTheDocument();
+    expect(screen.getByTestId("dub-iframe").parentElement?.parentElement?.className).toContain("opacity-0");
+
+    fetchMock.mockRestore();
+  });
+
   it("does not refetch the token when the translation function reference changes", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ publicToken: "tok_stable" }), {

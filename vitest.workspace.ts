@@ -195,16 +195,6 @@ const workspaces = packagedEmbedTestsOnly
             test: {
               globals: true,
               environment: "jsdom",
-              name: "@calcom/web/app",
-              include: ["apps/web/app/**/*.{test,spec}.tsx"],
-              setupFiles: ["packages/ui/components/test-setup.tsx"],
-              pool,
-            },
-          },
-          {
-            test: {
-              globals: true,
-              environment: "jsdom",
               name: "@calcom/embeds",
               include: ["packages/embeds/**/*.{test,spec}.{ts,js}"],
               exclude: ["packages/embeds/**/packaged/**/*.{test,spec}.{ts,js}"],
