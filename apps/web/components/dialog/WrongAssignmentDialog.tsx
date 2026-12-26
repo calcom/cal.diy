@@ -114,7 +114,11 @@ function RoutingInfoSection(props: RoutingInfoSectionProps): JSX.Element {
         <Label className="text-emphasis mb-1 block text-sm font-medium">{whoBookedItLabel}</Label>
         <div className="text-default bg-muted flex items-center justify-between rounded-md px-3 py-2 text-sm">
           <span>{guestEmail}</span>
-          <button type="button" className="text-subtle hover:text-emphasis ml-2" onClick={handleCopyClick}>
+          <button
+            type="button"
+            aria-label={t("copy_guest_email")}
+            className="ml-2 text-subtle hover:text-emphasis"
+            onClick={handleCopyClick}>
             <Icon name={copyIconName} className="h-4 w-4" />
           </button>
         </div>
@@ -363,3 +367,5 @@ export function WrongAssignmentDialog(props: IWrongAssignmentDialog): JSX.Elemen
     </Dialog>
   );
 }
+
+export { RoutingInfoSection };
