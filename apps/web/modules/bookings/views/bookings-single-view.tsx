@@ -499,8 +499,7 @@ export default function Success(props: PageProps) {
               className={classNames(
                 "main my-4 flex flex-col transition-opacity sm:my-0 ",
                 isEmbed ? "" : " inset-0"
-              )}
-              aria-hidden="true">
+              )}>
               <div
                 className={classNames(
                   "inline-block transform overflow-hidden rounded-lg border sm:my-8 sm:max-w-xl",
@@ -509,8 +508,8 @@ export default function Success(props: PageProps) {
                   "px-8 pb-4 pt-5 text-left align-bottom transition-all sm:w-full sm:py-8 sm:align-middle"
                 )}
                 role="dialog"
-                aria-modal="true"
-                aria-labelledby="modal-headline">
+                aria-labelledby={isFeedbackMode ? undefined : "modal-headline"}
+                aria-label={isFeedbackMode ? (noShow ? t("host_no_show") : t("feedback")) : undefined}>
                 {!isFeedbackMode && (
                   <>
                     <div
