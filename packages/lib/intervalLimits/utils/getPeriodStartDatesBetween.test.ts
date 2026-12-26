@@ -1,0 +1,179 @@
+import dayjs from "@calcom/dayjs";
+import { describe, expect, it } from "vitest";
+import { getPeriodStartDatesBetween } from "./getPeriodStartDatesBetween";
+
+describe("getPeriodStartDatesBetween", () => {
+  it("starts each day at midnight after the clocks go back in America/New_York", () => {
+    const starts = getPeriodStartDatesBetween(
+      dayjs("2027-11-05T04:00:00Z"),
+      dayjs("2027-11-10T04:59:59Z"),
+      "day",
+      "America/New_York"
+    );
+
+    expect(starts.map((start) => start.toISOString())).toEqual([
+      "2027-11-05T04:00:00.000Z",
+      "2027-11-06T04:00:00.000Z",
+      "2027-11-07T04:00:00.000Z",
+      "2027-11-08T05:00:00.000Z",
+      "2027-11-09T05:00:00.000Z",
+    ]);
+  });
+
+  it("starts each day at midnight across spring forward in America/New_York", () => {
+    const starts = getPeriodStartDatesBetween(
+      dayjs("2027-03-12T05:00:00Z"),
+      dayjs("2027-03-17T03:59:59Z"),
+      "day",
+      "America/New_York"
+    );
+
+    expect(starts.map((start) => start.toISOString())).toEqual([
+      "2027-03-12T05:00:00.000Z",
+      "2027-03-13T05:00:00.000Z",
+      "2027-03-14T05:00:00.000Z",
+      "2027-03-15T04:00:00.000Z",
+      "2027-03-16T04:00:00.000Z",
+    ]);
+  });
+
+  it("returns every day at local midnight for America/Los_Angeles across fall back month", () => {
+    const starts = getPeriodStartDatesBetween(
+      dayjs("2027-11-01T07:00:00Z"),
+      dayjs("2027-12-01T07:59:59Z"),
+      "day",
+      "America/Los_Angeles"
+    );
+
+    expect(starts).toHaveLength(30);
+    expect(starts[0].toISOString()).toBe("2027-11-01T07:00:00.000Z");
+    expect(starts[6].toISOString()).toBe("2027-11-07T07:00:00.000Z");
+    expect(starts[7].toISOString()).toBe("2027-11-08T08:00:00.000Z");
+    expect(starts[29].toISOString()).toBe("2027-11-30T08:00:00.000Z");
+  });
+
+  it("handles Europe/London fall back and spring forward without GMT offset drift", () => {
+    const fallBack = getPeriodStartDatesBetween(
+      dayjs("2027-10-30T00:00:00Z"),
+      dayjs("2027-11-02T23:59:59Z"),
+      "day",
+      "Europe/London"
+    );
+    expect(fallBack.map((start) => start.toISOString())).toEqual([
+      "2027-10-29T23:00:00.000Z",
+      "2027-10-30T23:00:00.000Z",
+      "2027-11-01T00:00:00.000Z",
+      "2027-11-02T00:00:00.000Z",
+    ]);
+
+    const springForward = getPeriodStartDatesBetween(
+      dayjs("2027-03-27T00:00:00Z"),
+      dayjs("2027-03-30T22:59:59Z"),
+      "day",
+      "Europe/London"
+    );
+    expect(springForward.map((start) => start.toISOString())).toEqual([
+      "2027-03-27T00:00:00.000Z",
+      "2027-03-28T00:00:00.000Z",
+      "2027-03-28T23:00:00.000Z",
+      "2027-03-29T23:00:00.000Z",
+    ]);
+  });
+
+  it("handles southern hemisphere DST transitions in Australia/Sydney", () => {
+    const springForward = getPeriodStartDatesBetween(
+      dayjs("2027-10-01T14:00:00Z"),
+      dayjs("2027-10-05T12:59:59Z"),
+      "day",
+      "Australia/Sydney"
+    );
+    expect(springForward.map((start) => start.toISOString())).toEqual([
+      "2027-10-01T14:00:00.000Z",
+      "2027-10-02T14:00:00.000Z",
+      "2027-10-03T13:00:00.000Z",
+      "2027-10-04T13:00:00.000Z",
+    ]);
+
+    const fallBack = getPeriodStartDatesBetween(
+      dayjs("2027-04-02T13:00:00Z"),
+      dayjs("2027-04-06T13:59:59Z"),
+      "day",
+      "Australia/Sydney"
+    );
+    expect(fallBack.map((start) => start.toISOString())).toEqual([
+      "2027-04-02T13:00:00.000Z",
+      "2027-04-03T13:00:00.000Z",
+      "2027-04-04T14:00:00.000Z",
+      "2027-04-05T14:00:00.000Z",
+    ]);
+  });
+
+  it("does not carry a shifted hour into subsequent days after a midnight spring forward", () => {
+    const starts = getPeriodStartDatesBetween(
+      dayjs("2027-03-13T05:00:00Z"),
+      dayjs("2027-03-16T03:59:59Z"),
+      "day",
+      "America/Havana"
+    );
+
+    expect(starts.map((start) => start.toISOString())).toEqual([
+      "2027-03-13T05:00:00.000Z",
+      "2027-03-14T05:00:00.000Z",
+      "2027-03-15T04:00:00.000Z",
+    ]);
+  });
+
+  it("starts week, month, and year periods at local midnight across DST", () => {
+    const weeks = getPeriodStartDatesBetween(
+      dayjs("2027-10-30T04:00:00Z"),
+      dayjs("2027-11-20T04:59:59Z"),
+      "week",
+      "America/New_York"
+    );
+    expect(weeks.map((start) => start.toISOString())).toEqual([
+      "2027-10-24T04:00:00.000Z",
+      "2027-10-31T04:00:00.000Z",
+      "2027-11-07T04:00:00.000Z",
+      "2027-11-14T05:00:00.000Z",
+    ]);
+
+    const months = getPeriodStartDatesBetween(
+      dayjs("2027-10-15T04:00:00Z"),
+      dayjs("2027-12-15T04:59:59Z"),
+      "month",
+      "America/New_York"
+    );
+    expect(months.map((start) => start.toISOString())).toEqual([
+      "2027-10-01T04:00:00.000Z",
+      "2027-11-01T04:00:00.000Z",
+      "2027-12-01T05:00:00.000Z",
+    ]);
+
+    const years = getPeriodStartDatesBetween(
+      dayjs("2027-01-01T05:00:00Z"),
+      dayjs("2028-12-31T04:59:59Z"),
+      "year",
+      "America/New_York"
+    );
+    expect(years.map((start) => start.toISOString())).toEqual([
+      "2027-01-01T05:00:00.000Z",
+      "2028-01-01T05:00:00.000Z",
+    ]);
+  });
+
+  it("preserves existing behavior when no timeZone is provided", () => {
+    const from = dayjs("2027-11-05T00:00:00Z");
+    const to = dayjs("2027-11-08T23:59:59Z");
+    const starts = getPeriodStartDatesBetween(from, to, "day");
+
+    const expected: string[] = [];
+    let cursor = from.startOf("day");
+    const end = to.endOf("day");
+    while (cursor.isBefore(end)) {
+      expected.push(cursor.toISOString());
+      cursor = cursor.add(1, "day");
+    }
+
+    expect(starts.map((start) => start.toISOString())).toEqual(expected);
+  });
+});
