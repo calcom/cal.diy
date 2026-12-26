@@ -47,6 +47,7 @@ import type {
 } from "./dto/BookingCancel";
 import { getAllCredentialsIncludeServiceAccountKey } from "./getAllCredentialsForUsersOnEvent/getAllCredentials";
 import { getBookingToDelete } from "./getBookingToDelete";
+import { getRecurringSeriesOccurrence } from "./getRecurringSeriesOccurrence";
 import cancelAttendeeSeat from "./handleSeats/cancel/cancelAttendeeSeat";
 import type { IBookingCancelService } from "./interfaces/IBookingCancelService";
 import { isPrismaError } from "@calcom/lib/server/getServerErrorFromUnknown";
@@ -501,6 +502,17 @@ async function handler(input: CancelBookingInput, dependencies?: Dependencies) {
     });
   } catch (error) {
     log.error("Error deleting scheduled webhooks", safeStringify({ error }));
+  }
+
+  const isCancellingOneRecurringOccurrence =
+    !!bookingToDelete.recurringEventId && !allRemainingBookings && !cancelSubsequentBookings;
+  if (isCancellingOneRecurringOccurrence) {
+    evt.recurringSeriesOccurrence = await getRecurringSeriesOccurrence({
+      bookingRepository,
+      bookingUid: bookingToDelete.uid,
+      recurringEventId: bookingToDelete.recurringEventId,
+      recurringEvent: parseRecurringEvent(bookingToDelete.eventType?.recurringEvent),
+    });
   }
 
   try {
