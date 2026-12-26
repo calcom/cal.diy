@@ -771,6 +771,14 @@ export class EventTypeRepository implements IEventTypesRepository {
           eventTypeId: true,
         },
       },
+      reminders: {
+        select: {
+          minutesBefore: true,
+        },
+        orderBy: {
+          minutesBefore: "asc",
+        },
+      },
       secondaryEmailId: true,
       maxLeadThreshold: true,
       includeNoShowInRRCalculation: true,
@@ -1048,6 +1056,14 @@ export class EventTypeRepository implements IEventTypesRepository {
           eventTriggers: true,
           secret: true,
           eventTypeId: true,
+        },
+      },
+      reminders: {
+        select: {
+          minutesBefore: true,
+        },
+        orderBy: {
+          minutesBefore: "asc",
         },
       },
       secondaryEmailId: true,

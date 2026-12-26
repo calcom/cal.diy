@@ -183,6 +183,7 @@ model EventType {
   bookings                           Booking[]
   availability                       Availability[]
   webhooks                           Webhook[]
+  reminders                          EventTypeReminder[]
   destinationCalendar                DestinationCalendar?
   useEventLevelSelectedCalendars     Boolean                @default(false)
   eventName                          String?
@@ -889,6 +890,7 @@ model Booking {
   recurringEventId       String?
   smsReminderNumber      String?
   scheduledJobs          String[] // scheduledJobs is deprecated, please use scheduledTriggers instead
+  reminderDeliveries     BookingReminderDelivery[]
   seatsReferences        BookingSeat[]
   /// @zod.import(["import { bookingMetadataSchema } from '../../zod-utils'"]).custom.use(bookingMetadataSchema)
   metadata               Json?
@@ -1090,6 +1092,28 @@ model ReminderMail {
 
   @@index([referenceId])
   @@index([reminderType])
+}
+
+model EventTypeReminder {
+  id            Int       @id @default(autoincrement())
+  eventTypeId   Int
+  eventType     EventType @relation(fields: [eventTypeId], references: [id], onDelete: Cascade)
+  minutesBefore Int
+  createdAt     DateTime  @default(now())
+
+  @@unique([eventTypeId, minutesBefore])
+  @@index([eventTypeId])
+}
+
+model BookingReminderDelivery {
+  id            Int      @id @default(autoincrement())
+  bookingId     Int
+  booking       Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  minutesBefore Int
+  sentAt        DateTime @default(now())
+
+  @@index([bookingId])
+  @@index([minutesBefore])
 }
 
 model Payment {

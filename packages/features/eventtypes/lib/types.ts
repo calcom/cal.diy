@@ -183,6 +183,7 @@ export type FormValues = {
   useBookerTimezone: boolean;
   restrictionScheduleName: string | null;
   calVideoSettings?: CalVideoSettings;
+  reminders: EventTypeReminderInput[];
   maxActiveBookingPerBookerOfferReschedule: boolean;
   enablePerHostLocations: boolean;
 };
@@ -317,6 +318,10 @@ export type RRSegmentQueryValueInput = {
  *
  * All fields are optional (from .partial()) except `id` which is required.
  */
+export type EventTypeReminderInput = {
+  minutesBefore: number;
+};
+
 export type EventTypeUpdateInput = {
   // Required field
   id: number;
@@ -418,6 +423,7 @@ export type EventTypeUpdateInput = {
   multiplePrivateLinks?: (string | HashedLinkInput)[];
   hostGroups?: HostGroupInput[];
   enablePerHostLocations?: boolean;
+  reminders?: EventTypeReminderInput[];
 };
 
 export type TabMap = {
@@ -427,6 +433,7 @@ export type TabMap = {
   availability: React.ReactNode;
   instant?: React.ReactNode;
   limits: React.ReactNode;
+  reminders?: React.ReactNode;
   recurring: React.ReactNode;
   setup: React.ReactNode;
   team?: React.ReactNode;

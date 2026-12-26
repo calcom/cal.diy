@@ -92,6 +92,7 @@ export const updateHandler = async ({ ctx, input }: UpdateOptions) => {
     calVideoSettings,
     hostGroups,
     enablePerHostLocations,
+    reminders,
     ...rest
   } = input;
 
@@ -594,6 +595,21 @@ export const updateHandler = async ({ ctx, input }: UpdateOptions) => {
     // Workflows feature removed - always disallow disabling standard emails
     input.metadata.disableStandardEmails.confirmation.host = false;
     input.metadata.disableStandardEmails.confirmation.attendee = false;
+  }
+
+  if (reminders !== undefined) {
+    await ctx.prisma.eventTypeReminder.deleteMany({
+      where: { eventTypeId: id },
+    });
+
+    if (reminders.length > 0) {
+      await ctx.prisma.eventTypeReminder.createMany({
+        data: reminders.map((reminder: { minutesBefore: number }) => ({
+          eventTypeId: id,
+          minutesBefore: reminder.minutesBefore,
+        })),
+      });
+    }
   }
 
   const apps = eventTypeAppMetadataOptionalSchema.parse(input.metadata?.apps);

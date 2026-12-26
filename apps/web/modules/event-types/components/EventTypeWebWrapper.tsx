@@ -49,6 +49,10 @@ const EventTeamAssignmentTab = dynamic(() => Promise.resolve((_props: Record<str
 
 const EventLimitsTab = dynamic(() => import("./tabs/limits/EventLimitsTabWebWrapper").then((mod) => mod));
 
+const EventRemindersTab = dynamic(() =>
+  import("./tabs/reminders/EventRemindersTabWebWrapper").then((mod) => mod)
+);
+
 const EventAdvancedTab = dynamic(() => import("./tabs/advanced/EventAdvancedWebWrapper").then((mod) => mod));
 
 const EventRecurringTab = dynamic(() =>
@@ -60,7 +64,6 @@ const EventAppsTab = dynamic(() => import("./tabs/apps/EventAppsTab").then((mod)
 const EventWebhooksTab = dynamic(() =>
   import("./tabs/webhooks/EventWebhooksTab").then((mod) => mod.EventWebhooksTab)
 );
-
 
 export type EventTypeWebWrapperProps = {
   id: number;
@@ -207,6 +210,7 @@ const EventTypeWeb = ({
       />
     ),
     limits: <EventLimitsTab eventType={eventType} />,
+    reminders: <EventRemindersTab />,
     advanced: (
       <EventAdvancedTab
         eventType={eventType}
@@ -254,6 +258,7 @@ const EventTypeWeb = ({
         EventAvailabilityTab,
         EventTeamAssignmentTab,
         EventLimitsTab,
+        EventRemindersTab,
         EventAdvancedTab,
         EventRecurringTab,
         EventAppsTab,
@@ -283,6 +288,7 @@ const EventTypeWeb = ({
         "availability",
         "team",
         "limits",
+        "reminders",
         "advanced",
         "recurring",
         "apps",

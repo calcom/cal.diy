@@ -21,12 +21,7 @@ type Props = {
   team: EventTypeSetupProps["team"];
   eventTypeApps?: EventTypeApps;
 };
-export const useTabsNavigations = ({
-  formMethods,
-  eventType,
-  team,
-  eventTypeApps,
-}: Props) => {
+export const useTabsNavigations = ({ formMethods, eventType, team, eventTypeApps }: Props) => {
   const { t } = useLocale();
 
   const length = formMethods.watch("length");
@@ -188,6 +183,13 @@ function getNavigation({
       icon: "clock",
       info: t(`event_limit_tab_description`),
       "data-testid": "event_limit_tab_title",
+    },
+    {
+      name: t("reminders_tab_title"),
+      href: `/event-types/${id}?tabName=reminders`,
+      icon: "bell",
+      info: t(`reminders_tab_description`),
+      "data-testid": "reminders",
     },
     {
       name: t("event_advanced_tab_title"),
