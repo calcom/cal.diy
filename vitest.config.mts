@@ -16,6 +16,7 @@ const vitestMode = process.env.VITEST_MODE;
 const isPackagedEmbedMode = vitestMode === "packaged-embed" || process.argv.includes("--packaged-embed-tests-only");
 const isIntegrationMode = vitestMode === "integration" || process.argv.includes("--integrationTestsOnly");
 const isTimezoneMode = vitestMode === "timezone" || process.argv.includes("--timeZoneDependentTestsOnly");
+const isDefaultMode = !isPackagedEmbedMode && !isIntegrationMode && !isTimezoneMode;
 
 // Always set INTEGRATION_TEST_MODE to allow server-side imports in jsdom environment
 // This is needed because getBookingFields.ts checks for this env var to allow imports
@@ -52,72 +53,109 @@ function getTestExclude() {
   return baseExclude;
 }
 
+const sharedResolve = {
+  alias: [
+    // Mock generated files that may not exist in CI (must come before general aliases)
+    {
+      find: "@calcom/web/public/app-store/svg-hashes.json",
+      replacement: path.resolve(__dirname, "vitest-mocks/svg-hashes.json"),
+    },
+    {
+      find: /^\.\/tailwind\.generated\.css\?inline$/,
+      replacement: path.resolve(
+        __dirname,
+        "vitest-mocks/tailwind.generated.css"
+      ),
+    },
+    // Alias Node.js built-ins for jsdom environment
+    { find: "crypto", replacement: "node:crypto" },
+    // API v1 path alias
+    { find: "~", replacement: path.resolve(__dirname, "apps/api/v1") },
+    // apps/web path aliases
+    { find: "@lib", replacement: path.resolve(__dirname, "apps/web/lib") },
+    { find: "app", replacement: path.resolve(__dirname, "apps/web/app") },
+    { find: "@calcom/web", replacement: path.resolve(__dirname, "apps/web") },
+    // Platform packages that need to be resolved from source in CI
+    {
+      find: "@calcom/platform-constants",
+      replacement: path.resolve(
+        __dirname,
+        "packages/platform/constants/index.ts"
+      ),
+    },
+    {
+      find: "@calcom/embed-react",
+      replacement: path.resolve(
+        __dirname,
+        "packages/embeds/embed-react/src/index.ts"
+      ),
+    },
+    {
+      find: "@calcom/embed-snippet",
+      replacement: path.resolve(
+        __dirname,
+        "packages/embeds/embed-snippet/src/index.ts"
+      ),
+    },
+  ],
+};
+
+const sharedTestConfig = {
+  globals: true,
+  silent: true,
+  environment: "jsdom" as const,
+  pool: "forks" as const,
+  server: {
+    deps: {
+      inline: [/@calcom\/.*/],
+    },
+  },
+  coverage: {
+    provider: "v8" as const,
+  },
+  passWithNoTests: true,
+  testTimeout: 500000,
+};
+
 export default defineConfig({
   plugins: [react()],
-  resolve: {
-    alias: [
-      // Mock generated files that may not exist in CI (must come before general aliases)
-      {
-        find: "@calcom/web/public/app-store/svg-hashes.json",
-        replacement: path.resolve(__dirname, "vitest-mocks/svg-hashes.json"),
-      },
-      {
-        find: /^\.\/tailwind\.generated\.css\?inline$/,
-        replacement: path.resolve(
-          __dirname,
-          "vitest-mocks/tailwind.generated.css"
-        ),
-      },
-      // Alias Node.js built-ins for jsdom environment
-      { find: "crypto", replacement: "node:crypto" },
-      // API v1 path alias
-      { find: "~", replacement: path.resolve(__dirname, "apps/api/v1") },
-      // apps/web path aliases
-      { find: "@lib", replacement: path.resolve(__dirname, "apps/web/lib") },
-      { find: "app", replacement: path.resolve(__dirname, "apps/web/app") },
-      { find: "@calcom/web", replacement: path.resolve(__dirname, "apps/web") },
-      // Platform packages that need to be resolved from source in CI
-      {
-        find: "@calcom/platform-constants",
-        replacement: path.resolve(
-          __dirname,
-          "packages/platform/constants/index.ts"
-        ),
-      },
-      {
-        find: "@calcom/embed-react",
-        replacement: path.resolve(
-          __dirname,
-          "packages/embeds/embed-react/src/index.ts"
-        ),
-      },
-      {
-        find: "@calcom/embed-snippet",
-        replacement: path.resolve(
-          __dirname,
-          "packages/embeds/embed-snippet/src/index.ts"
-        ),
-      },
-    ],
-  },
+  resolve: sharedResolve,
   test: {
-    globals: true,
-    silent: true,
-    environment: "jsdom",
+    ...sharedTestConfig,
     setupFiles: ["./packages/testing/src/setupVitest.ts"],
     include: getTestInclude(),
     exclude: getTestExclude(),
-    pool: "forks",
-    server: {
-      deps: {
-        inline: [/@calcom\/.*/],
-      },
-    },
-    coverage: {
-      provider: "v8",
-    },
-    passWithNoTests: true,
-    testTimeout: 500000,
+    ...(isDefaultMode
+      ? {
+          projects: [
+            {
+              plugins: [react()],
+              resolve: sharedResolve,
+              test: {
+                ...sharedTestConfig,
+                name: "default",
+                setupFiles: ["./packages/testing/src/setupVitest.ts"],
+                include: getTestInclude(),
+                exclude: [...getTestExclude(), "apps/web/app/**/*.{test,spec}.tsx"],
+              },
+            },
+            {
+              plugins: [react()],
+              resolve: sharedResolve,
+              test: {
+                ...sharedTestConfig,
+                name: "@calcom/web/app",
+                setupFiles: [
+                  "./packages/testing/src/setupVitest.ts",
+                  "./packages/ui/components/test-setup.tsx",
+                ],
+                include: ["apps/web/app/**/*.{test,spec}.tsx"],
+                exclude: getTestExclude(),
+              },
+            },
+          ],
+        }
+      : {}),
   },
 });
 
