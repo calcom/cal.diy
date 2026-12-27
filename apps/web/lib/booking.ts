@@ -3,7 +3,7 @@ import { bookingResponsesDbSchema } from "@calcom/features/bookings/lib/getBooki
 import prisma from "@calcom/prisma";
 import type { Prisma } from "@calcom/prisma/client";
 import { BookingStatus } from "@calcom/prisma/enums";
-import { EventTypeMetaDataSchema } from "@calcom/prisma/zod-utils";
+import { bookingMetadataSchema, EventTypeMetaDataSchema } from "@calcom/prisma/zod-utils";
 
 export const getEventTypesFromDB = async (id: number) => {
   const userSelect = {
@@ -231,7 +231,16 @@ export async function getRecurringBookings(recurringEventId: string | null) {
     },
     select: {
       startTime: true,
+      endTime: true,
+      metadata: true,
     },
   });
-  return recurringBookings.map((obj) => obj.startTime.toString());
+  return recurringBookings.map((booking) => {
+    const metadata = bookingMetadataSchema.safeParse(booking.metadata);
+    return {
+      startTime: booking.startTime.toString(),
+      endTime: booking.endTime.toString(),
+      videoCallUrl: (metadata.success && metadata.data?.videoCallUrl) || null,
+    };
+  });
 }
