@@ -43,11 +43,12 @@ const toOccurrence = (startTime: string, minutes = 30) => ({
 
 const getLinks = (
   recurringBookings?: ReturnType<typeof toOccurrence>[],
-  bookingOverrides?: Partial<typeof booking>
+  bookingOverrides?: Partial<typeof booking>,
+  recurringEvent = eventType.recurringEvent
 ): { googleParams: URLSearchParams; icsContent: string } => {
   const links = getCalendarLinks({
     booking: { ...booking, ...bookingOverrides },
-    eventType,
+    eventType: { ...eventType, recurringEvent },
     recurringBookings,
     t,
   });
@@ -114,6 +115,16 @@ describe("getCalendarLinks for recurring bookings", () => {
     );
 
     expect(googleParams.get("recur")).toContain("COUNT=4");
+  });
+
+  it("does not add extra meetings to the Google Calendar link for an hourly event", () => {
+    const { googleParams } = getLinks(
+      ["2027-03-12T13:00:00.000Z", "2027-03-12T14:00:00.000Z"].map((time) => toOccurrence(time)),
+      undefined,
+      { freq: Frequency.HOURLY, interval: 1, count: 12 }
+    );
+
+    expect(googleParams.get("recur")).toContain("COUNT=2");
   });
 
   it("leaves a cancelled occurrence out of the ICS file", () => {

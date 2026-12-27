@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import { createEvents } from "ics";
-import { RRule } from "rrule";
+import { Frequency, RRule } from "rrule";
 import type { z } from "zod";
 
 import type { Dayjs } from "@calcom/dayjs";
@@ -65,13 +65,17 @@ const buildICalLink = ({
 const getRecurrenceCount = (recurringEvent: RecurringEventOrPrismaJsonObject, occurrences: Occurrence[]) => {
   if (!recurringEvent || occurrences.length < 2) return occurrences.length;
 
+  // The rule runs in UTC, so a DST change can put the last repeat slightly after the booked time. Hourly and
+  // shorter rules get no allowance, as it would count extra repeats.
+  const dstAllowanceInHours = Number(recurringEvent.freq) <= Frequency.DAILY ? 2 : 0;
+  const lastStartTime = occurrences[occurrences.length - 1].startTime;
+
   const repeats = new RRule({
     ...recurringEvent,
     count: null,
     tzid: null,
     dtstart: occurrences[0].startTime.toDate(),
-    // The rule runs in UTC, so a DST change can put the last repeat slightly after the booked time.
-    until: occurrences[occurrences.length - 1].startTime.add(2, "hours").toDate(),
+    until: lastStartTime.add(dstAllowanceInHours, "hours").toDate(),
   }).all().length;
 
   return Math.max(repeats, occurrences.length);
