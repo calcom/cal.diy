@@ -548,7 +548,7 @@ test.describe("MEETING_ENDED, MEETING_STARTED", async () => {
       expect.arrayContaining(existingUserBookings.map((booking) => booking.endTime))
     );
 
-    page.reload();
+    await page.reload();
 
     // edit webhook and remove trigger meeting ended trigger
     await page.click('[data-testid="webhook-edit-button"]');
