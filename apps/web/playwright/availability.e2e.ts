@@ -115,7 +115,7 @@ test.describe("Availability", () => {
     await test.step("Can add a new schedule", async () => {
       await page.getByTestId("new-schedule").first().click();
       await page.locator('[id="name"]').fill("More working hours");
-      page.locator('[type="submit"]').click();
+      await page.locator('[type="submit"]').click();
       await expect(page.getByTestId("availability-title")).toHaveValue("More working hours");
     });
     await test.step("Can delete a schedule", async () => {
