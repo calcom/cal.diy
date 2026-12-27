@@ -596,7 +596,7 @@ test("Should throw error when both seatsPerTimeSlot and recurringEvent are set",
   await page.locator('[name="name"]').fill("Test name");
   await page.locator('[name="email"]').fill(`${randomString(4)}@example.com`);
 
-  page.locator("[data-testid=confirm-book-button]").click();
+  await page.locator("[data-testid=confirm-book-button]").click();
 
   // Expect an error message to be displayed
   const alertError = page.locator("[data-testid=booking-fail]");
