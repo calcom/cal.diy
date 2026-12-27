@@ -1,8 +1,16 @@
-import { Request } from "express";
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
 
-import type { Team } from "@calcom/prisma/client";
+function isPrimitiveId(value: unknown): value is string | number {
+  return typeof value === "string" || typeof value === "number";
+}
 
-import { ApiAuthGuardUser } from "../modules/auth/strategies/api-auth/api-auth.strategy";
+export interface RequestWithUserContext {
+  user?: unknown;
+  organizationId?: unknown;
+  team?: unknown;
+}
 
 export interface UserContext {
   userId?: string;
@@ -12,26 +20,33 @@ export interface UserContext {
   userOrgId?: string;
 }
 
-export function extractUserContext(request: Request): UserContext {
+export function extractUserContext(request: RequestWithUserContext): UserContext {
   const context: UserContext = {};
 
-  const user = (request as any).user as ApiAuthGuardUser | undefined;
-  if (user) {
-    context.userId = String(user.id);
-    context.userEmail = user.email;
-    if (user.profiles?.[0]?.organizationId) {
-      context.userOrgId = String(user.profiles?.[0].organizationId);
+  if (isObject(request.user)) {
+    const { id, email, profiles } = request.user;
+    if (isPrimitiveId(id)) {
+      context.userId = String(id);
+    }
+    if (typeof email === "string") {
+      context.userEmail = email;
+    }
+    if (
+      Array.isArray(profiles) &&
+      isObject(profiles[0]) &&
+      isPrimitiveId(profiles[0].organizationId) &&
+      profiles[0].organizationId
+    ) {
+      context.userOrgId = String(profiles[0].organizationId);
     }
   }
 
-  const organizationId = (request as any).organizationId as number | undefined;
-  if (organizationId) {
-    context.organizationId = String(organizationId);
+  if (typeof request.organizationId === "number" && request.organizationId) {
+    context.organizationId = String(request.organizationId);
   }
 
-  const team = (request as any).team as Team | undefined;
-  if (team) {
-    context.teamId = String(team.id);
+  if (isObject(request.team) && isPrimitiveId(request.team.id)) {
+    context.teamId = String(request.team.id);
   }
 
   return context;
