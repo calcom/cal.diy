@@ -2,6 +2,10 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+function isPrimitiveId(value: unknown): value is string | number {
+  return typeof value === "string" || typeof value === "number";
+}
+
 export interface RequestWithUserContext {
   user?: unknown;
   organizationId?: unknown;
@@ -21,13 +25,18 @@ export function extractUserContext(request: RequestWithUserContext): UserContext
 
   if (isObject(request.user)) {
     const { id, email, profiles } = request.user;
-    if (id !== undefined && id !== null) {
+    if (isPrimitiveId(id)) {
       context.userId = String(id);
     }
     if (typeof email === "string") {
       context.userEmail = email;
     }
-    if (Array.isArray(profiles) && isObject(profiles[0]) && profiles[0].organizationId) {
+    if (
+      Array.isArray(profiles) &&
+      isObject(profiles[0]) &&
+      isPrimitiveId(profiles[0].organizationId) &&
+      profiles[0].organizationId
+    ) {
       context.userOrgId = String(profiles[0].organizationId);
     }
   }
@@ -36,7 +45,7 @@ export function extractUserContext(request: RequestWithUserContext): UserContext
     context.organizationId = String(request.organizationId);
   }
 
-  if (isObject(request.team) && request.team.id !== undefined && request.team.id !== null) {
+  if (isObject(request.team) && isPrimitiveId(request.team.id)) {
     context.teamId = String(request.team.id);
   }
 

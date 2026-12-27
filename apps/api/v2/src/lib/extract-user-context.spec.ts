@@ -79,5 +79,11 @@ describe("extractUserContext", () => {
         team: {},
       })
     ).toEqual({});
+    expect(
+      extractUserContext({
+        user: { id: Object.create(null), profiles: [{ organizationId: Object.create(null) }] },
+        team: { id: Object.create(null) },
+      })
+    ).toEqual({});
   });
 });
