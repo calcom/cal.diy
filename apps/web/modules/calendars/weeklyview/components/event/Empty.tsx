@@ -1,16 +1,14 @@
-import { useMemo } from "react";
-import { shallow } from "zustand/shallow";
-
 import type { Dayjs } from "@calcom/dayjs";
 import dayjs from "@calcom/dayjs";
 import { useTimePreferences } from "@calcom/features/bookings/lib";
-import classNames from "@calcom/ui/classNames";
-
-import { OutOfOfficeInSlots } from "@calcom/web/modules/bookings/components/OutOfOfficeInSlots";
 import { useCalendarStore } from "@calcom/features/calendars/weeklyview/state/store";
 import type { CalendarAvailableTimeslots } from "@calcom/features/calendars/weeklyview/types/state";
 import type { GridCellToDateProps } from "@calcom/features/calendars/weeklyview/utils";
 import { gridCellToDateTime } from "@calcom/features/calendars/weeklyview/utils";
+import classNames from "@calcom/ui/classNames";
+import { OutOfOfficeInSlots } from "@calcom/web/modules/bookings/components/OutOfOfficeInSlots";
+import { useMemo } from "react";
+import { shallow } from "zustand/shallow";
 
 type EmptyCellProps = GridCellToDateProps & {
   isDisabled?: boolean;
@@ -47,6 +45,7 @@ export function AvailableCellsForDay({ timezone, availableSlots, day, startHour 
   const slots = useMemo(() => {
     const calculatedSlots: {
       slot: CalendarAvailableTimeslots[string][number];
+      displayTime: Dayjs;
       topOffsetMinutes: number;
       firstSlot?: CalendarAvailableTimeslots[string][number];
       timezone?: string;
@@ -58,10 +57,17 @@ export function AvailableCellsForDay({ timezone, availableSlots, day, startHour 
     let areAllSlotsAway = true;
     let startEndTimeDuration = 0;
 
+    const clock = new Intl.DateTimeFormat("en-GB", {
+      timeZone: timezone,
+      hourCycle: "h23",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
     slotsForToday?.forEach((slot, index) => {
-      const startTime = dayjs(slot.start).tz(timezone);
-      const topOffsetMinutes = (startTime.hour() - startHour) * 60 + startTime.minute();
-      calculatedSlots.push({ slot, topOffsetMinutes });
+      const displayTime = dayjs.utc(clock.format(slot.start), "HH:mm");
+      const topOffsetMinutes = (displayTime.hour() - startHour) * 60 + displayTime.minute();
+      calculatedSlots.push({ slot, topOffsetMinutes, displayTime });
 
       if (!slot.away) {
         areAllSlotsAway = false;
@@ -123,7 +129,8 @@ export function AvailableCellsForDay({ timezone, availableSlots, day, startHour 
       {slots.slots.map((slot, index) => (
         <Cell
           key={index}
-          timeSlot={dayjs(slot.slot.start).tz(timezone)}
+          timeSlot={dayjs.utc(slot.slot.start)}
+          displayTime={slot.displayTime}
           topOffsetMinutes={slot.topOffsetMinutes}
         />
       ))}
@@ -135,9 +142,10 @@ type CellProps = {
   isDisabled?: boolean;
   topOffsetMinutes?: number;
   timeSlot: Dayjs;
+  displayTime?: Dayjs;
 };
 
-function Cell({ isDisabled, topOffsetMinutes, timeSlot }: CellProps) {
+function Cell({ isDisabled, topOffsetMinutes, timeSlot, displayTime = timeSlot }: CellProps) {
   const { timeFormat } = useTimePreferences();
 
   const { onEmptyCellClick, hoverEventDuration } = useCalendarStore(
@@ -181,7 +189,7 @@ function Cell({ isDisabled, topOffsetMinutes, timeSlot }: CellProps) {
             // multiple events are stacked next to each other. We might need to add this back later.
             width: "calc(100% - 2px)",
           }}>
-          <div className="text-ellipsis leading-0">{timeSlot.format(timeFormat)}</div>
+          <div className="text-ellipsis leading-0">{displayTime.format(timeFormat)}</div>
         </div>
       )}
     </div>
