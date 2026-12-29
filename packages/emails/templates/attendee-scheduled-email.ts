@@ -5,6 +5,7 @@ import type { CalendarEvent, Person } from "@calcom/types/Calendar";
 import type { TFunction } from "i18next";
 import { default as cloneDeep } from "lodash/cloneDeep";
 import generateIcsFile, { GenerateIcsRole } from "../lib/generateIcsFile";
+import { formatLongDate } from "../lib/utils/date-formatting";
 import renderEmail from "../src/renderEmail";
 import BaseEmail from "./_base-email";
 
@@ -104,8 +105,8 @@ ${getRichDescription(this.calEvent, this.t)}
   public getFormattedDate() {
     const inviteeTimeFormat = this.calEvent.organizer.timeFormat || TimeFormat.TWELVE_HOUR;
 
-    return `${this.getInviteeStart(inviteeTimeFormat)} - ${this.getInviteeEnd(inviteeTimeFormat)}, ${this.t(
-      this.getInviteeStart("dddd").toLowerCase()
-    )}, ${this.t(this.getInviteeStart("MMMM").toLowerCase())} ${this.getInviteeStart("D, YYYY")}`;
+    return `${this.getInviteeStart(inviteeTimeFormat)} - ${this.getInviteeEnd(
+      inviteeTimeFormat
+    )}, ${formatLongDate(this.calEvent.startTime, this.getTimezone(), this.getLocale())}`;
   }
 }

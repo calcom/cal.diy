@@ -5,6 +5,7 @@ import { getReplyToHeader } from "@calcom/lib/getReplyToHeader";
 import { TimeFormat } from "@calcom/lib/timeFormat";
 import type { CalendarEvent, Person } from "@calcom/types/Calendar";
 
+import { formatLongDate } from "../lib/utils/date-formatting";
 import renderEmail from "../src/renderEmail";
 import BaseEmail from "./_base-email";
 
@@ -69,8 +70,8 @@ export default class AttendeeDailyVideoDownloadRecordingEmail extends BaseEmail 
   protected getFormattedDate() {
     const inviteeTimeFormat = this.attendee.timeFormat || TimeFormat.TWELVE_HOUR;
 
-    return `${this.getInviteeStart(inviteeTimeFormat)} - ${this.getInviteeEnd(inviteeTimeFormat)}, ${this.t(
-      this.getInviteeStart("dddd").toLowerCase()
-    )}, ${this.t(this.getInviteeStart("MMMM").toLowerCase())} ${this.getInviteeStart("D, YYYY")}`;
+    return `${this.getInviteeStart(inviteeTimeFormat)} - ${this.getInviteeEnd(
+      inviteeTimeFormat
+    )}, ${formatLongDate(this.calEvent.startTime, this.getTimezone(), this.getLocale())}`;
   }
 }
