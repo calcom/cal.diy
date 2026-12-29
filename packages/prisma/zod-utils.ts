@@ -355,6 +355,18 @@ export const bookingCancelWithCsrfSchema = bookingCancelSchema
   })
   .refine((data) => !!data.id || !!data.uid, "At least one of the following required: 'id', 'uid'.");
 
+// Web cancel route contract: lookups must always be by high-entropy uid,
+// never by sequential/guessable integer id. Deriving from bookingCancelSchema
+// with `id` omitted keeps the shape in sync with the shared cancel schema:
+// id-only payloads fail validation (missing uid) and Zod strips `id` from
+// uid+id payloads so downstream handlers only ever receive uid-only data.
+export const bookingCancelWithCsrfUidOnlySchema = bookingCancelSchema
+  .omit({ id: true })
+  .extend({
+    csrfToken: z.string().length(64, "Invalid CSRF token"),
+  })
+  .refine((data) => !!data.uid, "'uid' is required for booking cancellation.");
+
 export const vitalSettingsUpdateSchema = z.object({
   connected: z.boolean().optional(),
   selectedParam: z.string().optional(),
