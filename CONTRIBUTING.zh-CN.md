@@ -75,7 +75,7 @@ GitHub 是大家共享的事实来源。每一个 Issue 和 PR 都有助于对�
     <td>令人困惑的用户体验（但功能仍可使用）</td>
     <td>
       <a href="https://github.com/calcom/cal.diy/issues?q=is:issue+is:open+sort:updated-desc+label:%22Medium+priority%22">
-        <img src="https://img.shields.io/badge/-Medium%20Priority-yellow">
+        <img src="https://img.shields.io/badge/-Medium%20Priority-yellow" alt="Medium Priority">
       </a>
     </td>
   </tr>
@@ -83,7 +83,7 @@ GitHub 是大家共享的事实来源。每一个 Issue 和 PR 都有助于对�
     <td>核心功能（预订页面、可用时间、时区计算）</td>
     <td>
       <a href="https://github.com/calcom/cal.diy/issues?q=is:issue+is:open+sort:updated-desc+label:%22High+priority%22">
-        <img src="https://img.shields.io/badge/-High%20Priority-orange">
+        <img src="https://img.shields.io/badge/-High%20Priority-orange" alt="High Priority">
       </a>
     </td>
   </tr>
@@ -91,7 +91,7 @@ GitHub 是大家共享的事实来源。每一个 Issue 和 PR 都有助于对�
     <td>核心缺陷（登录、预订页面、电子邮件无法正常工作）</td>
     <td>
       <a href="https://github.com/calcom/cal.diy/issues?q=is:issue+is:open+sort:updated-desc+label:Urgent">
-        <img src="https://img.shields.io/badge/-Urgent-red">
+        <img src="https://img.shields.io/badge/-Urgent-red" alt="Urgent">
       </a>
     </td>
   </tr>
