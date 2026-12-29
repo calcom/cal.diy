@@ -88,6 +88,7 @@ import { getAllCredentialsIncludeServiceAccountKey } from "../getAllCredentialsF
 import { refreshCredentials } from "../getAllCredentialsForUsersOnEvent/refreshCredentials";
 import getBookingDataSchema from "../getBookingDataSchema";
 import type { LuckyUserService } from "../getLuckyUser";
+import { getRecurringSeriesOccurrence } from "../getRecurringSeriesOccurrence";
 import { checkActiveBookingsLimitForBooker } from "../handleNewBooking/checkActiveBookingsLimitForBooker";
 import { checkIfBookerEmailIsBlocked } from "../handleNewBooking/checkIfBookerEmailIsBlocked";
 import type { Booking } from "../handleNewBooking/createBooking";
@@ -2027,6 +2028,14 @@ async function handler(
     evt.appsStatus = handleAppsStatus(results, booking, reqAppsStatus);
 
     if (!noEmail && isConfirmedByDefault && !isDryRun) {
+      if (originalRescheduledBooking.recurringEventId) {
+        evt.recurringSeriesOccurrence = await getRecurringSeriesOccurrence({
+          bookingRepository: deps.bookingRepository,
+          bookingUid: originalRescheduledBooking.uid,
+          recurringEventId: originalRescheduledBooking.recurringEventId,
+          recurringEvent: eventType.recurringEvent,
+        });
+      }
       await emailsAndSmsHandler.send({
         action: BookingActionMap.rescheduled,
         data: {

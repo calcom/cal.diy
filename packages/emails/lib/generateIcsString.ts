@@ -30,6 +30,7 @@ export type ICSCalendarEvent = Pick<
   | "attendees"
   | "location"
   | "recurringEvent"
+  | "recurringSeriesOccurrence"
   | "team"
   | "type"
   | "hideCalendarEventDetails"
@@ -47,6 +48,15 @@ const toICalDateArray = (date: string): DateArray => {
   ] satisfies DateArray;
 };
 
+const toICalUTCDateTime = (date: string): string =>
+  `${new Date(date).toISOString().split(".")[0].replace(/[-:]/g, "")}Z`;
+
+// The ics library has no RECURRENCE-ID option, so it goes right after the UID line it identifies.
+const addRecurrenceId = (icsString: string, uid: string, recurrenceId: string): string => {
+  const uidLine = `UID:${uid}\r\n`;
+  return icsString.replace(uidLine, () => `${uidLine}RECURRENCE-ID:${toICalUTCDateTime(recurrenceId)}\r\n`);
+};
+
 const generateIcsString = ({
   event,
   status,
@@ -60,10 +70,14 @@ const generateIcsString = ({
 }): string | undefined => {
   const location = getVideoCallUrlFromCalEvent(event) || event.location;
 
+  const seriesOccurrence = event.recurringSeriesOccurrence;
+  const uid = seriesOccurrence?.iCalUID || event.iCalUID || event.uid!;
+
   // Taking care of recurrence rule
   let recurrenceRule: string | undefined;
   const icsRole: ParticipationRole = "REQ-PARTICIPANT";
-  if (event.recurringEvent?.count) {
+  // An update to one occurrence must not repeat, or calendars would treat it as a new series
+  if (!seriesOccurrence && event.recurringEvent?.count) {
     // ics appends "RRULE:" already, so removing it from RRule generated string
     recurrenceRule = new RRule(event.recurringEvent).toString().replace("RRULE:", "");
   }
@@ -73,7 +87,7 @@ const generateIcsString = ({
     .some((domain) => event.organizer.email.toLowerCase().endsWith(domain.toLowerCase()));
 
   const icsEvent = createEvent({
-    uid: event.iCalUID || event.uid!,
+    uid,
     sequence: event.iCalSequence || 0,
     start: toICalDateArray(event.startTime),
     end: toICalDateArray(event.endTime),
@@ -119,6 +133,9 @@ const generateIcsString = ({
       throw new ErrorWithCode(ErrorCode.BadRequest, icsEvent.error.message);
     }
     throw icsEvent.error;
+  }
+  if (seriesOccurrence && icsEvent.value) {
+    return addRecurrenceId(icsEvent.value, uid, seriesOccurrence.recurrenceId);
   }
   return icsEvent.value;
 };

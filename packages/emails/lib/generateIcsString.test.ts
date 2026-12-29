@@ -257,4 +257,59 @@ describe("generateIcsString", () => {
       expect(typeof icsString).toBe("string");
     });
   });
+
+  describe("single occurrence of a recurring series", () => {
+    const recurringSeriesOccurrence = {
+      iCalUID: "first-booking-uid@Cal.diy",
+      recurrenceId: "2027-04-02T13:00:00.000Z",
+    };
+
+    test("uses the series UID and the occurrence RECURRENCE-ID without an RRULE", () => {
+      const event = buildCalendarEvent({
+        iCalUID: "this-booking-uid@Cal.diy",
+        iCalSequence: 1,
+        startTime: "2027-04-09T12:00:00Z",
+        endTime: "2027-04-09T12:30:00Z",
+        recurringEvent: { count: 4, freq: 2, interval: 1 },
+        recurringSeriesOccurrence,
+        attendees: [buildPerson()],
+      });
+
+      const icsString = assertHasIcsString(generateIcsString({ event, status: "CONFIRMED" }));
+
+      expect(icsString).toContain("UID:first-booking-uid@Cal.diy\r\nRECURRENCE-ID:20270402T130000Z\r\n");
+      expect(icsString).toContain("DTSTART:20270409T120000Z");
+      expect(icsString).not.toContain("this-booking-uid");
+      expect(icsString).not.toContain("RRULE");
+    });
+
+    test("cancels only that occurrence", () => {
+      const event = buildCalendarEvent({
+        iCalUID: "fourth-booking-uid@Cal.diy",
+        iCalSequence: 1,
+        recurringSeriesOccurrence,
+        attendees: [buildPerson()],
+      });
+
+      const icsString = assertHasIcsString(generateIcsString({ event, status: "CANCELLED" }));
+
+      expect(icsString).toContain("METHOD:CANCEL");
+      expect(icsString).toContain("STATUS:CANCELLED");
+      expect(icsString).toContain("UID:first-booking-uid@Cal.diy\r\nRECURRENCE-ID:20270402T130000Z\r\n");
+    });
+
+    test("keeps the series RRULE and no RECURRENCE-ID when the event is the whole series", () => {
+      const event = buildCalendarEvent({
+        iCalUID: "first-booking-uid@Cal.diy",
+        recurringEvent: { count: 4, freq: 2, interval: 1 },
+        recurringSeriesOccurrence: null,
+        attendees: [buildPerson()],
+      });
+
+      const icsString = assertHasIcsString(generateIcsString({ event, status: "CONFIRMED" }));
+
+      expect(icsString).toContain("RRULE:COUNT=4;FREQ=WEEKLY;INTERVAL=1");
+      expect(icsString).not.toContain("RECURRENCE-ID");
+    });
+  });
 });
