@@ -9,6 +9,7 @@ type Props = {
   reqBodyEnd: string;
   eventTypeMultipleDuration?: number[];
   eventTypeLength: number;
+  additionalValidLengths?: number[];
   logger: Logger<unknown>;
 };
 
@@ -18,10 +19,14 @@ const _validateEventLength = ({
   reqBodyEnd,
   eventTypeMultipleDuration,
   eventTypeLength,
+  additionalValidLengths,
   logger,
 }: Props) => {
   const reqEventLength = dayjs(reqBodyEnd).diff(dayjs(reqBodyStart), "minutes");
-  const validEventLengths = eventTypeMultipleDuration?.length ? eventTypeMultipleDuration : [eventTypeLength];
+  const baseValidLengths = eventTypeMultipleDuration?.length ? eventTypeMultipleDuration : [eventTypeLength];
+  const validEventLengths = additionalValidLengths?.length
+    ? [...baseValidLengths, ...additionalValidLengths]
+    : baseValidLengths;
   if (!validEventLengths.includes(reqEventLength)) {
     logger.warn({ message: "NewBooking: Invalid event length" });
     throw new HttpError({ statusCode: 400, message: "Invalid event length" });

@@ -70,6 +70,7 @@ model Host {
   weightAdjustment Int?
   schedule         Schedule?     @relation(fields: [scheduleId], references: [id])
   scheduleId       Int?
+  duration         Int?
   createdAt        DateTime      @default(now())
   group            HostGroup?    @relation(fields: [groupId], references: [id])
   groupId          String?

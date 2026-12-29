@@ -7,6 +7,7 @@ type QualifiedHost = {
   };
   isFixed?: boolean;
   groupId?: string | null;
+  duration?: number | null;
 };
 
 type QualifiedHostsResult = {

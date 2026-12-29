@@ -47,6 +47,7 @@ type BaseHost<User extends BaseUser> = {
   priority?: number | null;
   weight?: number | null;
   weightAdjustment?: number | null;
+  duration?: number | null;
   user: User;
   groupId: string | null;
 };
@@ -81,6 +82,7 @@ export function getNormalizedHosts<User extends BaseUser, Host extends BaseHost<
         weight: host.weight,
         createdAt: host.createdAt,
         groupId: host.groupId,
+        duration: host.duration,
       })),
       fallbackHosts: null,
     };
@@ -123,6 +125,7 @@ export async function getNormalizedHostsWithDelegationCredentials<
       weight: host.weight,
       createdAt: host.createdAt,
       groupId: host.groupId,
+      duration: host.duration,
     }));
     const firstHost = hostsWithoutDelegationCredential[0];
     const firstUserOrgId = await getOrgIdFromMemberOrTeamId({
@@ -175,6 +178,7 @@ export async function findMatchingHostsWithEventSegment<User extends BaseUser>({
     weight?: number | null;
     createdAt: Date | null;
     groupId: string | null;
+    duration?: number | null;
   }[];
 }) {
   return hosts;

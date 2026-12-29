@@ -4,11 +4,17 @@ type Host = {
   isFixed: boolean;
   user: Record<string, unknown>;
   groupId?: string | null;
+  duration?: number | null;
 };
 
 type User = Record<string, unknown>;
 
-type QualifiedHost = { user: Record<string, unknown>; isFixed?: boolean; groupId?: string | null };
+type QualifiedHost = {
+  user: Record<string, unknown>;
+  isFixed?: boolean;
+  groupId?: string | null;
+  duration?: number | null;
+};
 
 @Injectable()
 export class QualifiedHostsService {
@@ -43,6 +49,7 @@ export class QualifiedHostsService {
           user: host.user,
           isFixed: host.isFixed,
           groupId: host.groupId ?? null,
+          duration: host.duration ?? null,
         };
 
         if (host.isFixed || schedulingType !== "ROUND_ROBIN") {

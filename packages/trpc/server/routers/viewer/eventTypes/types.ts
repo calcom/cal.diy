@@ -7,7 +7,11 @@ import type {
   HostGroupInput,
   HostInput,
 } from "@calcom/features/eventtypes/lib/types";
-import { MAX_SEATS_PER_TIME_SLOT } from "@calcom/lib/constants";
+import {
+  MAX_EVENT_DURATION_MINUTES,
+  MAX_SEATS_PER_TIME_SLOT,
+  MIN_EVENT_DURATION_MINUTES,
+} from "@calcom/lib/constants";
 import {
   customInputSchema,
   EventTypeMetaDataSchema,
@@ -67,6 +71,13 @@ const hostSchema: z.ZodType<HostInput> = z.object({
   priority: z.number().min(0).max(4).optional().nullable(),
   weight: z.number().min(0).optional().nullable(),
   scheduleId: z.number().optional().nullable(),
+  duration: z
+    .number()
+    .int()
+    .min(MIN_EVENT_DURATION_MINUTES)
+    .max(MAX_EVENT_DURATION_MINUTES)
+    .optional()
+    .nullable(),
   groupId: z.string().optional().nullable(),
   location: hostLocationSchema.optional().nullable(),
 });

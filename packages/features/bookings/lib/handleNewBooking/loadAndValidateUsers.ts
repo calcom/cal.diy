@@ -22,6 +22,7 @@ type Users = (Awaited<ReturnType<typeof loadUsers>>[number] & {
   isFixed?: boolean;
   metadata?: Prisma.JsonValue;
   createdAt?: Date;
+  duration?: number | null;
 })[];
 
 export type UsersWithDelegationCredentials = (Omit<
@@ -31,6 +32,7 @@ export type UsersWithDelegationCredentials = (Omit<
   isFixed?: boolean;
   metadata?: Prisma.JsonValue;
   createdAt?: Date;
+  duration?: number | null;
   credentials: CredentialForCalendarService[];
 })[];
 

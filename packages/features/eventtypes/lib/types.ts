@@ -52,6 +52,7 @@ export type Host = {
   priority: number;
   weight: number;
   scheduleId?: number | null;
+  duration?: number | null;
   groupId: string | null;
   location?: HostLocation | null;
 };
@@ -251,6 +252,7 @@ export type HostInput = {
   priority?: number | null;
   weight?: number | null;
   scheduleId?: number | null;
+  duration?: number | null;
   groupId?: string | null;
   location?: HostLocationInput | null;
 };
