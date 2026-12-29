@@ -21,8 +21,8 @@ export const defaultResponderForAppDir = <T extends NextResponse | Response = Ne
 ) => {
   return async (req: NextRequest, { params }: { params: Promise<Params> }) => {
     let ok = false;
+    const start = performance.now();
     try {
-      performance.mark("Start");
       let result: T | undefined;
       if (process.env.NODE_ENV === "development" || !endpointRoute) {
         result = await handler(req, { params });
@@ -72,8 +72,9 @@ export const defaultResponderForAppDir = <T extends NextResponse | Response = Ne
         }
       );
     } finally {
-      performance.mark("End");
-      performance.measure(`[${ok ? "OK" : "ERROR"}][${req.method}] '${req.url}'`, "Start", "End");
+      const name = `[${ok ? "OK" : "ERROR"}][${req.method}] '${req.url}'`;
+      performance.measure(name, { start, end: performance.now() });
+      performance.clearMeasures(name);
     }
   };
 };
