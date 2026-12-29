@@ -67,7 +67,7 @@ GitHub 是大家共享的事实来源。每一个 Issue 和 PR 都有助于对�
     <td>小幅改进、非核心功能请求</td>
     <td>
       <a href="https://github.com/calcom/cal.diy/issues?q=is:issue+is:open+sort:updated-desc+label:%22Low+priority%22">
-        <img src="https://img.shields.io/badge/-Low%20Priority-green">
+        <img src="https://img.shields.io/badge/-Low%20Priority-green" alt="Low Priority">
       </a>
     </td>
   </tr>
