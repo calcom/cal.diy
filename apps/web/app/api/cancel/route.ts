@@ -22,7 +22,7 @@ async function handler(req: NextRequest) {
   }
   let bookingData;
   try {
-    // The uid-only schema rejects sequential/guessable integer ids outright
+    // The uid-only schema requires uid (rejecting id-only payloads) and strips any extra integer id
     bookingData = bookingCancelWithCsrfUidOnlySchema.parse(appDirRequestBody);
   } catch {
     return NextResponse.json(
@@ -47,7 +47,7 @@ async function handler(req: NextRequest) {
     identifier,
   });
 
-  // id is rejected by the uid-only schema, so lookup is always by uid
+  // id is stripped by the uid-only schema, so lookup is always by uid
   const result = await handleCancelBooking({
     bookingData,
     userId: session?.user?.id || -1,
