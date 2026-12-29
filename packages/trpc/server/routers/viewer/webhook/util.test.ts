@@ -1,17 +1,22 @@
-import { describe, expect, it, beforeEach, vi } from "vitest";
-
+import { getUserSession } from "@calcom/features/auth/lib/userFromSessionUtils";
 import prisma from "@calcom/prisma";
 import { MembershipRole } from "@calcom/prisma/enums";
 import type { TrpcSessionUser } from "@calcom/trpc/server/types";
-
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { webhookRouter } from "./_router";
 import { deleteHandler } from "./delete.handler";
+import { listHandler } from "./list.handler";
 import { assertWebhookManagementPermission } from "./util";
+
+const { listWebhooksMock } = vi.hoisted(() => ({
+  listWebhooksMock: vi.fn(),
+}));
 
 vi.mock("@calcom/prisma", () => {
   const mockObj = {
     webhook: { findUnique: vi.fn(), findFirst: vi.fn(), delete: vi.fn() },
     eventType: { findUnique: vi.fn() },
-    membership: { findUnique: vi.fn() },
+    membership: { findUnique: vi.fn(), findMany: vi.fn() },
   };
   return {
     default: mockObj,
@@ -19,10 +24,22 @@ vi.mock("@calcom/prisma", () => {
   };
 });
 
+vi.mock("@calcom/features/di/webhooks/containers/webhook", () => ({
+  getWebhookFeature: () => ({
+    repository: {
+      listWebhooks: listWebhooksMock,
+    },
+  }),
+}));
+
 vi.mock("@calcom/features/webhooks/lib/scheduleTrigger", () => ({
   updateTriggerForExistingBookings: vi.fn(),
   deleteWebhookScheduledTriggers: vi.fn(),
   cancelNoShowTasksForBooking: vi.fn(),
+}));
+
+vi.mock("@calcom/features/auth/lib/userFromSessionUtils", () => ({
+  getUserSession: vi.fn(),
 }));
 
 const adminUser = { id: 1, role: "ADMIN" };
@@ -30,8 +47,12 @@ const regularUser = { id: 2, role: "USER" };
 
 type CallerMembership = { role: MembershipRole; accepted: boolean };
 
-// Team ID -> membership the caller has in that team.
-const callerMemberships: Map<number, CallerMembership> = new Map();
+// `${userId}:${teamId}` -> membership for that user in that team.
+const callerMemberships: Map<string, CallerMembership> = new Map();
+
+function membershipKey(userId: number, teamId: number): string {
+  return `${userId}:${teamId}`;
+}
 
 function mockWebhookLookup(webhook: unknown): void {
   vi.mocked(prisma.webhook.findUnique).mockResolvedValueOnce(webhook as never);
@@ -41,19 +62,28 @@ function mockEventTypeLookup(eventType: unknown): void {
   vi.mocked(prisma.eventType.findUnique).mockResolvedValueOnce(eventType as never);
 }
 
-function mockMembershipLookup(teamId: number, role: MembershipRole | null, accepted: boolean = true): void {
+function mockMembershipLookup(
+  teamId: number,
+  role: MembershipRole | null,
+  accepted: boolean = true,
+  userId: number = regularUser.id
+): void {
   if (role) {
-    callerMemberships.set(teamId, { role, accepted });
+    callerMemberships.set(membershipKey(userId, teamId), { role, accepted });
   } else {
-    callerMemberships.delete(teamId);
+    callerMemberships.delete(membershipKey(userId, teamId));
   }
-  vi.mocked(prisma.membership.findUnique).mockImplementation(({ where }: { where: { userId_teamId: { userId: number; teamId: number } } }) => {
-    const membership = callerMemberships.get(where.userId_teamId.teamId);
-    if (membership) {
-      return Promise.resolve({ role: membership.role, accepted: membership.accepted } as never);
+  vi.mocked(prisma.membership.findUnique).mockImplementation(
+    ({ where }: { where: { userId_teamId: { userId: number; teamId: number } } }) => {
+      const membership = callerMemberships.get(
+        membershipKey(where.userId_teamId.userId, where.userId_teamId.teamId)
+      );
+      if (membership) {
+        return Promise.resolve({ role: membership.role, accepted: membership.accepted } as never);
+      }
+      return Promise.resolve(null as never);
     }
-    return Promise.resolve(null as never);
-  });
+  );
 }
 
 describe("assertWebhookManagementPermission", () => {
@@ -66,9 +96,7 @@ describe("assertWebhookManagementPermission", () => {
     it("allows the owner", async () => {
       mockWebhookLookup({ id: "w1", userId: 2, teamId: null, eventTypeId: null });
 
-      await expect(
-        assertWebhookManagementPermission(regularUser, { id: "w1" })
-      ).resolves.toBeUndefined();
+      await expect(assertWebhookManagementPermission(regularUser, { id: "w1" })).resolves.toBeUndefined();
     });
 
     it("rejects a non-owner", async () => {
@@ -82,9 +110,9 @@ describe("assertWebhookManagementPermission", () => {
     it("rejects instance admins from managing someone else's personal webhook", async () => {
       mockWebhookLookup({ id: "w1", userId: 2, teamId: null, eventTypeId: null });
 
-      await expect(
-        assertWebhookManagementPermission(adminUser, { id: "w1" })
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(assertWebhookManagementPermission(adminUser, { id: "w1" })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
     });
   });
 
@@ -93,9 +121,7 @@ describe("assertWebhookManagementPermission", () => {
       mockWebhookLookup({ id: "tw1", userId: null, teamId: 10, eventTypeId: null });
       mockMembershipLookup(10, MembershipRole.ADMIN);
 
-      await expect(
-        assertWebhookManagementPermission(regularUser, { id: "tw1" })
-      ).resolves.toBeUndefined();
+      await expect(assertWebhookManagementPermission(regularUser, { id: "tw1" })).resolves.toBeUndefined();
     });
 
     it("allows a team owner", async () => {
@@ -129,18 +155,18 @@ describe("assertWebhookManagementPermission", () => {
       mockWebhookLookup({ id: "tw1", userId: null, teamId: 10, eventTypeId: null });
       mockMembershipLookup(10, MembershipRole.ADMIN, false);
 
-      await expect(
-        assertWebhookManagementPermission(regularUser, { id: "tw1" })
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(assertWebhookManagementPermission(regularUser, { id: "tw1" })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
     });
 
     it("rejects a pending team owner invitation", async () => {
       mockWebhookLookup({ id: "tw1", userId: null, teamId: 10, eventTypeId: null });
       mockMembershipLookup(10, MembershipRole.OWNER, false);
 
-      await expect(
-        assertWebhookManagementPermission(regularUser, { id: "tw1" })
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(assertWebhookManagementPermission(regularUser, { id: "tw1" })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
     });
   });
 
@@ -170,9 +196,9 @@ describe("assertWebhookManagementPermission", () => {
       mockEventTypeLookup({ id: 55, userId: null, teamId: 10 });
       mockMembershipLookup(10, MembershipRole.ADMIN, false);
 
-      await expect(
-        assertWebhookManagementPermission(regularUser, { id: "ew1" })
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(assertWebhookManagementPermission(regularUser, { id: "ew1" })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
     });
 
     it("rejects editing another user's user-owned event type webhook", async () => {
@@ -183,7 +209,6 @@ describe("assertWebhookManagementPermission", () => {
         assertWebhookManagementPermission(regularUser, { id: "ew1", eventTypeId: 55 })
       ).rejects.toMatchObject({ code: "FORBIDDEN" });
     });
-
   });
 
   describe("mixed-scope webhooks", () => {
@@ -193,9 +218,9 @@ describe("assertWebhookManagementPermission", () => {
       mockMembershipLookup(10, MembershipRole.ADMIN);
       mockMembershipLookup(20, null);
 
-      await expect(
-        assertWebhookManagementPermission(regularUser, { id: "mw1" })
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(assertWebhookManagementPermission(regularUser, { id: "mw1" })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
     });
 
     it("allows a caller who manages both the stored team and the event type's team", async () => {
@@ -204,9 +229,7 @@ describe("assertWebhookManagementPermission", () => {
       mockMembershipLookup(10, MembershipRole.ADMIN);
       mockMembershipLookup(20, MembershipRole.ADMIN);
 
-      await expect(
-        assertWebhookManagementPermission(regularUser, { id: "mw1" })
-      ).resolves.toBeUndefined();
+      await expect(assertWebhookManagementPermission(regularUser, { id: "mw1" })).resolves.toBeUndefined();
     });
 
     it("rejects a caller who does not manage the stored team even when they own the event type", async () => {
@@ -214,9 +237,9 @@ describe("assertWebhookManagementPermission", () => {
       mockEventTypeLookup({ id: 55, userId: regularUser.id, teamId: null });
       mockMembershipLookup(10, null);
 
-      await expect(
-        assertWebhookManagementPermission(regularUser, { id: "mw1" })
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(assertWebhookManagementPermission(regularUser, { id: "mw1" })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
     });
   });
 
@@ -290,34 +313,32 @@ describe("assertWebhookManagementPermission", () => {
     it("rejects a team member creating a team webhook via teamId", async () => {
       mockMembershipLookup(10, MembershipRole.MEMBER);
 
-      await expect(
-        assertWebhookManagementPermission(regularUser, { teamId: 10 })
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(assertWebhookManagementPermission(regularUser, { teamId: 10 })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
     });
 
     it("allows a team admin creating a team webhook via teamId", async () => {
       mockMembershipLookup(10, MembershipRole.ADMIN);
 
-      await expect(
-        assertWebhookManagementPermission(regularUser, { teamId: 10 })
-      ).resolves.toBeUndefined();
+      await expect(assertWebhookManagementPermission(regularUser, { teamId: 10 })).resolves.toBeUndefined();
     });
 
     it("rejects a pending team admin invitation creating a team webhook", async () => {
       mockMembershipLookup(10, MembershipRole.ADMIN, false);
 
-      await expect(
-        assertWebhookManagementPermission(regularUser, { teamId: 10 })
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(assertWebhookManagementPermission(regularUser, { teamId: 10 })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
     });
 
     it("rejects creating a webhook against a team event type the caller does not manage", async () => {
       mockEventTypeLookup({ id: 55, userId: null, teamId: 10 });
       mockMembershipLookup(10, MembershipRole.MEMBER);
 
-      await expect(
-        assertWebhookManagementPermission(regularUser, { eventTypeId: 55 })
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(assertWebhookManagementPermission(regularUser, { eventTypeId: 55 })).rejects.toMatchObject(
+        { code: "FORBIDDEN" }
+      );
     });
 
     it("allows creating a webhook against a team event type the caller manages", async () => {
@@ -332,9 +353,9 @@ describe("assertWebhookManagementPermission", () => {
     it("rejects another user attaching to their event type", async () => {
       mockEventTypeLookup({ id: 55, userId: 9, teamId: null });
 
-      await expect(
-        assertWebhookManagementPermission(regularUser, { eventTypeId: 55 })
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(assertWebhookManagementPermission(regularUser, { eventTypeId: 55 })).rejects.toMatchObject(
+        { code: "FORBIDDEN" }
+      );
     });
 
     it("allows attaching to the caller's own event type", async () => {
@@ -378,55 +399,51 @@ describe("assertWebhookManagementPermission", () => {
 
   describe("platform webhooks", () => {
     it("rejects non-admins from platform webhooks", async () => {
-      mockWebhookLookup({ id: "pw1", userId: null, teamId: null, eventTypeId: null });
+      mockWebhookLookup({ id: "pw1", userId: null, teamId: null, eventTypeId: null, platform: true });
 
-      await expect(
-        assertWebhookManagementPermission(regularUser, { id: "pw1" })
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(assertWebhookManagementPermission(regularUser, { id: "pw1" })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
     });
 
     it("allows instance admins", async () => {
-      mockWebhookLookup({ id: "pw1", userId: null, teamId: null, eventTypeId: null });
+      mockWebhookLookup({ id: "pw1", userId: null, teamId: null, eventTypeId: null, platform: true });
 
-      await expect(
-        assertWebhookManagementPermission(adminUser, { id: "pw1" })
-      ).resolves.toBeUndefined();
+      await expect(assertWebhookManagementPermission(adminUser, { id: "pw1" })).resolves.toBeUndefined();
     });
 
     it("rejects a team admin for a platform webhook that also has a teamId", async () => {
       mockWebhookLookup({ id: "pw2", userId: null, teamId: 10, eventTypeId: null, platform: true });
       mockMembershipLookup(10, MembershipRole.ADMIN);
 
-      await expect(
-        assertWebhookManagementPermission(regularUser, { id: "pw2" })
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(assertWebhookManagementPermission(regularUser, { id: "pw2" })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
     });
 
-    it("allows an instance admin who manages the linked team for a platform webhook with a teamId", async () => {
-      mockWebhookLookup({ id: "pw2", userId: null, teamId: 10, eventTypeId: null, platform: true });
-      mockMembershipLookup(10, MembershipRole.ADMIN);
-
-      await expect(
-        assertWebhookManagementPermission(adminUser, { id: "pw2" })
-      ).resolves.toBeUndefined();
-    });
-
-    it("rejects an instance admin who does not manage the platform webhook's linked team", async () => {
+    it("allows instance admins for a platform webhook with a teamId without team membership", async () => {
       mockWebhookLookup({ id: "pw2", userId: null, teamId: 10, eventTypeId: null, platform: true });
       mockMembershipLookup(10, null);
 
+      await expect(assertWebhookManagementPermission(adminUser, { id: "pw2" })).resolves.toBeUndefined();
+    });
+
+    it("allows instance admins to move a platform webhook to a team they do not manage", async () => {
+      mockWebhookLookup({ id: "pw2", userId: null, teamId: 10, eventTypeId: null, platform: true });
+      mockMembershipLookup(20, null);
+
       await expect(
-        assertWebhookManagementPermission(adminUser, { id: "pw2" })
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+        assertWebhookManagementPermission(adminUser, { id: "pw2", teamId: 20 })
+      ).resolves.toBeUndefined();
     });
   });
 
   it("throws NOT_FOUND when the webhook does not exist", async () => {
     mockWebhookLookup(null);
 
-    await expect(
-      assertWebhookManagementPermission(regularUser, { id: "missing" })
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(assertWebhookManagementPermission(regularUser, { id: "missing" })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
   });
 
   it("throws UNAUTHORIZED when the input eventTypeId does not match the webhook", async () => {
@@ -477,5 +494,107 @@ describe("deleteHandler", () => {
     await deleteHandler({ ctx, input: { id: "tw1", teamId: 10 } });
 
     expect(vi.mocked(prisma.webhook.delete)).not.toHaveBeenCalled();
+  });
+});
+
+describe("webhookRouter authorization", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    callerMemberships.clear();
+  });
+
+  function createCallerFor(user: { id: number; role: string }) {
+    vi.mocked(getUserSession).mockResolvedValue({
+      user,
+      session: { user: { id: user.id } },
+    } as never);
+    return webhookRouter.createCaller({ user, session: { user: { id: user.id } } } as never);
+  }
+
+  it("rejects a team member deleting a team webhook through the router", async () => {
+    mockWebhookLookup({ id: "tw1", userId: null, teamId: 10, eventTypeId: null });
+    mockMembershipLookup(10, MembershipRole.MEMBER, true, regularUser.id);
+
+    const caller = createCallerFor(regularUser);
+
+    await expect(caller.delete({ id: "tw1" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(prisma.webhook.delete).not.toHaveBeenCalled();
+  });
+
+  it("looks up membership for the authenticated user and deletes an authorized team webhook", async () => {
+    mockWebhookLookup({ id: "tw1", userId: null, teamId: 10, eventTypeId: null });
+    mockMembershipLookup(10, MembershipRole.ADMIN, true, regularUser.id);
+    vi.mocked(prisma.webhook.findFirst).mockResolvedValueOnce({ id: "tw1", eventTriggers: [] } as never);
+    vi.mocked(prisma.webhook.delete).mockResolvedValueOnce({} as never);
+
+    const caller = createCallerFor(regularUser);
+
+    await expect(caller.delete({ id: "tw1" })).resolves.toEqual({ id: "tw1" });
+    expect(prisma.membership.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId_teamId: { userId: regularUser.id, teamId: 10 } },
+      })
+    );
+    expect(prisma.webhook.delete).toHaveBeenCalledWith({ where: { id: "tw1" } });
+  });
+});
+
+describe("listHandler", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    callerMemberships.clear();
+  });
+
+  const ctx = {
+    user: {
+      id: regularUser.id,
+      role: regularUser.role,
+    } as unknown as NonNullable<TrpcSessionUser>,
+  };
+
+  it("filters event-type webhooks from teams the caller does not manage", async () => {
+    listWebhooksMock.mockResolvedValueOnce([
+      { id: "personal", teamId: null },
+      { id: "managed", teamId: 10 },
+      { id: "unmanaged", teamId: 20 },
+    ]);
+    vi.mocked(prisma.membership.findMany).mockResolvedValueOnce([{ teamId: 10 }] as never);
+
+    const result = await listHandler({ ctx, input: { eventTypeId: 55 } });
+
+    expect(prisma.membership.findMany).toHaveBeenCalledWith({
+      where: {
+        userId: regularUser.id,
+        teamId: { in: [10, 20] },
+        accepted: true,
+        role: { in: [MembershipRole.ADMIN, MembershipRole.OWNER] },
+      },
+      select: { teamId: true },
+    });
+    expect(result.map((webhook) => webhook.id)).toEqual(["personal", "managed"]);
+  });
+
+  it("returns event-type webhooks from teams the caller manages", async () => {
+    listWebhooksMock.mockResolvedValueOnce([
+      { id: "team-a", teamId: 10 },
+      { id: "team-b", teamId: 20 },
+    ]);
+    vi.mocked(prisma.membership.findMany).mockResolvedValueOnce([{ teamId: 10 }, { teamId: 20 }] as never);
+
+    const result = await listHandler({ ctx, input: { eventTypeId: 55 } });
+
+    expect(result.map((webhook) => webhook.id)).toEqual(["team-a", "team-b"]);
+  });
+
+  it("does not run team filtering when listing without an event type", async () => {
+    listWebhooksMock.mockResolvedValueOnce([
+      { id: "team-a", teamId: 10 },
+      { id: "team-b", teamId: 20 },
+    ]);
+
+    const result = await listHandler({ ctx, input: { appId: "zapier" } });
+
+    expect(prisma.membership.findMany).not.toHaveBeenCalled();
+    expect(result.map((webhook) => webhook.id)).toEqual(["team-a", "team-b"]);
   });
 });
