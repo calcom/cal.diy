@@ -8,6 +8,7 @@ export const REDIRECT_APPS = [
   "baa-for-hipaa",
   "bolna",
   "caretta",
+  "cevanos",
   "chatbase",
   "clara",
   "clic",
