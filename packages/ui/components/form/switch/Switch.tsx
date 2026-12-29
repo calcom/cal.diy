@@ -38,7 +38,10 @@ export const Switch = (
     size = "base",
     ...primitiveProps
   } = props;
-  const id = useId();
+  // A caller that passes an id usually has its own <label htmlFor> pointing at it,
+  // so the generated id must only be a fallback or that label names nothing (see #30753).
+  const generatedId = useId();
+  const id = primitiveProps.id ?? generatedId;
   return (
     <Wrapper tooltip={props.tooltip}>
       <div
