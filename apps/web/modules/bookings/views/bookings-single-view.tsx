@@ -499,8 +499,7 @@ export default function Success(props: PageProps) {
               className={classNames(
                 "main my-4 flex flex-col transition-opacity sm:my-0 ",
                 isEmbed ? "" : " inset-0"
-              )}
-              aria-hidden="true">
+              )}>
               <div
                 className={classNames(
                   "inline-block transform overflow-hidden rounded-lg border sm:my-8 sm:max-w-xl",
