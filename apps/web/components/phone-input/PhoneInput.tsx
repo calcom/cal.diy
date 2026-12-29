@@ -1,6 +1,5 @@
 "use client";
 
-import { isSupportedCountry } from "libphonenumber-js";
 import type { CSSProperties } from "react";
 import { useEffect, useState } from "react";
 import PhoneInput from "react-phone-input-2";
@@ -11,6 +10,7 @@ import { type CountryCode, useBookerStore } from "@calcom/features/bookings/Book
 import { trpc } from "@calcom/trpc/react";
 import classNames from "@calcom/ui/classNames";
 import { CUSTOM_PHONE_MASKS } from "./phone-masks";
+import { isEmptyPhoneValue, resolveDefaultCountry } from "./resolveDefaultCountry";
 
 export type PhoneInputProps = {
   value?: string;
@@ -112,15 +112,23 @@ function BasePhoneInputWeb({
   ...rest
 }: Omit<PhoneInputProps, "defaultCountry">) {
   const defaultCountry = useDefaultCountry();
+  // react-phone-input-2 rewrites the input to the new country's dial code whenever `country`
+  // changes, without calling onChange. Only follow a newly resolved default while the input is
+  // empty, so a prefilled or typed number (including a calling-code-only value like `+371`) is
+  // never replaced by the dial code.
+  const [country, setCountry] = useState(defaultCountry);
+  if (country !== defaultCountry && isEmptyPhoneValue(value)) {
+    setCountry(defaultCountry);
+  }
 
   return (
     <PhoneInput
       {...rest}
       value={value ? value.trim().replace(/^\+?/, "+") : undefined}
-      // react-phone-input-2 treats `country` as a fallback. Keeping it stable 
-      // preserves calling-code-only values like `+371` during async updates, 
+      // react-phone-input-2 treats `country` as a fallback. Keeping it stable
+      // preserves calling-code-only values like `+371` during async updates,
       // while full international numbers still resolve their country from `value`.
-      country={defaultCountry}
+      country={country}
       enableSearch
       disableSearchIcon
       masks={CUSTOM_PHONE_MASKS}
@@ -174,23 +182,16 @@ const useDefaultCountry = () => {
         return;
       }
 
-      const data = query.data;
-      if (!data?.countryCode) {
+      // Wait for the GeoIP lookup to settle. On error or an empty result (common on self-hosted
+      // instances without a GeoIP header) we still fall back to the browser's language region.
+      if (query.isPending) {
         return;
       }
 
-      if (isSupportedCountry(data?.countryCode)) {
-        setDefaultCountry(data.countryCode.toLowerCase() as CountryCode);
-      } else {
-        const navCountry = navigator.language.split("-")[1]?.toUpperCase();
-        if (navCountry && isSupportedCountry(navCountry)) {
-          setDefaultCountry(navCountry.toLowerCase() as CountryCode);
-        } else {
-          setDefaultCountry("us");
-        }
-      }
+      const browserLanguages = navigator.languages?.length ? navigator.languages : [navigator.language];
+      setDefaultCountry(resolveDefaultCountry(query.data?.countryCode, browserLanguages) as CountryCode);
     },
-    [query.data, defaultPhoneCountryFromStore]
+    [query.isPending, query.data, defaultPhoneCountryFromStore]
   );
 
   return defaultCountry;
