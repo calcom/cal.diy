@@ -57,6 +57,16 @@ describe("getRecurrenceIdForOccurrence", () => {
     expect(recurrenceId?.toISOString()).toBe("2027-03-29T09:00:00.000Z");
   });
 
+  it("drops the seconds of the series start, as the series invite does", () => {
+    const recurrenceId = getRecurrenceIdForOccurrence({
+      recurringEvent: WEEKLY,
+      seriesStart: new Date("2027-03-12T13:00:30Z"),
+      occurrenceStart: new Date("2027-03-19T13:00:30Z"),
+    });
+
+    expect(recurrenceId?.toISOString()).toBe("2027-03-19T13:00:00.000Z");
+  });
+
   it("returns null when no instance of the series is near the occurrence", () => {
     const recurrenceId = getRecurrenceIdForOccurrence({
       recurringEvent: { freq: 2, interval: 2 },

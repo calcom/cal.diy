@@ -28,7 +28,8 @@ export function getRecurrenceIdForOccurrence({
   const rule = new RRule({
     freq: recurringEvent.freq,
     interval: recurringEvent.interval || 1,
-    dtstart: seriesStart,
+    // The series invite's DTSTART has no seconds, so its RECURRENCE-IDs fall on whole minutes.
+    dtstart: new Date(Math.floor(seriesStart.getTime() / 60_000) * 60_000),
   });
   const target = occurrenceStart.getTime();
   const candidates = rule.between(
