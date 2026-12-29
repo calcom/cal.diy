@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { resolveDefaultCountry } from "./resolveDefaultCountry";
+import { isEmptyPhoneValue, resolveDefaultCountry } from "./resolveDefaultCountry";
+
+describe("isEmptyPhoneValue", () => {
+  it("treats a missing value, an empty string and a lone plus sign as empty", () => {
+    expect(isEmptyPhoneValue(undefined)).toBe(true);
+    expect(isEmptyPhoneValue("")).toBe(true);
+    expect(isEmptyPhoneValue("+")).toBe(true);
+  });
+
+  it("treats any value with digits as filled, including a calling code alone", () => {
+    expect(isEmptyPhoneValue("+371")).toBe(false);
+    expect(isEmptyPhoneValue("+447911123456")).toBe(false);
+  });
+});
 
 describe("resolveDefaultCountry", () => {
   it("uses the GeoIP country when it is supported", () => {

@@ -10,7 +10,7 @@ import { type CountryCode, useBookerStore } from "@calcom/features/bookings/Book
 import { trpc } from "@calcom/trpc/react";
 import classNames from "@calcom/ui/classNames";
 import { CUSTOM_PHONE_MASKS } from "./phone-masks";
-import { resolveDefaultCountry } from "./resolveDefaultCountry";
+import { isEmptyPhoneValue, resolveDefaultCountry } from "./resolveDefaultCountry";
 
 export type PhoneInputProps = {
   value?: string;
@@ -112,6 +112,14 @@ function BasePhoneInputWeb({
   ...rest
 }: Omit<PhoneInputProps, "defaultCountry">) {
   const defaultCountry = useDefaultCountry();
+  // react-phone-input-2 rewrites the input to the new country's dial code whenever `country`
+  // changes, without calling onChange. Only follow a newly resolved default while the input is
+  // empty, so a prefilled or typed number (including a calling-code-only value like `+371`) is
+  // never replaced by the dial code.
+  const [country, setCountry] = useState(defaultCountry);
+  if (country !== defaultCountry && isEmptyPhoneValue(value)) {
+    setCountry(defaultCountry);
+  }
 
   return (
     <PhoneInput
@@ -120,7 +128,7 @@ function BasePhoneInputWeb({
       // react-phone-input-2 treats `country` as a fallback. Keeping it stable
       // preserves calling-code-only values like `+371` during async updates,
       // while full international numbers still resolve their country from `value`.
-      country={defaultCountry}
+      country={country}
       enableSearch
       disableSearchIcon
       masks={CUSTOM_PHONE_MASKS}

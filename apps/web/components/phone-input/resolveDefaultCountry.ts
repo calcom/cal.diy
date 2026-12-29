@@ -2,6 +2,9 @@ import { isSupportedCountry } from "libphonenumber-js";
 
 const FALLBACK_COUNTRY = "us";
 
+/** True when a phone value holds no digits yet, e.g. `undefined`, `""` or a lone `"+"`. */
+export const isEmptyPhoneValue = (value: string | undefined): boolean => !value || !/\d/.test(value);
+
 /** Extracts the region of a BCP 47 language tag, e.g. "nl-NL" -> "NL", "zh-Hant-TW" -> "TW". */
 const getRegionFromLanguageTag = (tag: string): string | undefined => {
   try {
