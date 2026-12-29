@@ -355,6 +355,7 @@ const Days = ({
           <NoAvailabilityDialog
             month={month}
             nextMonthButton={nextMonthButton}
+            onJumpToMonth={props.onMonthChange}
             browsingDate={browsingDate}
             periodData={periodData}
           />
@@ -486,6 +487,7 @@ const DatePicker = ({
           browsingDate={browsingDate}
           month={month}
           nextMonthButton={() => changeMonth(+1)}
+          onMonthChange={onMonthChange}
           slots={slots}
           includedDates={includedDates}
           isBookingInPast={isBookingInPast}

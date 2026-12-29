@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { Dayjs } from "@calcom/dayjs";
 import dayjs from "@calcom/dayjs";
+import { getFutureRangeStartDate } from "@calcom/features/calendars/lib/getFutureRangeStartDate";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { calculatePeriodLimits, isTimeViolatingFutureLimit } from "@calcom/lib/isOutOfBounds";
 import type { PeriodData } from "@calcom/types/Event";
@@ -9,7 +10,15 @@ import { Button } from "@calcom/ui/components/button";
 import { Dialog, DialogContent, DialogFooter, DialogClose } from "@calcom/ui/components/dialog";
 
 // Determines if the next month will pass the booking limits for 'ROLLING' and 'RANGE' period types
-const useNoFutureAvailability = (browsingDate: Dayjs, periodData: PeriodData) => {
+const useNoFutureAvailability = (
+  browsingDate: Dayjs,
+  periodData: PeriodData,
+  hasFutureRangeStart: boolean
+) => {
+  if (hasFutureRangeStart) {
+    return false;
+  }
+
   const { periodDays, periodType, periodCountCalendarDays, periodEndDate, periodStartDate } = periodData;
   const periodLimits = calculatePeriodLimits({
     periodType,
@@ -31,8 +40,12 @@ const useNoFutureAvailability = (browsingDate: Dayjs, periodData: PeriodData) =>
 };
 
 // Creates message to use in dialog explaining lack of availability based on period type
-const useDescription = (noFutureAvailability: boolean, p: PeriodData) => {
+const useDescription = (noFutureAvailability: boolean, p: PeriodData, futureRangeStartDate: Dayjs | null) => {
   const { t } = useLocale();
+
+  if (futureRangeStartDate) {
+    return t("no_availability_range_starts", { date: futureRangeStartDate.format("MMMM D YYYY") });
+  }
 
   if (!noFutureAvailability) return "";
 
@@ -52,18 +65,40 @@ const useDescription = (noFutureAvailability: boolean, p: PeriodData) => {
 const NoAvailabilityDialog = ({
   month,
   nextMonthButton,
+  onJumpToMonth,
   browsingDate,
   periodData,
 }: {
   month: string | null;
   nextMonthButton: () => void;
+  onJumpToMonth?: (date: Dayjs) => void;
   browsingDate: Dayjs;
   periodData: PeriodData;
 }) => {
-  const { t } = useLocale();
+  const { i18n, t } = useLocale();
   const [isOpenDialog, setIsOpenDialog] = useState(true);
-  const noFutureAvailability = useNoFutureAvailability(browsingDate, periodData);
-  const description = useDescription(noFutureAvailability, periodData);
+  const futureRangeStartDate = getFutureRangeStartDate(browsingDate, periodData);
+  const noFutureAvailability = useNoFutureAvailability(
+    browsingDate,
+    periodData,
+    Boolean(futureRangeStartDate)
+  );
+  const description = useDescription(noFutureAvailability, periodData, futureRangeStartDate);
+
+  const canJumpToFutureRangeStart = Boolean(futureRangeStartDate && onJumpToMonth);
+  const targetMonthLabel = futureRangeStartDate
+    ? new Intl.DateTimeFormat(i18n?.language || "en", { month: "long", year: "numeric" }).format(
+        new Date(futureRangeStartDate.year(), futureRangeStartDate.month())
+      )
+    : null;
+
+  const handleActionClick = () => {
+    if (futureRangeStartDate && onJumpToMonth) {
+      onJumpToMonth(futureRangeStartDate.startOf("month"));
+      return;
+    }
+    nextMonthButton();
+  };
 
   const closeDialog = () => {
     setIsOpenDialog(false);
@@ -89,10 +124,12 @@ const NoAvailabilityDialog = ({
           {!noFutureAvailability && (
             <Button
               color="primary"
-              onClick={nextMonthButton}
+              onClick={handleActionClick}
               data-testid="view_next_month"
               EndIcon="arrow-right">
-              {t("view_next_month")}
+              {canJumpToFutureRangeStart
+                ? t("jump_to_month", { month: targetMonthLabel })
+                : t("view_next_month")}
             </Button>
           )}
         </DialogFooter>

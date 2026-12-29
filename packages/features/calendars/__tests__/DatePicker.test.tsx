@@ -1,5 +1,5 @@
 import { TooltipProvider } from "@radix-ui/react-tooltip";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import React from "react";
 import { vi } from "vitest";
 
@@ -202,5 +202,34 @@ describe("Tests for DatePicker Component", () => {
       const firstDayOfMonth = dayElements.find((day) => day.textContent === "1");
       expect(firstDayOfMonth).toBeTruthy();
     });
+  });
+
+  test("Should jump directly to RANGE period start month from NoAvailabilityDialog", () => {
+    const onMonthChange = vi.fn();
+    const { getByTestId } = render(
+      <BookerStoreProvider>
+        <TooltipProvider>
+          <DatePicker
+            onChange={noop}
+            onMonthChange={onMonthChange}
+            browsingDate={dayjs("2027-01-01")}
+            includedDates={[]}
+            isLoading={false}
+            locale="en"
+            periodData={{
+              periodType: PeriodType.RANGE,
+              periodDays: null,
+              periodCountCalendarDays: false,
+              periodStartDate: new Date("2027-04-01T00:00:00.000Z"),
+              periodEndDate: new Date("2027-05-31T00:00:00.000Z"),
+            }}
+          />
+        </TooltipProvider>
+      </BookerStoreProvider>
+    );
+
+    fireEvent.click(getByTestId("view_next_month"));
+    expect(onMonthChange).toHaveBeenCalledTimes(1);
+    expect(onMonthChange.mock.calls[0][0].format("YYYY-MM-DD")).toBe("2027-04-01");
   });
 });
