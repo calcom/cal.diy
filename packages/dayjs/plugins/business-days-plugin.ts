@@ -133,11 +133,13 @@ const BusinessDaysPlugin: PluginFunc<BusinessDaysPluginOptions> = (
   };
 
   dayjsClass.prototype.nextBusinessDay = function (this: Dayjs): Dayjs {
+    // Offset 7 must be reachable: with a single working weekday, the nearest
+    // business day is the same weekday in the next week (see #30802).
     const searchLimit = 7;
     let currentDay = this.clone();
 
     let loopIndex = 1;
-    while (loopIndex < searchLimit) {
+    while (loopIndex <= searchLimit) {
       currentDay = currentDay.add(1, `day`);
 
       if (currentDay.isBusinessDay()) {
@@ -150,11 +152,13 @@ const BusinessDaysPlugin: PluginFunc<BusinessDaysPluginOptions> = (
   };
 
   dayjsClass.prototype.prevBusinessDay = function (this: Dayjs): Dayjs {
+    // Offset 7 must be reachable: with a single working weekday, the nearest
+    // business day is the same weekday in the previous week (see #30802).
     const searchLimit = 7;
     let currentDay = this.clone();
 
     let loopIndex = 1;
-    while (loopIndex < searchLimit) {
+    while (loopIndex <= searchLimit) {
       currentDay = currentDay.subtract(1, `day`);
 
       if (currentDay.isBusinessDay()) {
