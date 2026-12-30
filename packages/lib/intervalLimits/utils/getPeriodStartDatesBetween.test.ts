@@ -1,5 +1,6 @@
 import dayjs from "@calcom/dayjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import LimitManager from "../limitManager";
 import { getPeriodStartDatesBetween } from "./getPeriodStartDatesBetween";
 
 describe("getPeriodStartDatesBetween", () => {
@@ -168,6 +169,26 @@ describe("getPeriodStartDatesBetween", () => {
       "2027-09-05T04:00:00.000Z",
       "2027-09-12T03:00:00.000Z",
     ]);
+
+    const manager = new LimitManager();
+    manager.addBusyTime({
+      start: beirutDay[0],
+      unit: "day",
+      timeZone: "Asia/Beirut",
+      title: "busy_time.event_booking_limit",
+      source: "test",
+    });
+    expect(manager.getBusyTimes()).toEqual([
+      {
+        start: "2027-03-27T22:00:00.000Z",
+        end: "2027-03-28T20:59:59.999Z",
+        title: "busy_time.event_booking_limit",
+        source: "test",
+      },
+    ]);
+    expect(manager.isAlreadyBusy(beirutDay[0], "day", "Asia/Beirut")).toBe(true);
+    expect(manager.isAlreadyBusy(beirutDay[1], "day", "Asia/Beirut")).toBe(false);
+    expect(beirutDay[0].tz("Asia/Beirut").toISOString()).toBe("2027-03-27T22:00:00.000Z");
   });
 
   it("starts week, month, and year periods at local midnight across DST", () => {

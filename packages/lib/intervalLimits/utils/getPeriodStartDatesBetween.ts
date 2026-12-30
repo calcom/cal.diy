@@ -5,6 +5,22 @@ import type { IntervalLimitUnit } from "../intervalLimitSchema";
 
 const ONE_DAY_MS = 86_400_000;
 
+type OpUnitType = Parameters<Dayjs["startOf"]>[0];
+
+type InternalDayjs = Dayjs & {
+  $x: {
+    $timezone?: string;
+  };
+};
+
+function toIntervalLimitUnit(unit: OpUnitType): IntervalLimitUnit | null {
+  if (unit === "day" || unit === "days") return "day";
+  if (unit === "week" || unit === "weeks") return "week";
+  if (unit === "month" || unit === "months") return "month";
+  if (unit === "year" || unit === "years") return "year";
+  return null;
+}
+
 function getWallDateInTimeZone(date: Date, timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone,
@@ -45,7 +61,7 @@ function getTimeZoneOffsetMinutes(date: Date, timeZone: string): number {
   return (asUtc - roundedMs) / 60_000;
 }
 
-function getStartOfDayInTimeZone(wallDate: string, timeZone: string): Dayjs {
+function getStartOfDayInTimeZoneMs(wallDate: string, timeZone: string): number {
   const [year, month, day] = wallDate.split("-").map(Number);
   const midnightUtcMs = Date.UTC(year, month - 1, day, 0, 0, 0);
 
@@ -64,11 +80,61 @@ function getStartOfDayInTimeZone(wallDate: string, timeZone: string): Dayjs {
       getTimeZoneOffsetMinutes(candidateDate, timeZone) === offset &&
       getWallDateInTimeZone(candidateDate, timeZone) === wallDate
     ) {
-      return dayjs(candidateMs).tz(timeZone);
+      return candidateMs;
     }
   }
 
-  return dayjs(midnightUtcMs - Math.min(earlierOffset, laterOffset) * 60_000).tz(timeZone);
+  return midnightUtcMs - Math.min(earlierOffset, laterOffset) * 60_000;
+}
+
+function getStartOfPeriodInTimeZoneMs(date: Date, period: IntervalLimitUnit, timeZone: string): number {
+  const startWall = dayjs.utc(getWallDateInTimeZone(date, timeZone));
+  const periodStartWall = period === "day" ? startWall : startWall.startOf(period);
+  return getStartOfDayInTimeZoneMs(periodStartWall.format("YYYY-MM-DD"), timeZone);
+}
+
+function getEndOfPeriodInTimeZoneMs(date: Date, period: IntervalLimitUnit, timeZone: string): number {
+  const startWall = dayjs.utc(getWallDateInTimeZone(date, timeZone));
+  const periodStartWall = period === "day" ? startWall : startWall.startOf(period);
+  const nextPeriodStartWall = periodStartWall.add(1, period);
+  return getStartOfDayInTimeZoneMs(nextPeriodStartWall.format("YYYY-MM-DD"), timeZone) - 1;
+}
+
+function toZonedDayjs(epochMs: number, timeZone: string): Dayjs {
+  const offset = getTimeZoneOffsetMinutes(new Date(epochMs), timeZone);
+  // Build wall-clock fields in UTC space so dayjs never consults the host timezone's DST
+  // rules (e.g., TZ=Europe/London shifts 2027-03-28T01:00+03:00 and 2027-10-31T00:00-04:00
+  // by an hour through dayjs.tz() and dayjs.utc().utcOffset()).
+  const instance = dayjs.utc(epochMs + offset * 60_000).utcOffset(offset, true) as InternalDayjs;
+  instance.$x.$timezone = timeZone;
+  instance.valueOf = (): number => epochMs;
+
+  const originalTz = instance.tz.bind(instance);
+  instance.tz = (targetZone?: string, keepLocalTime?: boolean): Dayjs => {
+    if (!targetZone) return instance;
+    if (keepLocalTime) return originalTz(targetZone, keepLocalTime);
+    return toZonedDayjs(epochMs, targetZone);
+  };
+
+  const originalStartOf = instance.startOf.bind(instance);
+  instance.startOf = (unit: OpUnitType): Dayjs => {
+    const normalized = toIntervalLimitUnit(unit);
+    if (!normalized) return originalStartOf(unit);
+    return toZonedDayjs(getStartOfPeriodInTimeZoneMs(new Date(epochMs), normalized, timeZone), timeZone);
+  };
+
+  const originalEndOf = instance.endOf.bind(instance);
+  instance.endOf = (unit: OpUnitType): Dayjs => {
+    const normalized = toIntervalLimitUnit(unit);
+    if (!normalized) return originalEndOf(unit);
+    return toZonedDayjs(getEndOfPeriodInTimeZoneMs(new Date(epochMs), normalized, timeZone), timeZone);
+  };
+
+  return instance;
+}
+
+function getStartOfDayInTimeZone(wallDate: string, timeZone: string): Dayjs {
+  return toZonedDayjs(getStartOfDayInTimeZoneMs(wallDate, timeZone), timeZone);
 }
 
 function _getPeriodStartDatesBetween(
@@ -105,7 +171,6 @@ function _getPeriodStartDatesBetween(
   return dates;
 }
 
-export const getPeriodStartDatesBetween = withReporting(
-  _getPeriodStartDatesBetween,
-  "getPeriodStartDatesBetween"
-);
+const getPeriodStartDatesBetween = withReporting(_getPeriodStartDatesBetween, "getPeriodStartDatesBetween");
+
+export { getEndOfPeriodInTimeZoneMs, getPeriodStartDatesBetween, getStartOfPeriodInTimeZoneMs, toZonedDayjs };
