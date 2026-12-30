@@ -1,15 +1,7 @@
-type SlotRequestEvent =
-  | {
-      lockTimeZoneToggleOnBookingPage?: boolean | null;
-      lockedTimeZone?: string | null;
-      schedule?: { timeZone?: string | null } | null;
-    }
-  | null
-  | undefined;
+import { getLockedTimezone } from "@calcom/features/bookings/Booker/utils/getLockedTimezone";
+
+type SlotRequestEvent = Parameters<typeof getLockedTimezone>[0];
 
 export function getSlotRequestTimezone(event: SlotRequestEvent, preferenceTimezone: string) {
-  if (event?.lockTimeZoneToggleOnBookingPage) {
-    return event.lockedTimeZone || event.schedule?.timeZone || preferenceTimezone;
-  }
-  return preferenceTimezone;
+  return getLockedTimezone(event) || preferenceTimezone;
 }

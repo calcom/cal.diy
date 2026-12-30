@@ -44,9 +44,9 @@ describe("useCheckOverlapWithOverlay", () => {
     expect(checkSlot("2024-01-15T10:00:00")).toMatchObject({ isOverlapping: true, overlappingTitle: null });
   });
 
-  it("overlay offset follows the preference zone, not the locked display zone", () => {
+  it("overlay offset follows the effective page zone", () => {
     const now = dayjs("2026-12-30T12:00:00Z");
-    // Busy dates are shifted with the preference offset, so the comparison
+    // Busy dates are shifted with the effective zone offset, so the comparison
     // offset must come from that same zone for the pair to cancel.
     expect(getOverlayOffset("Europe/London", now)).toBe(
       (now.tz("Europe/London").utcOffset() - now.utcOffset()) / 60

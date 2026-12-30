@@ -4,6 +4,7 @@ import { useBookerTime } from "@calcom/features/bookings/Booker/hooks/useBookerT
 import { fadeInUp } from "@calcom/features/bookings/Booker/config";
 import type { Timezone } from "@calcom/features/bookings/Booker/types";
 import { FromToTime } from "@calcom/features/bookings/Booker/utils/dates";
+import { getLockedTimezone } from "@calcom/features/bookings/Booker/utils/getLockedTimezone";
 import { useTimePreferences } from "@calcom/features/bookings/lib";
 import type { BookerEvent } from "@calcom/features/bookings/types";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
@@ -119,14 +120,13 @@ export const EventMeta = ({
   useEffect(() => {
     // The locked zone belongs to this booking page only, so it goes in the booker store.
     // Writing it to time preferences would persist it as the visitor's own preferred zone.
-    if (event?.lockTimeZoneToggleOnBookingPage) {
-      const lockedTimezone = event.lockedTimeZone || event.schedule?.timeZone;
-      // Booker store initialization can clear this zone on layout change or
-      // overwrite it with cal.tz. The locked zone wins on a locked page, so
-      // reapply it whenever the store zone differs.
-      if (lockedTimezone && bookerStoreTimezone !== lockedTimezone) {
-        setBookerStoreTimezone(lockedTimezone);
-      }
+    const lockedTimezone = getLockedTimezone(event);
+    // The wrappers initialize the store with the locked zone. This stays as a
+    // belt for any other initialize path that clears it or writes cal.tz over
+    // it. The locked zone wins on a locked page, so reapply it whenever the
+    // store zone differs.
+    if (lockedTimezone && bookerStoreTimezone !== lockedTimezone) {
+      setBookerStoreTimezone(lockedTimezone);
     }
   }, [event, bookerStoreTimezone, setBookerStoreTimezone]);
 

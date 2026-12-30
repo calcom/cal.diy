@@ -12,6 +12,7 @@ import { useBookingForm } from "@calcom/features/bookings/Booker/hooks/useBookin
 import { useLocalSet } from "@calcom/features/bookings/Booker/hooks/useLocalSet";
 import { useStableTimezone } from "@calcom/features/bookings/Booker/hooks/useStableTimezone";
 import { useInitializeBookerStore } from "@calcom/features/bookings/Booker/store";
+import { getLockedTimezone } from "@calcom/features/bookings/Booker/utils/getLockedTimezone";
 import { useTimePreferences } from "@calcom/features/bookings/lib";
 import type { ConnectedDestinationCalendars } from "@calcom/features/calendars/lib/getConnectedDestinationCalendars";
 import { getUsernameList } from "@calcom/features/eventtypes/lib/defaultEvents";
@@ -178,6 +179,9 @@ const BookerPlatformWrapperComponent = (
   });
 
   const bookerLayout = useBookerLayout(event.data?.profile?.bookerLayouts);
+  // Initialize with the locked zone so it holds on mount, on a cached event
+  // switch and when hideEventMetadata keeps EventMeta unmounted.
+  const lockedTimezone = getLockedTimezone(event.data);
   useInitializeBookerStore({
     ...props,
     teamMemberEmail,
@@ -194,6 +198,7 @@ const BookerPlatformWrapperComponent = (
     isPlatform: true,
     allowUpdatingUrlParams,
     defaultPhoneCountry,
+    timezone: lockedTimezone,
   });
   useInitializeBookerStoreContext({
     ...props,
@@ -211,6 +216,7 @@ const BookerPlatformWrapperComponent = (
     isPlatform: true,
     allowUpdatingUrlParams,
     defaultPhoneCountry,
+    timezone: lockedTimezone,
   });
   const [dayCount] = useBookerStoreContext((state) => [state.dayCount, state.setDayCount], shallow);
   const selectedDate = useBookerStoreContext((state) => state.selectedDate);
