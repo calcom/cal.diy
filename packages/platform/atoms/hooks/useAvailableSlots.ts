@@ -23,6 +23,7 @@ export const useAvailableSlots = ({
       rest.endTime,
       rest.eventTypeId,
       rest.eventTypeSlug,
+      rest.timeZone,
       rest.isTeamEvent ?? false,
       rest.teamId ?? false,
       rest.usernameList,

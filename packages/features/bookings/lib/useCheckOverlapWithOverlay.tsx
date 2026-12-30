@@ -3,6 +3,10 @@ import dayjs from "@calcom/dayjs";
 
 import { useOverlayCalendarStore } from "../Booker/components/OverlayCalendar/store";
 
+export function getOverlayOffset(timezone: string, now = dayjs()) {
+  return (now.tz(timezone).utcOffset() - now.utcOffset()) / 60;
+}
+
 export function useCheckOverlapWithOverlay({
   start,
   selectedDuration,

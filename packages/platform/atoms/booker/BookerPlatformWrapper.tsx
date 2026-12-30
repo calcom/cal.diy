@@ -41,6 +41,7 @@ import { useSlots } from "../hooks/useSlots";
 import { useVerifyCode } from "../hooks/useVerifyCode";
 import { useVerifyEmail } from "../hooks/useVerifyEmail";
 import { AtomsWrapper } from "../src/components/atoms-wrapper";
+import { getSlotRequestTimezone } from "./getSlotRequestTimezone";
 import type {
   BookerPlatformWrapperAtomPropsForIndividual,
   BookerPlatformWrapperAtomPropsForTeam,
@@ -250,6 +251,9 @@ const BookerPlatformWrapperComponent = (
       ? { id: event.data.restrictionScheduleId, useBookerTimezone: event.data.useBookerTimezone }
       : undefined
   );
+  // Slot grouping follows the request zone. On locked pages that must match
+  // the locked display zone, otherwise slots can sit under the wrong date.
+  const slotRequestTimezone = getSlotRequestTimezone(event?.data, timezone);
 
   const [calculatedStartTime, calculatedEndTime] = useTimesForSchedule({
     month,
@@ -294,7 +298,7 @@ const BookerPlatformWrapperComponent = (
     eventTypeId: event?.data?.id ?? 0,
     startTime,
     endTime,
-    timeZone: timezone,
+    timeZone: slotRequestTimezone,
     duration: selectedDuration ?? undefined,
     rescheduleUid: props.rescheduleUid,
     teamMemberEmail: teamMemberEmail ?? undefined,
@@ -308,7 +312,7 @@ const BookerPlatformWrapperComponent = (
     enabled:
       Boolean(teamId || username) &&
       Boolean(month) &&
-      Boolean(timezone) &&
+      Boolean(slotRequestTimezone) &&
       !event?.isPending &&
       event?.data?.id != null,
     orgSlug: props.entity?.orgSlug ?? undefined,

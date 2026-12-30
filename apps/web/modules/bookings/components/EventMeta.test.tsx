@@ -1,18 +1,38 @@
-import { render } from "@testing-library/react";
-import React from "react";
+import { fireEvent, render } from "@testing-library/react";
+import type React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockSetBookerStoreTimezone } = vi.hoisted(() => ({
-  mockSetBookerStoreTimezone: vi.fn(),
-}));
+const { mockBookerStore, mockSetBookerStoreTimezone } = vi.hoisted(() => {
+  const mockBookerStore: { timezone: string | null } = { timezone: null };
+  return {
+    mockBookerStore,
+    mockSetBookerStoreTimezone: vi.fn((timezone: string) => {
+      mockBookerStore.timezone = timezone;
+    }),
+  };
+});
 
 vi.mock("@calcom/atoms/timezone", () => ({
-  Timezone: () => null,
+  Timezone: ({
+    onChange,
+    isDisabled,
+  }: {
+    onChange: (option: { value: string }) => void;
+    isDisabled?: boolean;
+  }) => (
+    <button
+      type="button"
+      data-testid="timezone-select"
+      disabled={isDisabled}
+      onClick={() => onChange({ value: "America/New_York" })}
+    />
+  ),
 }));
 
 vi.mock("@calcom/features/bookings/Booker/BookerStoreProvider", () => ({
   useBookerStoreContext: (selector: (state: Record<string, unknown>) => unknown) =>
     selector({
+      timezone: mockBookerStore.timezone,
       setTimezone: mockSetBookerStoreTimezone,
       selectedDuration: 30,
       state: "selecting_time",
@@ -67,7 +87,7 @@ vi.mock("@calcom/prisma/enums", () => ({
 }));
 
 vi.mock("@calcom/web/modules/bookings/components/event-meta/Details", () => ({
-  EventMetaBlock: () => null,
+  EventMetaBlock: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
 }));
 
 vi.mock("@calcom/web/modules/bookings/components/SeatsAvailabilityText", () => ({
@@ -96,7 +116,7 @@ vi.mock("./ScrollableWithGradients", () => ({
 import { timePreferencesStore } from "../../../../../packages/features/bookings/lib/timePreferences";
 import { EventMeta } from "./EventMeta";
 
-const renderEventMeta = (event: Record<string, unknown>, isPlatform = true) =>
+const renderEventMeta = (event: Record<string, unknown>, isPlatform = true, hideEventTypeDetails = true) =>
   render(
     <EventMeta
       event={event as never}
@@ -104,13 +124,17 @@ const renderEventMeta = (event: Record<string, unknown>, isPlatform = true) =>
       isPlatform={isPlatform}
       isPrivateLink={false}
       selectedTimeslot={null}
-      hideEventTypeDetails={true}
+      hideEventTypeDetails={hideEventTypeDetails}
     />
   );
 
 describe("EventMeta locked time zone", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockBookerStore.timezone = null;
+    mockSetBookerStoreTimezone.mockImplementation((timezone: string) => {
+      mockBookerStore.timezone = timezone;
+    });
     window.localStorage.clear();
     window.localStorage.setItem("timeOption.preferredTimeZone", "Europe/London");
     timePreferencesStore.setState({ timezone: "Europe/London" });
@@ -170,10 +194,92 @@ describe("EventMeta locked time zone", () => {
     expect(window.localStorage.getItem("timeOption.preferredTimeZone")).toBe("Europe/London");
   });
 
-  it("still persists a zone the visitor picks themselves", () => {
-    timePreferencesStore.getState().setTimezone("America/New_York");
+  it("reapplies the locked zone after booker store initialization clears it", () => {
+    const event = {
+      lockTimeZoneToggleOnBookingPage: true,
+      lockedTimeZone: "Asia/Kathmandu",
+      schedule: { timeZone: "America/New_York" },
+    };
+    const { rerender } = renderEventMeta(event);
+    expect(mockSetBookerStoreTimezone).toHaveBeenCalledTimes(1);
+    const makeElement = () => (
+      <EventMeta
+        event={event as never}
+        isPending={false}
+        isPlatform={true}
+        isPrivateLink={false}
+        selectedTimeslot={null}
+        hideEventTypeDetails={true}
+      />
+    );
+    rerender(makeElement());
+    expect(mockSetBookerStoreTimezone).toHaveBeenCalledTimes(1);
+
+    // Layout change reinitializes the store with a null zone.
+    mockBookerStore.timezone = null;
+    rerender(makeElement());
+
+    expect(mockSetBookerStoreTimezone).toHaveBeenCalledTimes(2);
+    expect(mockSetBookerStoreTimezone).toHaveBeenLastCalledWith("Asia/Kathmandu");
+    expect(timePreferencesStore.getState().timezone).toBe("Europe/London");
+    expect(window.localStorage.getItem("timeOption.preferredTimeZone")).toBe("Europe/London");
+  });
+
+  it("schedule fallback zone wins when initialization writes cal.tz into the store", () => {
+    mockBookerStore.timezone = "America/New_York";
+
+    renderEventMeta({
+      lockTimeZoneToggleOnBookingPage: true,
+      lockedTimeZone: null,
+      schedule: { timeZone: "Asia/Kathmandu" },
+    });
+
+    expect(mockSetBookerStoreTimezone).toHaveBeenCalledWith("Asia/Kathmandu");
+  });
+
+  it("does not reapply or loop when the store already holds the locked zone", () => {
+    mockBookerStore.timezone = "Asia/Kathmandu";
+
+    renderEventMeta({
+      lockTimeZoneToggleOnBookingPage: true,
+      lockedTimeZone: "Asia/Kathmandu",
+      schedule: null,
+    });
+
+    expect(mockSetBookerStoreTimezone).not.toHaveBeenCalled();
+  });
+
+  it("still persists a zone the visitor picks themselves through the selector", () => {
+    const { getByTestId } = renderEventMeta(
+      {
+        lockTimeZoneToggleOnBookingPage: false,
+        lockedTimeZone: null,
+        schedule: null,
+        schedulingType: null,
+        subsetOfUsers: [],
+        profile: null,
+        entity: null,
+        description: null,
+        title: "Test",
+        metadata: null,
+        locations: [],
+        currency: "usd",
+        requiresConfirmation: false,
+        recurringEvent: null,
+        price: 0,
+        isDynamic: false,
+        fieldTranslations: [],
+        autoTranslateDescriptionEnabled: false,
+        enablePerHostLocations: false,
+      },
+      true,
+      false
+    );
+
+    fireEvent.click(getByTestId("timezone-select"));
 
     expect(timePreferencesStore.getState().timezone).toBe("America/New_York");
     expect(window.localStorage.getItem("timeOption.preferredTimeZone")).toBe("America/New_York");
+    expect(mockSetBookerStoreTimezone).toHaveBeenCalledWith("America/New_York");
   });
 });

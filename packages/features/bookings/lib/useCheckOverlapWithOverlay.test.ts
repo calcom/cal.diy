@@ -5,7 +5,7 @@ import dayjs from "@calcom/dayjs";
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useOverlayCalendarStore } from "../Booker/components/OverlayCalendar/store";
-import { useCheckOverlapWithOverlay } from "./useCheckOverlapWithOverlay";
+import { getOverlayOffset, useCheckOverlapWithOverlay } from "./useCheckOverlapWithOverlay";
 
 const checkSlot = (start: string) =>
   renderHook(() => useCheckOverlapWithOverlay({ start: dayjs(start), selectedDuration: 30, offset: 0 }))
@@ -42,6 +42,16 @@ describe("useCheckOverlapWithOverlay", () => {
 
   it("returns no title for busy times without one", () => {
     expect(checkSlot("2024-01-15T10:00:00")).toMatchObject({ isOverlapping: true, overlappingTitle: null });
+  });
+
+  it("overlay offset follows the preference zone, not the locked display zone", () => {
+    const now = dayjs("2026-12-30T12:00:00Z");
+    // Busy dates are shifted with the preference offset, so the comparison
+    // offset must come from that same zone for the pair to cancel.
+    expect(getOverlayOffset("Europe/London", now)).toBe(
+      (now.tz("Europe/London").utcOffset() - now.utcOffset()) / 60
+    );
+    expect(getOverlayOffset("Asia/Kathmandu", now)).not.toBe(getOverlayOffset("Europe/London", now));
   });
 
   it("doesn't overlap when the slot is free", () => {

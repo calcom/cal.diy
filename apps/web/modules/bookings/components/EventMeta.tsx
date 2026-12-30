@@ -101,6 +101,7 @@ export const EventMeta = ({
   const { timeFormat, timezone } = useBookerTime();
   const [setTimezone] = useTimePreferences((state) => [state.setTimezone]);
   const [setBookerStoreTimezone] = useBookerStoreContext((state) => [state.setTimezone], shallow);
+  const bookerStoreTimezone = useBookerStoreContext((state) => state.timezone);
   const selectedDuration = useBookerStoreContext((state) => state.selectedDuration);
   const bookerState = useBookerStoreContext((state) => state.state);
   const bookingData = useBookerStoreContext((state) => state.bookingData);
@@ -119,12 +120,15 @@ export const EventMeta = ({
     // The locked zone belongs to this booking page only, so it goes in the booker store.
     // Writing it to time preferences would persist it as the visitor's own preferred zone.
     if (event?.lockTimeZoneToggleOnBookingPage) {
-      const timezone = event.lockedTimeZone || event.schedule?.timeZone;
-      if (timezone) {
-        setBookerStoreTimezone(timezone);
+      const lockedTimezone = event.lockedTimeZone || event.schedule?.timeZone;
+      // Booker store initialization can clear this zone on layout change or
+      // overwrite it with cal.tz. The locked zone wins on a locked page, so
+      // reapply it whenever the store zone differs.
+      if (lockedTimezone && bookerStoreTimezone !== lockedTimezone) {
+        setBookerStoreTimezone(lockedTimezone);
       }
     }
-  }, [event, setBookerStoreTimezone]);
+  }, [event, bookerStoreTimezone, setBookerStoreTimezone]);
 
   if (hideEventTypeDetails) {
     return null;
