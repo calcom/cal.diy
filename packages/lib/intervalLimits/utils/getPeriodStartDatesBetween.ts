@@ -90,18 +90,17 @@ function _getPeriodStartDatesBetween(
     return dates;
   }
 
-  // Step a UTC wall-clock date formatted via Intl instead of dayjs.add(1, period):
-  // dayjs keeps the initial UTC offset across DST transitions, and tz(zone, true)
-  // mis-formats UTC+0 zones (e.g., Europe/London) when the host TZ is non-UTC.
-  const initialStart = dayjs(dateFrom).tz(timeZone).startOf(period);
-  const endDate = dayjs(dateTo).tz(timeZone).endOf(period);
-  let wallDate = dayjs.utc(getWallDateInTimeZone(initialStart.toDate(), timeZone));
-  let startDate = getStartOfDayInTimeZone(wallDate.format("YYYY-MM-DD"), timeZone);
+  // Compute both boundary wall-clock dates via Intl and step a UTC calendar cursor:
+  // dayjs.startOf/endOf in a target zone can roll back off nonexistent spring-forward
+  // midnights depending on host TZ, dayjs.add keeps the initial UTC offset across DST,
+  // and tz(zone, true) mis-formats UTC+0 zones (e.g., Europe/London) on non-UTC hosts.
+  const startWall = dayjs.utc(getWallDateInTimeZone(dateFrom.toDate(), timeZone));
+  let wallDate = period === "day" ? startWall : startWall.startOf(period);
+  const lastWallDate = dayjs.utc(getWallDateInTimeZone(dateTo.toDate(), timeZone));
 
-  while (startDate.isBefore(endDate)) {
-    dates.push(startDate);
+  while (!wallDate.isAfter(lastWallDate)) {
+    dates.push(getStartOfDayInTimeZone(wallDate.format("YYYY-MM-DD"), timeZone));
     wallDate = wallDate.add(1, period);
-    startDate = getStartOfDayInTimeZone(wallDate.format("YYYY-MM-DD"), timeZone);
   }
   return dates;
 }

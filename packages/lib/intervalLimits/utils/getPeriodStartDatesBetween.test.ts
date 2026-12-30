@@ -123,6 +123,53 @@ describe("getPeriodStartDatesBetween", () => {
     ]);
   });
 
+  it("does not roll back to the previous day when starting on a midnight spring-forward day", () => {
+    const beirutWeek = getPeriodStartDatesBetween(
+      dayjs("2027-03-28T10:00:00Z"),
+      dayjs("2027-04-05T20:59:59Z"),
+      "week",
+      "Asia/Beirut"
+    );
+    expect(beirutWeek.map((start) => start.toISOString())).toEqual([
+      "2027-03-27T22:00:00.000Z",
+      "2027-04-03T21:00:00.000Z",
+    ]);
+
+    const beirutDay = getPeriodStartDatesBetween(
+      dayjs("2027-03-28T10:00:00Z"),
+      dayjs("2027-03-29T20:59:59Z"),
+      "day",
+      "Asia/Beirut"
+    );
+    expect(beirutDay.map((start) => start.toISOString())).toEqual([
+      "2027-03-27T22:00:00.000Z",
+      "2027-03-28T21:00:00.000Z",
+    ]);
+
+    const cairoDay = getPeriodStartDatesBetween(
+      dayjs("2027-04-30T10:00:00Z"),
+      dayjs("2027-05-02T20:59:59Z"),
+      "day",
+      "Africa/Cairo"
+    );
+    expect(cairoDay.map((start) => start.toISOString())).toEqual([
+      "2027-04-29T22:00:00.000Z",
+      "2027-04-30T21:00:00.000Z",
+      "2027-05-01T21:00:00.000Z",
+    ]);
+
+    const santiagoWeek = getPeriodStartDatesBetween(
+      dayjs("2027-09-05T10:00:00Z"),
+      dayjs("2027-09-12T20:59:59Z"),
+      "week",
+      "America/Santiago"
+    );
+    expect(santiagoWeek.map((start) => start.toISOString())).toEqual([
+      "2027-09-05T04:00:00.000Z",
+      "2027-09-12T03:00:00.000Z",
+    ]);
+  });
+
   it("starts week, month, and year periods at local midnight across DST", () => {
     const weeks = getPeriodStartDatesBetween(
       dayjs("2027-10-30T04:00:00Z"),
