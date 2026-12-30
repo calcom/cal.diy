@@ -1,12 +1,10 @@
+import dayjs from "@calcom/dayjs";
+import { parseRecurringEvent } from "@calcom/lib/isRecurringEvent";
 import type { TFunction } from "i18next";
 import { createEvent } from "ics";
 import { RRule } from "rrule";
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-
-import dayjs from "@calcom/dayjs";
-import { parseRecurringEvent } from "@calcom/lib/isRecurringEvent";
-
-import { getCalendarLinks, CalendarLinkType } from "./getCalendarLinks";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CalendarLinkType, getCalendarLinks } from "./getCalendarLinks";
 
 // Mock dependencies
 vi.mock("ics", () => ({
@@ -150,12 +148,12 @@ describe("getCalendarLinks", () => {
 
     const googleLink = result.find((link) => link.id === CalendarLinkType.GOOGLE_CALENDAR);
     expect(googleLink?.link).toContain(`details=${encodeURIComponent(eventType.description)}`);
-    expect(googleLink?.link).toContain(`text=${customTitle}`);
+    expect(googleLink?.link).toContain(`text=${encodeURIComponent(customTitle)}`);
 
     // Check Office 365 link
     const microsoftOfficeLink = result.find((link) => link.id === CalendarLinkType.MICROSOFT_OFFICE);
     expect(microsoftOfficeLink?.link).toContain("body=Test%20Description");
-    expect(microsoftOfficeLink?.link).toContain(`subject=${customTitle}`);
+    expect(microsoftOfficeLink?.link).toContain(`subject=${encodeURIComponent(customTitle)}`);
 
     // Check Outlook link
     const microsoftOutlookLink = result.find((link) => link.id === CalendarLinkType.MICROSOFT_OUTLOOK);
@@ -210,5 +208,39 @@ describe("getCalendarLinks", () => {
     );
 
     consoleErrorSpy.mockRestore();
+  });
+
+  it("should use booking.title directly and skip template interpolation when eventType is deleted", () => {
+    const booking = {
+      ...baseMockBooking,
+      title: "Planning chat between Ada & Dee #1 {Dee}",
+    };
+
+    const eventType = {
+      ...baseMockEventType,
+      title: "Group Meeting",
+      eventName: "Group Meeting",
+      description: "Join us for a meeting with multiple people",
+      isDynamic: false,
+      isDeleted: true,
+    };
+
+    const result = getCalendarLinks({ booking, eventType, t: mockT });
+
+    const googleLink = result.find((link) => link.id === CalendarLinkType.GOOGLE_CALENDAR);
+    expect(googleLink?.link).toContain(`text=${encodeURIComponent(booking.title)}`);
+    expect(googleLink?.link).toContain(`details=${encodeURIComponent(eventType.description)}`);
+
+    const microsoftOfficeLink = result.find((link) => link.id === CalendarLinkType.MICROSOFT_OFFICE);
+    expect(microsoftOfficeLink?.link).toContain(`subject=${encodeURIComponent(booking.title)}`);
+
+    const microsoftOutlookLink = result.find((link) => link.id === CalendarLinkType.MICROSOFT_OUTLOOK);
+    expect(microsoftOutlookLink?.link).toContain(`subject=${encodeURIComponent(booking.title)}`);
+
+    expect(createEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: booking.title,
+      })
+    );
   });
 });
