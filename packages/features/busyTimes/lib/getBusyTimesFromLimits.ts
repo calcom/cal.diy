@@ -98,15 +98,17 @@ const _getBusyTimesFromBookingLimits = async (params: {
     timeZone,
   } = params;
 
+  const resolvedTimeZone = timeZone ?? undefined;
+
   for (const key of descendingLimitKeys) {
     const limit = bookingLimits?.[key];
     if (!limit) continue;
 
     const unit = intervalLimitKeyToUnit(key);
-    const periodStartDates = getPeriodStartDatesBetween(dateFrom, dateTo, unit);
+    const periodStartDates = getPeriodStartDatesBetween(dateFrom, dateTo, unit, resolvedTimeZone);
 
     for (const periodStart of periodStartDates) {
-      if (limitManager.isAlreadyBusy(periodStart, unit)) continue;
+      if (limitManager.isAlreadyBusy(periodStart, unit, resolvedTimeZone)) continue;
 
       const { title, source } = teamId
         ? LimitSources.teamBookingLimit({ limit, unit })
@@ -131,10 +133,11 @@ const _getBusyTimesFromBookingLimits = async (params: {
           limitManager.addBusyTime({
             start: periodStart,
             unit,
+            timeZone: resolvedTimeZone,
             title,
             source,
           });
-          if (periodStartDates.every((start) => limitManager.isAlreadyBusy(start, unit))) {
+          if (periodStartDates.every((start) => limitManager.isAlreadyBusy(start, unit, resolvedTimeZone))) {
             return;
           }
         }
@@ -146,7 +149,7 @@ const _getBusyTimesFromBookingLimits = async (params: {
 
       for (const booking of bookings) {
         // consider booking part of period independent of end date
-        if (!isBookingWithinPeriod(booking, periodStart, periodEnd, timeZone || "UTC")) {
+        if (!isBookingWithinPeriod(booking, periodStart, periodEnd, resolvedTimeZone || "UTC")) {
           continue;
         }
         totalBookings++;
@@ -154,6 +157,7 @@ const _getBusyTimesFromBookingLimits = async (params: {
           limitManager.addBusyTime({
             start: periodStart,
             unit,
+            timeZone: resolvedTimeZone,
             title,
             source,
           });
@@ -179,10 +183,10 @@ const _getBusyTimesFromDurationLimits = async (
     if (!limit) continue;
 
     const unit = intervalLimitKeyToUnit(key);
-    const periodStartDates = getPeriodStartDatesBetween(dateFrom, dateTo, unit);
+    const periodStartDates = getPeriodStartDatesBetween(dateFrom, dateTo, unit, timeZone);
 
     for (const periodStart of periodStartDates) {
-      if (limitManager.isAlreadyBusy(periodStart, unit)) continue;
+      if (limitManager.isAlreadyBusy(periodStart, unit, timeZone)) continue;
 
       const selectedDuration = (duration || eventType.length) ?? 0;
 
@@ -192,6 +196,7 @@ const _getBusyTimesFromDurationLimits = async (
         limitManager.addBusyTime({
           start: periodStart,
           unit,
+          timeZone,
           title,
           source,
         });
@@ -211,10 +216,11 @@ const _getBusyTimesFromDurationLimits = async (
           limitManager.addBusyTime({
             start: periodStart,
             unit,
+            timeZone,
             title,
             source,
           });
-          if (periodStartDates.every((start) => limitManager.isAlreadyBusy(start, unit))) {
+          if (periodStartDates.every((start) => limitManager.isAlreadyBusy(start, unit, timeZone))) {
             return;
           }
         }
@@ -234,6 +240,7 @@ const _getBusyTimesFromDurationLimits = async (
           limitManager.addBusyTime({
             start: periodStart,
             unit,
+            timeZone,
             title,
             source,
           });

@@ -231,6 +231,7 @@ describe("getPeriodStartDatesBetween", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    dayjs.tz.setDefault(undefined);
   });
 
   it("selects the first occurrence of an ambiguous midnight regardless of current clock", () => {
@@ -259,6 +260,40 @@ describe("getPeriodStartDatesBetween", () => {
 
       vi.useRealTimers();
     }
+  });
+
+  it("preserves timestamps across clone(), add(0, 'day'), isSame(), endOf(), and default tz()", () => {
+    const nyStarts = getPeriodStartDatesBetween(
+      dayjs("2027-11-08T05:00:00Z"),
+      dayjs("2027-11-08T23:00:00Z"),
+      "day",
+      "America/New_York"
+    );
+    const nyStart = nyStarts[0];
+
+    expect(nyStart.toISOString()).toBe("2027-11-08T05:00:00.000Z");
+    expect(nyStart.clone().toISOString()).toBe("2027-11-08T05:00:00.000Z");
+    expect(nyStart.add(0, "day").toISOString()).toBe("2027-11-08T05:00:00.000Z");
+    expect(nyStart.isSame(nyStart)).toBe(true);
+    expect(nyStart.isSame(nyStart.clone())).toBe(true);
+    expect(nyStart.endOf("hour").format("YYYY-MM-DD HH:mm:ss")).toBe("2027-11-08 00:59:59");
+    expect(nyStart.endOf("d").format("YYYY-MM-DD HH:mm:ss")).toBe("2027-11-08 23:59:59");
+
+    dayjs.tz.setDefault("Asia/Tokyo");
+    expect(nyStart.tz().format()).toBe("2027-11-08T14:00:00+09:00");
+    expect(nyStart.tz().toISOString()).toBe("2027-11-08T05:00:00.000Z");
+    dayjs.tz.setDefault(undefined);
+
+    const beirutDay = getPeriodStartDatesBetween(
+      dayjs("2027-03-28T10:00:00Z"),
+      dayjs("2027-03-28T20:00:00Z"),
+      "day",
+      "Asia/Beirut"
+    );
+    expect(beirutDay[0].toISOString()).toBe("2027-03-27T22:00:00.000Z");
+    expect(beirutDay[0].clone().toISOString()).toBe("2027-03-27T22:00:00.000Z");
+    expect(beirutDay[0].add(0, "day").toISOString()).toBe("2027-03-27T22:00:00.000Z");
+    expect(beirutDay[0].isSame(beirutDay[0])).toBe(true);
   });
 
   it("preserves existing behavior when no timeZone is provided", () => {
