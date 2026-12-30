@@ -4,6 +4,7 @@ import { useBookerTime } from "@calcom/features/bookings/Booker/hooks/useBookerT
 import { fadeInUp } from "@calcom/features/bookings/Booker/config";
 import type { Timezone } from "@calcom/features/bookings/Booker/types";
 import { FromToTime } from "@calcom/features/bookings/Booker/utils/dates";
+import { getLockedTimezone } from "@calcom/features/bookings/Booker/utils/getLockedTimezone";
 import { useTimePreferences } from "@calcom/features/bookings/lib";
 import type { BookerEvent } from "@calcom/features/bookings/types";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
@@ -101,6 +102,7 @@ export const EventMeta = ({
   const { timeFormat, timezone } = useBookerTime();
   const [setTimezone] = useTimePreferences((state) => [state.setTimezone]);
   const [setBookerStoreTimezone] = useBookerStoreContext((state) => [state.setTimezone], shallow);
+  const bookerStoreTimezone = useBookerStoreContext((state) => state.timezone);
   const selectedDuration = useBookerStoreContext((state) => state.selectedDuration);
   const bookerState = useBookerStoreContext((state) => state.state);
   const bookingData = useBookerStoreContext((state) => state.bookingData);
@@ -116,14 +118,17 @@ export const EventMeta = ({
   );
 
   useEffect(() => {
-    //In case the event has lockTimeZone enabled ,set the timezone to event's locked timezone
-    if (event?.lockTimeZoneToggleOnBookingPage) {
-      const timezone = event.lockedTimeZone || event.schedule?.timeZone;
-      if (timezone) {
-        setTimezone(timezone);
-      }
+    // The locked zone belongs to this booking page only, so it goes in the booker store.
+    // Writing it to time preferences would persist it as the visitor's own preferred zone.
+    const lockedTimezone = getLockedTimezone(event);
+    // The wrappers initialize the store with the locked zone. This stays as a
+    // belt for any other initialize path that clears it or writes cal.tz over
+    // it. The locked zone wins on a locked page, so reapply it whenever the
+    // store zone differs.
+    if (lockedTimezone && bookerStoreTimezone !== lockedTimezone) {
+      setBookerStoreTimezone(lockedTimezone);
     }
-  }, [event, setTimezone]);
+  }, [event, bookerStoreTimezone, setBookerStoreTimezone]);
 
   if (hideEventTypeDetails) {
     return null;

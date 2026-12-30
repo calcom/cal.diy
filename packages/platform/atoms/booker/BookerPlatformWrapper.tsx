@@ -12,6 +12,7 @@ import { useBookingForm } from "@calcom/features/bookings/Booker/hooks/useBookin
 import { useLocalSet } from "@calcom/features/bookings/Booker/hooks/useLocalSet";
 import { useStableTimezone } from "@calcom/features/bookings/Booker/hooks/useStableTimezone";
 import { useInitializeBookerStore } from "@calcom/features/bookings/Booker/store";
+import { getLockedTimezone } from "@calcom/features/bookings/Booker/utils/getLockedTimezone";
 import { useTimePreferences } from "@calcom/features/bookings/lib";
 import type { ConnectedDestinationCalendars } from "@calcom/features/calendars/lib/getConnectedDestinationCalendars";
 import { getUsernameList } from "@calcom/features/eventtypes/lib/defaultEvents";
@@ -41,6 +42,7 @@ import { useSlots } from "../hooks/useSlots";
 import { useVerifyCode } from "../hooks/useVerifyCode";
 import { useVerifyEmail } from "../hooks/useVerifyEmail";
 import { AtomsWrapper } from "../src/components/atoms-wrapper";
+import { getSlotRequestTimezone } from "./getSlotRequestTimezone";
 import type {
   BookerPlatformWrapperAtomPropsForIndividual,
   BookerPlatformWrapperAtomPropsForTeam,
@@ -177,6 +179,9 @@ const BookerPlatformWrapperComponent = (
   });
 
   const bookerLayout = useBookerLayout(event.data?.profile?.bookerLayouts);
+  // Initialize with the locked zone so it holds on mount, on a cached event
+  // switch and when hideEventMetadata keeps EventMeta unmounted.
+  const lockedTimezone = getLockedTimezone(event.data);
   useInitializeBookerStore({
     ...props,
     teamMemberEmail,
@@ -193,6 +198,7 @@ const BookerPlatformWrapperComponent = (
     isPlatform: true,
     allowUpdatingUrlParams,
     defaultPhoneCountry,
+    timezone: lockedTimezone,
   });
   useInitializeBookerStoreContext({
     ...props,
@@ -210,6 +216,7 @@ const BookerPlatformWrapperComponent = (
     isPlatform: true,
     allowUpdatingUrlParams,
     defaultPhoneCountry,
+    timezone: lockedTimezone,
   });
   const [dayCount] = useBookerStoreContext((state) => [state.dayCount, state.setDayCount], shallow);
   const selectedDate = useBookerStoreContext((state) => state.selectedDate);
@@ -250,6 +257,9 @@ const BookerPlatformWrapperComponent = (
       ? { id: event.data.restrictionScheduleId, useBookerTimezone: event.data.useBookerTimezone }
       : undefined
   );
+  // Slot grouping follows the request zone. On locked pages that must match
+  // the locked display zone, otherwise slots can sit under the wrong date.
+  const slotRequestTimezone = getSlotRequestTimezone(event?.data, timezone);
 
   const [calculatedStartTime, calculatedEndTime] = useTimesForSchedule({
     month,
@@ -294,7 +304,7 @@ const BookerPlatformWrapperComponent = (
     eventTypeId: event?.data?.id ?? 0,
     startTime,
     endTime,
-    timeZone: timezone,
+    timeZone: slotRequestTimezone,
     duration: selectedDuration ?? undefined,
     rescheduleUid: props.rescheduleUid,
     teamMemberEmail: teamMemberEmail ?? undefined,
@@ -308,7 +318,7 @@ const BookerPlatformWrapperComponent = (
     enabled:
       Boolean(teamId || username) &&
       Boolean(month) &&
-      Boolean(timezone) &&
+      Boolean(slotRequestTimezone) &&
       !event?.isPending &&
       event?.data?.id != null,
     orgSlug: props.entity?.orgSlug ?? undefined,

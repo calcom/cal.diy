@@ -7,7 +7,10 @@ import type { IOutOfOfficeData } from "@calcom/features/availability/lib/getUser
 import { useBookerStoreContext } from "@calcom/features/bookings/Booker/BookerStoreProvider";
 import { useBookerTime } from "@calcom/features/bookings/Booker/hooks/useBookerTime";
 import { getQueryParam } from "@calcom/features/bookings/Booker/utils/query-param";
-import { useCheckOverlapWithOverlay } from "@calcom/features/bookings/lib/useCheckOverlapWithOverlay";
+import {
+  getOverlayOffset,
+  useCheckOverlapWithOverlay,
+} from "@calcom/features/bookings/lib/useCheckOverlapWithOverlay";
 import type { BookerEvent, Slots } from "@calcom/features/bookings/types";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { localStorage } from "@calcom/lib/webstorage";
@@ -120,10 +123,10 @@ const SlotItem = ({
   const isNearlyFull = slot.attendees && seatsPerTimeSlot && slot.attendees / seatsPerTimeSlot >= 0.83;
   const colorClass = isNearlyFull ? "bg-rose-600" : isHalfFull ? "bg-yellow-500" : "bg-emerald-400";
 
-  const nowDate = dayjs();
-  const usersTimezoneDate = nowDate.tz(timezone);
-
-  const offset = (usersTimezoneDate.utcOffset() - nowDate.utcOffset()) / 60;
+  // Overlay busy dates are shifted with the effective page zone offset in
+  // useOverlayCalendar, so the slot comparison must use that same zone for
+  // the offsets to cancel and for labels and grid blocks to align with slots.
+  const offset = getOverlayOffset(timezone);
 
   const selectedTimeslot = useBookerStoreContext((state) => state.selectedTimeslot);
 

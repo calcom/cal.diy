@@ -1,13 +1,18 @@
 /**
  * @vitest-environment jsdom
  */
+import { useOverlayCalendarStore } from "@calcom/features/bookings/Booker/components/OverlayCalendar/store";
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WrappedBookerPropsMain } from "../types";
 import { useOverlayCalendar } from "./useOverlayCalendar";
 
-vi.mock("@calcom/features/bookings/lib", () => ({
-  useTimePreferences: () => ({ timezone: "UTC" }),
+const { mockBookerTime } = vi.hoisted(() => ({
+  mockBookerTime: { timezone: "UTC" },
+}));
+
+vi.mock("@calcom/features/bookings/Booker/hooks/useBookerTime", () => ({
+  useBookerTime: () => ({ timezone: mockBookerTime.timezone }),
 }));
 
 type ConnectedCalendars = WrappedBookerPropsMain["calendars"]["connectedCalendars"];
@@ -36,6 +41,8 @@ const renderOverlayCalendar = (connectedCalendars: ConnectedCalendars) => {
 describe("useOverlayCalendar", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    mockBookerTime.timezone = "UTC";
+    useOverlayCalendarStore.setState({ overlayBusyDates: undefined });
   });
 
   it("starts with the calendars that are checked for conflicts", () => {
@@ -92,5 +99,49 @@ describe("useOverlayCalendar", () => {
     expect(result.current.checkIsCalendarToggled("personal", 1)).toBe(true);
     expect(result.current.checkIsCalendarToggled("work", 1)).toBe(false);
     expect(onToggleCalendar).not.toHaveBeenCalled();
+  });
+
+  it("shifts busy dates into the effective page zone, not the visitor preference", () => {
+    // Locked Tokyo page, London preference, UTC browser. A 12:00 UTC busy
+    // time must render at 21:00 beside the slots, so the stored coordinate
+    // shifts by the Tokyo offset.
+    mockBookerTime.timezone = "Asia/Tokyo";
+    const onToggleCalendar = vi.fn();
+    renderHook(() =>
+      useOverlayCalendar({
+        connectedCalendars: [],
+        overlayBusyDates: [
+          { start: new Date("2026-12-30T12:00:00Z"), end: new Date("2026-12-30T13:00:00Z"), title: "Busy" },
+        ],
+        onToggleCalendar,
+      })
+    );
+
+    const shifted = useOverlayCalendarStore.getState().overlayBusyDates;
+    expect(shifted).toHaveLength(1);
+    // Tests run with TZ=UTC, so the browser offset is zero.
+    expect(shifted?.[0].start.toISOString()).toBe("2026-12-30T21:00:00.000Z");
+    expect(shifted?.[0].end.toISOString()).toBe("2026-12-30T22:00:00.000Z");
+  });
+
+  it("reshifts busy dates when the effective zone changes", () => {
+    const onToggleCalendar = vi.fn();
+    const overlayBusyDates = [
+      { start: new Date("2026-12-30T12:00:00Z"), end: new Date("2026-12-30T13:00:00Z"), title: "Busy" },
+    ];
+    const { rerender } = renderHook(() =>
+      useOverlayCalendar({ connectedCalendars: [], overlayBusyDates, onToggleCalendar })
+    );
+    expect(useOverlayCalendarStore.getState().overlayBusyDates?.[0].start.toISOString()).toBe(
+      "2026-12-30T12:00:00.000Z"
+    );
+
+    // Visitor picks Kathmandu on an unlocked page, or a locked event loads.
+    mockBookerTime.timezone = "Asia/Kathmandu";
+    rerender();
+
+    expect(useOverlayCalendarStore.getState().overlayBusyDates?.[0].start.toISOString()).toBe(
+      "2026-12-30T17:45:00.000Z"
+    );
   });
 });

@@ -3,8 +3,8 @@ import { shallow } from "zustand/shallow";
 
 import dayjs from "@calcom/dayjs";
 import { useOverlayCalendarStore } from "@calcom/features/bookings/Booker/components/OverlayCalendar/store";
+import { useBookerTime } from "@calcom/features/bookings/Booker/hooks/useBookerTime";
 import type { ToggledConnectedCalendars } from "@calcom/features/bookings/Booker/types";
-import { useTimePreferences } from "@calcom/features/bookings/lib";
 
 import type { WrappedBookerPropsMain } from "../types";
 import { useLocalSet } from "@calcom/features/bookings/Booker/hooks/useLocalSet";
@@ -38,7 +38,9 @@ export const useOverlayCalendar = ({
     shallow
   );
   const setOverlayBusyDates = useOverlayCalendarStore((state) => state.setOverlayBusyDates);
-  const { timezone } = useTimePreferences();
+  // Busy dates are rendered beside slots in the effective page zone, which
+  // is the locked zone on a locked page, not the visitor preference.
+  const { timezone } = useBookerTime();
 
   useEffect(() => {
     if (overlayBusyDates) {
@@ -56,8 +58,7 @@ export const useOverlayCalendar = ({
       });
       setOverlayBusyDates(offsettedArray);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [overlayBusyDates]);
+  }, [overlayBusyDates, timezone, setOverlayBusyDates]);
 
   useEffect(() => {
     // Wait for the connected calendars to load, otherwise we'd initialise with nothing

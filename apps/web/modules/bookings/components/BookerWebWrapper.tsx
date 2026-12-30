@@ -12,6 +12,7 @@ import { useOverlayCalendarStore } from "@calcom/features/bookings/Booker/compon
 import { useBookerLayout } from "@calcom/features/bookings/Booker/hooks/useBookerLayout";
 import { useBookingForm } from "@calcom/features/bookings/Booker/hooks/useBookingForm";
 import { useInitializeBookerStore } from "@calcom/features/bookings/Booker/store";
+import { getLockedTimezone } from "@calcom/features/bookings/Booker/utils/getLockedTimezone";
 import { useBrandColors } from "@calcom/features/bookings/Booker/utils/use-brand-colors";
 import type { getPublicEvent } from "@calcom/features/eventtypes/lib/getPublicEvent";
 import { DEFAULT_DARK_BRAND_COLOR, DEFAULT_LIGHT_BRAND_COLOR, WEBAPP_URL } from "@calcom/lib/constants";
@@ -65,7 +66,10 @@ const BookerWebWrapperComponent = (props: BookerWebWrapperAtomProps): JSX.Elemen
     typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("rescheduledBy") : null;
   const bookingUid =
     typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("bookingUid") : null;
-  const timezone = searchParams?.get("cal.tz") || null;
+  const calTzTimezone = searchParams?.get("cal.tz") || null;
+  // Initialize with the locked zone so it holds on mount, on a cached event
+  // switch and when event metadata is hidden. Locked wins over cal.tz.
+  const timezone = getLockedTimezone(event.data) || calTzTimezone;
 
   useEffect(() => {
     // This event isn't processed by BookingPageTagManager because BookingPageTagManager hasn't loaded when it is fired. I think we should have a queue in fire method to handle this.
