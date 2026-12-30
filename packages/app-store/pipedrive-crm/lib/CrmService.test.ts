@@ -1,7 +1,8 @@
 import type { CalendarEvent } from "@calcom/types/Calendar";
 import type { CredentialPayload } from "@calcom/types/Credential";
 import type { Contact } from "@calcom/types/CrmService";
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mock } from "vitest-mock-extended";
 
 const mockRequest = vi.fn();
 
@@ -46,6 +47,11 @@ import BuildCrmService from "./CrmService";
 describe("PipedriveCrmService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("TZ", "Asia/Kolkata");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   const mockCredential: CredentialPayload = {
@@ -56,6 +62,8 @@ describe("PipedriveCrmService", () => {
     key: { access_token: "test-token" },
   };
 
+  const mockLanguage = mock<CalendarEvent["organizer"]["language"]>({ locale: "en" });
+
   const mockEvent: CalendarEvent = {
     title: "Quarterly Review",
     startTime: "2026-11-09T20:00:00.000Z",
@@ -65,10 +73,7 @@ describe("PipedriveCrmService", () => {
       name: "Alice Host",
       email: "alice@example.com",
       timeZone: "UTC",
-      language: {
-        translate: ((key: string) => key) as unknown as CalendarEvent["organizer"]["language"]["translate"],
-        locale: "en",
-      },
+      language: mockLanguage,
     },
     attendees: [
       {
@@ -76,10 +81,7 @@ describe("PipedriveCrmService", () => {
         name: "Bob Invitee",
         email: "bob@example.com",
         timeZone: "America/New_York",
-        language: {
-          translate: ((key: string) => key) as unknown as CalendarEvent["attendees"][number]["language"]["translate"],
-          locale: "en",
-        },
+        language: mockLanguage,
       },
     ],
     uid: "booking-uid-123",
@@ -95,6 +97,8 @@ describe("PipedriveCrmService", () => {
   ];
 
   it("sends activity due_date and due_time in UTC when creating an event", async () => {
+    // The local date is already the next day; UTC must remain unchanged.
+    expect(new Date(mockEvent.startTime).getTimezoneOffset()).toBe(-330);
     mockRequest.mockResolvedValueOnce({
       json: {
         success: true,
@@ -118,6 +122,8 @@ describe("PipedriveCrmService", () => {
   });
 
   it("sends activity due_date and due_time in UTC when updating an event", async () => {
+    // The local date is already the next day; UTC must remain unchanged.
+    expect(new Date(mockEvent.startTime).getTimezoneOffset()).toBe(-330);
     mockRequest.mockResolvedValueOnce({
       json: {
         success: true,
