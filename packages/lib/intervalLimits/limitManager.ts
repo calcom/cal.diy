@@ -1,6 +1,11 @@
 import type { Dayjs } from "@calcom/dayjs";
 import type { EventBusyDetails } from "@calcom/types/Calendar";
 import type { IntervalLimitUnit } from "./intervalLimitSchema";
+import {
+  getEndOfPeriodInTimeZoneMs,
+  getStartOfPeriodInTimeZoneMs,
+  toZonedDayjs,
+} from "./utils/getPeriodStartDatesBetween";
 
 type BusyMapKey = `${IntervalLimitUnit}-${ReturnType<Dayjs["toISOString"]>}`;
 
@@ -35,8 +40,10 @@ export default class LimitManager {
    * Creates a busy map key
    */
   private static createKey(start: Dayjs, unit: IntervalLimitUnit, timeZone?: string): BusyMapKey {
-    const tzStart = timeZone ? start.tz(timeZone) : start;
-    return `${unit}-${tzStart.startOf(unit).toISOString()}`;
+    if (timeZone) {
+      return `${unit}-${new Date(getStartOfPeriodInTimeZoneMs(start.toDate(), unit, timeZone)).toISOString()}`;
+    }
+    return `${unit}-${start.startOf(unit).toISOString()}`;
   }
 
   /**
@@ -82,10 +89,13 @@ export default class LimitManager {
     title: string;
     source: string;
   }) {
-    const tzStart = params.timeZone ? params.start.tz(params.timeZone) : params.start;
+    const tzStart = params.timeZone ? toZonedDayjs(params.start.valueOf(), params.timeZone) : params.start;
+    const endIso = params.timeZone
+      ? new Date(getEndOfPeriodInTimeZoneMs(tzStart.toDate(), params.unit, params.timeZone)).toISOString()
+      : tzStart.endOf(params.unit).toISOString();
     this.busyMap.set(`${params.unit}-${tzStart.toISOString()}`, {
       start: tzStart.toISOString(),
-      end: tzStart.endOf(params.unit).toISOString(),
+      end: endIso,
       title: params.title,
       source: params.source,
     });
