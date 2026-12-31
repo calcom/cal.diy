@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 
 import { WebhookTriggerEvents } from "@calcom/prisma/enums";
 
+import { WEBHOOK_TIMEOUT_MS } from "../constants";
 import type { WebhookSubscriber, WebhookDeliveryResult } from "../dto/types";
 import type { WebhookPayload } from "../factory/types";
 import type { ITasker, ILogger } from "../interface/infrastructure";
@@ -104,6 +105,7 @@ export class WebhookService implements IWebhookService {
       },
       redirect: "manual",
       body,
+      signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
     });
 
     const responseText = await response.text();

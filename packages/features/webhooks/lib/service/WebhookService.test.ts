@@ -70,6 +70,31 @@ describe("WebhookService", () => {
     vi.unstubAllGlobals();
   });
 
+  it("bounds a direct delivery with a timeout", async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    const service = new WebhookService(
+      mockRepository as unknown as IWebhookRepository,
+      mockTasker as unknown as ITasker,
+      mockLogger as unknown as ILogger
+    );
+    const subscriber = {
+      id: "webhook-1",
+      subscriberUrl: "https://example.com/webhook",
+      payloadTemplate: null,
+      version: WebhookVersion.V_2021_10_20,
+    } as unknown as WebhookSubscriber;
+
+    await service.processWebhooks(
+      WebhookTriggerEvents.BOOKING_CREATED,
+      { createdAt: new Date().toISOString(), payload: {} } as unknown as WebhookPayload,
+      [subscriber]
+    );
+
+    expect(timeoutSpy).toHaveBeenCalledWith(10_000);
+    expect(mockFetch.mock.calls[0][1].signal).toBe(timeoutSpy.mock.results[0].value);
+    timeoutSpy.mockRestore();
+  });
+
   describe("X-Cal-Webhook-Version header", () => {
     it("should include X-Cal-Webhook-Version header when sending webhook directly", async () => {
       const service = new WebhookService(

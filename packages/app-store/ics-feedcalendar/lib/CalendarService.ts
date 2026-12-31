@@ -38,6 +38,10 @@ const applyTravelDuration = (event: ICAL.Event, seconds: number) => {
   return event;
 };
 
+// Feeds are fetched on every slot lookup, so one unresponsive host must not stall the booking page.
+// Kept above undici's 10s connect timeout, so a dead host is still reported (and skipped) as unreachable.
+const ICS_FETCH_TIMEOUT_MS = 15_000;
+
 const CALENDSO_ENCRYPTION_KEY = process.env.CALENDSO_ENCRYPTION_KEY || "";
 
 class ICSFeedCalendarService implements Calendar {
@@ -83,11 +87,21 @@ class ICSFeedCalendarService implements Calendar {
   }
 
   fetchCalendars = async (): Promise<{ url: string; vcalendar: ICAL.Component }[]> => {
-    const reqPromises = await Promise.allSettled(this.urls.map((x) => fetch(x).then((y) => [x, y])));
-    const reqs = reqPromises
-      .filter((x) => x.status === "fulfilled")
-      .map((x) => (x as PromiseFulfilledResult<[string, Response]>).value);
-    const res = await Promise.all(reqs.map((x) => x[1].text().then((y) => [x[0], y])));
+    // Only an unreachable feed is skipped. A timeout or a cut-off body throws, so busy times are never read as free.
+    const feeds = await Promise.all(
+      this.urls.map(async (url) => {
+        const response = await fetch(url, { signal: AbortSignal.timeout(ICS_FETCH_TIMEOUT_MS) }).catch(
+          (error) => {
+            if (error.name === "TimeoutError") throw error;
+            // The message is left out because it can quote the URL, password or token included.
+            console.error("Error fetching ICS feed: ", error.name, error.cause?.code);
+            return null;
+          }
+        );
+        return response && [url, await response.text()];
+      })
+    );
+    const res = feeds.filter((feed) => feed !== null);
     return res
       .map((x) => {
         try {

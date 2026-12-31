@@ -154,4 +154,40 @@ describe("handleWebhookScheduledTriggers - X-Cal-Webhook-Version header", () => 
 
     expect(options.headers).toHaveProperty("X-Cal-Webhook-Version", webhookVersion);
   });
+
+  it("waits for deliveries to finish and bounds each with a timeout", async () => {
+    let finishDelivery: () => void = () => {};
+    mockFetch.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finishDelivery = resolve;
+      })
+    );
+    const mockPrisma = {
+      webhookScheduledTriggers: {
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 1,
+            jobName: null,
+            subscriberUrl: "https://example.com/webhook",
+            payload: "{}",
+            webhook: null,
+          },
+        ]),
+        delete: vi.fn().mockResolvedValue({}),
+      },
+    };
+    let done = false;
+
+    const run = handleWebhookScheduledTriggers(mockPrisma as unknown as PrismaClient).then(() => {
+      done = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(done).toBe(false);
+    expect(mockFetch.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+    finishDelivery();
+    await run;
+    expect(done).toBe(true);
+  });
 });

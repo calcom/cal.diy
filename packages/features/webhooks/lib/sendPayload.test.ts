@@ -19,6 +19,27 @@ describe("sendPayload", () => {
     vi.resetAllMocks();
   });
 
+  it("bounds the request with a timeout", async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+
+    await sendPayload(
+      null,
+      "BOOKING_CREATED",
+      new Date().toISOString(),
+      {
+        subscriberUrl: "https://example.com/webhook",
+        appId: null,
+        payloadTemplate: "{}",
+        version: WebhookVersion.V_2021_10_20,
+      },
+      {} as unknown as Parameters<typeof sendPayload>[4]
+    );
+
+    expect(timeoutSpy).toHaveBeenCalledWith(10_000);
+    expect(mockFetch.mock.calls[0][1].signal).toBe(timeoutSpy.mock.results[0].value);
+    timeoutSpy.mockRestore();
+  });
+
   describe("X-Cal-Webhook-Version header", () => {
     it("should include X-Cal-Webhook-Version header with the webhook version", async () => {
       const webhook = {
