@@ -20,6 +20,12 @@ type PageProps = {
   travelSchedulesData: RouterOutputs["viewer"]["travelSchedules"]["get"];
 };
 
+const toOverrideRangeKeys = (ranges: { start: Date; end: Date }[]) =>
+  ranges
+    .map((range) => `${range.start.getTime()}-${range.end.getTime()}`)
+    .sort((a, b) => a.localeCompare(b))
+    .join("|");
+
 export const AvailabilitySettingsWebWrapper = ({
   scheduleData: schedule,
   travelSchedulesData: travelSchedules,
@@ -124,10 +130,15 @@ export const AvailabilitySettingsWebWrapper = ({
           showToast(t("schedule_name_cannot_be_empty"), "error");
           return;
         }
+        const submittedOverrides = dateOverrides.flatMap((override) => override.ranges);
+        const loadedOverrides = schedule.dateOverrides.flatMap((override) => override.ranges);
+        // Omitting unchanged overrides keeps a stale tab from overwriting overrides saved in another tab.
+        const overridesChanged =
+          toOverrideRangeKeys(submittedOverrides) !== toOverrideRangeKeys(loadedOverrides);
         scheduleId &&
           updateMutation.mutate({
             scheduleId,
-            dateOverrides: dateOverrides.flatMap((override) => override.ranges),
+            ...(overridesChanged ? { dateOverrides: submittedOverrides } : {}),
             ...values,
           });
       }}

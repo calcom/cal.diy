@@ -46,14 +46,12 @@ export class ScheduleService {
   constructor(private prisma: PrismaClient) {}
 
   async update({ input, user }: IUpdateScheduleOptions) {
-    const availability = input.schedule
-      ? getAvailabilityFromSchedule(input.schedule)
-      : (input.dateOverrides || []).map((dateOverride) => ({
-          startTime: dateOverride.start,
-          endTime: dateOverride.end,
-          date: dateOverride.start,
-          days: [],
-        }));
+    const weeklyAvailability = input.schedule ? getAvailabilityFromSchedule(input.schedule) : [];
+    const dateOverrideAvailability = (input.dateOverrides || []).map((override) => ({
+      date: override.start,
+      startTime: override.start,
+      endTime: override.end,
+    }));
 
     // Not able to update the schedule with userId where clause, so fetch schedule separately and then validate
     // Bug: https://github.com/prisma/prisma/issues/7290
@@ -111,6 +109,13 @@ export class ScheduleService {
       };
     }
 
+    // Only the row kinds present in the request are replaced. A weekly save from a stale tab
+    // that omits dateOverrides must not delete overrides saved elsewhere, and vice versa.
+    const availabilityDeleteFilters = [
+      ...(input.schedule ? [{ date: null }] : []),
+      ...(input.dateOverrides ? [{ date: { not: null } }] : []),
+    ];
+
     const schedule = await this.prisma.schedule.update({
       where: {
         id: input.scheduleId,
@@ -118,23 +123,15 @@ export class ScheduleService {
       data: {
         timeZone: input.timeZone,
         name: input.name,
-        availability: {
-          deleteMany: {
-            scheduleId: {
-              equals: input.scheduleId,
-            },
-          },
-          createMany: {
-            data: [
-              ...availability,
-              ...(input.dateOverrides || []).map((override) => ({
-                date: override.start,
-                startTime: override.start,
-                endTime: override.end,
-              })),
-            ],
-          },
-        },
+        availability:
+          availabilityDeleteFilters.length > 0
+            ? {
+                deleteMany: availabilityDeleteFilters,
+                createMany: {
+                  data: [...weeklyAvailability, ...dateOverrideAvailability],
+                },
+              }
+            : undefined,
       },
       select: {
         id: true,
