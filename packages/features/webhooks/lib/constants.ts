@@ -1,6 +1,9 @@
 import { WebhookTriggerEvents } from "@calcom/prisma/enums";
 import { WebhookVersion } from "./interface/IWebhookRepository";
 
+// Without a deadline, a subscriber that never answers holds the booking request open.
+export const WEBHOOK_TIMEOUT_MS = 10_000;
+
 // this is exported as we can't use `WebhookTriggerEvents` in the frontend straight-off
 
 /**

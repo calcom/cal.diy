@@ -6,6 +6,7 @@ import { getHumanReadableLocationValue } from "@calcom/app-store/locations";
 import type { WebhookSubscriber, PaymentData } from "@calcom/features/webhooks/lib/dto/types";
 import { getUTCOffsetByTimezone } from "@calcom/lib/dayjs";
 import type { CalendarEvent, Person } from "@calcom/types/Calendar";
+import { WEBHOOK_TIMEOUT_MS } from "./constants";
 
 // Minimal webhook shape for sending payloads (subset of WebhookSubscriber)
 type WebhookForPayload = Pick<WebhookSubscriber, "subscriberUrl" | "appId" | "payloadTemplate" | "version">;
@@ -318,6 +319,7 @@ const _sendPayload = async (
     },
     redirect: "manual",
     body,
+    signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
   });
 
   return {
