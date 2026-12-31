@@ -16,9 +16,6 @@ import type { CredentialPayload } from "@calcom/types/Credential";
 import ICAL from "ical.js";
 
 // for Apple's Travel Time feature only (for now)
-// Feeds are fetched on every slot lookup, so one unresponsive host must not stall the booking page.
-const ICS_FETCH_TIMEOUT_MS = 10_000;
-
 const getTravelDurationInSeconds = (vevent: ICAL.Component) => {
   const travelDuration: ICAL.Duration = vevent.getFirstPropertyValue("x-apple-travel-duration");
   if (!travelDuration) return 0;
@@ -40,6 +37,9 @@ const applyTravelDuration = (event: ICAL.Event, seconds: number) => {
   event.startDate.second -= seconds;
   return event;
 };
+
+// Feeds are fetched on every slot lookup, so one unresponsive host must not stall the booking page.
+const ICS_FETCH_TIMEOUT_MS = 10_000;
 
 const CALENDSO_ENCRYPTION_KEY = process.env.CALENDSO_ENCRYPTION_KEY || "";
 
@@ -86,19 +86,21 @@ class ICSFeedCalendarService implements Calendar {
   }
 
   fetchCalendars = async (): Promise<{ url: string; vcalendar: ICAL.Component }[]> => {
-    // The body is read inside allSettled so a feed that stalls mid-response is skipped too.
-    const settled = await Promise.allSettled(
+    // Only an unreachable feed is skipped. A timeout or a cut-off body throws, so busy times are never read as free.
+    const feeds = await Promise.all(
       this.urls.map(async (url) => {
-        const response = await fetch(url, { signal: AbortSignal.timeout(ICS_FETCH_TIMEOUT_MS) });
-        return [url, await response.text()];
+        const response = await fetch(url, { signal: AbortSignal.timeout(ICS_FETCH_TIMEOUT_MS) }).catch(
+          (error) => {
+            if (error.name === "TimeoutError") throw error;
+            // The message is left out because it can quote the URL, password or token included.
+            console.error("Error fetching ICS feed: ", error.name, error.cause?.code);
+            return null;
+          }
+        );
+        return response && [url, await response.text()];
       })
     );
-    const res = settled.flatMap((result) => {
-      if (result.status === "fulfilled") return [result.value];
-      // The URL is left out because private feed URLs carry access tokens.
-      console.error("Error fetching ICS feed: ", result.reason);
-      return [];
-    });
+    const res = feeds.filter((feed) => feed !== null);
     return res
       .map((x) => {
         try {
