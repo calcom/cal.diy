@@ -19,13 +19,17 @@ import { getMockRequestDataForBooking } from "@calcom/testing/lib/bookingScenari
 import { setupAndTeardown } from "@calcom/testing/lib/bookingScenario/setupAndTeardown";
 
 import { v4 as uuidv4 } from "uuid";
-import { describe, expect } from "vitest";
+import { describe, expect, vi } from "vitest";
 
 import { getRecurringBookingService } from "@calcom/features/bookings/di/RecurringBookingService.container";
+import type { CreateRecurringBookingData } from "@calcom/features/bookings/lib/dto/types";
 import { WEBAPP_URL } from "@calcom/lib/constants";
 import logger from "@calcom/lib/logger";
-import { BookingStatus } from "@calcom/prisma/enums";
+import { BookingStatus, CreationSource, SchedulingType } from "@calcom/prisma/enums";
 import { test } from "@calcom/testing/lib/fixtures/fixtures";
+
+import { handleNewRecurringBooking } from "./RecurringBookingService";
+import type { RegularBookingService } from "./RegularBookingService";
 
 const DAY_IN_MS = 1000 * 60 * 60 * 24;
 
@@ -266,4 +270,31 @@ describe("handleNewRecurringBooking", () => {
     const freq = type === "yearly" ? 0 : type === "monthly" ? 1 : 2;
     return { freq, count: numberOfOccurrences, interval: 1 };
   }
+});
+
+describe("handleNewRecurringBooking round robin", () => {
+  test("propagates thirdPartyRecurringEventId from the first occurrence", async () => {
+    const bookingData = [
+      { start: "2026-01-05T09:00:00Z", end: "2026-01-05T09:30:00Z", schedulingType: SchedulingType.ROUND_ROBIN },
+      { start: "2026-01-12T09:00:00Z", end: "2026-01-12T09:30:00Z", schedulingType: SchedulingType.ROUND_ROBIN },
+    ] as unknown as CreateRecurringBookingData;
+
+    const createBooking = vi.fn(async () => ({
+      luckyUsers: [{ id: 101 }],
+      references: [{ thirdPartyRecurringEventId: "google-series-1" }],
+    }));
+
+    await handleNewRecurringBooking.call(
+      {} as never,
+      {
+        input: { bookingData, userId: 101 },
+        deps: { regularBookingService: { createBooking } as unknown as RegularBookingService },
+        creationSource: CreationSource.WEBAPP,
+      }
+    );
+
+    expect(createBooking).toHaveBeenCalledTimes(2);
+    expect(createBooking.mock.calls[0][0].bookingData.thirdPartyRecurringEventId).toBeNull();
+    expect(createBooking.mock.calls[1][0].bookingData.thirdPartyRecurringEventId).toBe("google-series-1");
+  });
 });

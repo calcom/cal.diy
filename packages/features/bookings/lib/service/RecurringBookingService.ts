@@ -32,6 +32,15 @@ export const handleNewRecurringBooking = async function (
 
   let thirdPartyRecurringEventId = null;
 
+  const getThirdPartyRecurringEventId = (booking: BookingResponse): string | null => {
+    for (const reference of booking.references ?? []) {
+      if (reference.thirdPartyRecurringEventId) {
+        return reference.thirdPartyRecurringEventId;
+      }
+    }
+    return null;
+  };
+
   // for round robin, the first slot needs to be handled first to define the lucky user
   const firstBooking = data[0];
   const isRoundRobin = firstBooking.schedulingType === SchedulingType.ROUND_ROBIN;
@@ -69,6 +78,7 @@ export const handleNewRecurringBooking = async function (
       },
     });
     luckyUsers = firstBookingResult.luckyUsers;
+    thirdPartyRecurringEventId = getThirdPartyRecurringEventId(firstBookingResult);
   }
 
   for (let key = isRoundRobin ? 1 : 0; key < data.length; key++) {
@@ -117,14 +127,7 @@ export const handleNewRecurringBooking = async function (
     createdBookings.push(eachRecurringBooking);
 
     if (!thirdPartyRecurringEventId) {
-      if (eachRecurringBooking.references && eachRecurringBooking.references.length > 0) {
-        for (const reference of eachRecurringBooking.references) {
-          if (reference.thirdPartyRecurringEventId) {
-            thirdPartyRecurringEventId = reference.thirdPartyRecurringEventId;
-            break;
-          }
-        }
-      }
+      thirdPartyRecurringEventId = getThirdPartyRecurringEventId(eachRecurringBooking);
     }
   }
 
