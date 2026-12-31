@@ -2,6 +2,7 @@ import { eventTypeAppMetadataOptionalSchema } from "@calcom/app-store/zod-utils"
 import { sendScheduledEmailsAndSMS } from "@calcom/emails/email-manager";
 import type { EventManagerUser } from "@calcom/features/bookings/lib/EventManager";
 import EventManager from "@calcom/features/bookings/lib/EventManager";
+import { BookingRepository } from "@calcom/features/bookings/repositories/BookingRepository";
 import getWebhooks from "@calcom/features/webhooks/lib/getWebhooks";
 import { scheduleTrigger } from "@calcom/features/webhooks/lib/scheduleTrigger";
 import sendPayload from "@calcom/features/webhooks/lib/sendOrSchedulePayload";
@@ -20,6 +21,7 @@ import type { AdditionalInformation, CalendarEvent } from "@calcom/types/Calenda
 import { getCalEventResponses } from "./getCalEventResponses";
 import { handleAppsStatus } from "./handleNewBooking/handleAppsStatus";
 import { scheduleNoShowTriggers } from "./handleNewBooking/scheduleNoShowTriggers";
+import { findRescheduleTarget, releaseReplacedBooking } from "./rescheduleRequest";
 
 export async function handleConfirmation(args: {
   user: EventManagerUser & { username: string | null };
@@ -74,6 +76,19 @@ export async function handleConfirmation(args: {
     traceContext,
   } = args;
   const eventType = booking.eventType;
+  // Accepting a reschedule request replaces the booking that stayed confirmed in the meantime
+  const bookingRepository = new BookingRepository(prisma);
+  const request = await bookingRepository.findRescheduleStateByUid(booking.uid);
+  const target = await findRescheduleTarget({
+    bookingRepository,
+    requestUid: booking.uid,
+    fromReschedule: request?.fromReschedule ?? null,
+  });
+  const replacedBooking = target.state === "confirmed" ? target.booking : null;
+  // Taking over the old identifiers makes calendar apps move the existing invite instead of adding one
+  const inviteIdentifiers = replacedBooking?.iCalUID
+    ? { iCalUID: replacedBooking.iCalUID, iCalSequence: replacedBooking.iCalSequence + 1 }
+    : {};
   const eventTypeMetadata = EventTypeMetaDataSchema.parse(eventType?.metadata || {});
   const apps = eventTypeAppMetadataOptionalSchema.parse(eventTypeMetadata?.apps);
   const eventManager = new EventManager(user, apps);
@@ -110,7 +125,7 @@ export async function handleConfirmation(args: {
 
     if (emailsEnabled) {
       await sendScheduledEmailsAndSMS(
-        { ...evt, additionalInformation: metadata },
+        { ...evt, ...inviteIdentifiers, additionalInformation: metadata },
         undefined,
         isHostConfirmationEmailsDisabled,
         isAttendeeConfirmationEmailDisabled,
@@ -245,12 +260,13 @@ export async function handleConfirmation(args: {
   } else {
     // @NOTE: be careful with this as if any error occurs before this booking doesn't get confirmed
     // Should perform update on booking (confirm) -> then trigger the rest handlers
-    const updatedBooking = await prisma.booking.update({
+    const acceptBookingQuery = prisma.booking.update({
       where: {
         id: bookingId,
       },
       data: {
         status: BookingStatus.ACCEPTED,
+        ...inviteIdentifiers,
         references: {
           create: scheduleResult.referencesToCreate,
         },
@@ -302,6 +318,17 @@ export async function handleConfirmation(args: {
         id: true,
       },
     });
+    // The original booking is only cancelled together with the new one being accepted
+    const [updatedBooking] = await prisma.$transaction([
+      acceptBookingQuery,
+      ...(replacedBooking
+        ? bookingRepository.supersede({
+            originalBookingId: replacedBooking.id,
+            newBookingId: bookingId,
+            rescheduledBy: evt.attendees[0]?.email,
+          })
+        : []),
+    ]);
     updatedBookings.push(updatedBooking);
     acceptedBookings = [
       {
@@ -309,6 +336,20 @@ export async function handleConfirmation(args: {
         uid: booking.uid,
       },
     ];
+  }
+
+  if (replacedBooking) {
+    await bookingRepository.withdrawPendingRescheduleRequests({ originalBookingUids: [replacedBooking.uid] });
+    await releaseReplacedBooking({
+      replacedBookingUid: replacedBooking.uid,
+      evt,
+      eventType: eventType && {
+        parentId: eventType.parentId,
+        team: { id: eventType.teamId ?? null, parentId: eventType.team?.parentId ?? null },
+        metadata: eventTypeMetadata,
+      },
+      emailsEnabled,
+    });
   }
 
   const triggerForUser = true;
@@ -412,6 +453,12 @@ export async function handleConfirmation(args: {
       smsReminderNumber: booking.smsReminderNumber || undefined,
       metadata: meetingUrl ? { videoCallUrl: meetingUrl } : {},
       ...(platformClientParams ? platformClientParams : {}),
+      ...(replacedBooking && {
+        rescheduleId: replacedBooking.id,
+        rescheduleUid: replacedBooking.uid,
+        rescheduleStartTime: replacedBooking.startTime.toISOString(),
+        rescheduleEndTime: replacedBooking.endTime.toISOString(),
+      }),
     };
 
     const promises = subscribersBookingCreated.map((sub) =>

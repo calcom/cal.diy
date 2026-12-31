@@ -9,6 +9,8 @@ import { getCalEventResponses } from "@calcom/features/bookings/lib/getCalEventR
 import { handleConfirmation } from "@calcom/features/bookings/lib/handleConfirmation";
 import { handleWebhookTrigger } from "@calcom/features/bookings/lib/handleWebhookTrigger";
 import { processPaymentRefund } from "@calcom/features/bookings/lib/payment/processPaymentRefund";
+import { findRescheduleTarget } from "@calcom/features/bookings/lib/rescheduleRequest";
+import { BookingRepository } from "@calcom/features/bookings/repositories/BookingRepository";
 import { BookingAccessService } from "@calcom/features/bookings/services/BookingAccessService";
 import {
   type EventTypeBrandingData,
@@ -52,7 +54,6 @@ export const confirmHandler = async ({ ctx, input }: ConfirmOptions) => {
   const log = logger.getSubLogger({ prefix: ["confirmHandler"] });
   const {
     bookingId,
-    recurringEventId,
     reason: rejectionReason,
     confirmed,
     emailsEnabled,
@@ -144,6 +145,7 @@ export const confirmHandler = async ({ ctx, input }: ConfirmOptions) => {
       paid: true,
       recurringEventId: true,
       status: true,
+      fromReschedule: true,
       smsReminderNumber: true,
       assignmentReason: {
         select: {
@@ -182,8 +184,30 @@ export const confirmHandler = async ({ ctx, input }: ConfirmOptions) => {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Booking already confirmed" });
   }
 
+  // A superseded or withdrawn request must not be revived through an old confirmation link
+  if (booking.fromReschedule && booking.status !== BookingStatus.PENDING) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Reschedule request is no longer pending" });
+  }
+  const rescheduleTarget = await findRescheduleTarget({
+    bookingRepository: new BookingRepository(prisma),
+    requestUid: booking.uid,
+    fromReschedule: booking.fromReschedule,
+  });
+  // A request to move one confirmed meeting must not act on the rest of its series
+  const recurringEventId = rescheduleTarget.state === "none" ? input.recurringEventId : undefined;
+  if (confirmed && rescheduleTarget.state === "outdated") {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "The meeting this request would move has already been cancelled or rescheduled",
+    });
+  }
+
   // If booking requires payment and is not paid, we don't allow confirmation
   if (confirmed && booking.payment.length > 0 && !booking.paid) {
+    // Accepting now would leave two active meetings, as the original is only replaced by a paid request
+    if (rescheduleTarget.state === "confirmed") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Payment for this reschedule request is pending" });
+    }
     await prisma.booking.update({
       where: {
         id: bookingId,

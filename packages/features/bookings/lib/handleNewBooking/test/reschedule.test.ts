@@ -30,7 +30,6 @@ import {
   expectBookingRequestedEmails,
   expectBookingRequestedWebhookToHaveBeenFired,
   expectSuccessfulCalendarEventDeletionInCalendar,
-  expectSuccessfulVideoMeetingDeletionInCalendar,
   expectSuccessfulRoundRobinReschedulingEmails,
 } from "@calcom/testing/lib/bookingScenario/expects";
 import { getMockRequestDataForBooking } from "@calcom/testing/lib/bookingScenario/getMockRequestDataForBooking";
@@ -661,9 +660,160 @@ describe("handleNewBooking", () => {
 
       describe("Event Type that requires confirmation", () => {
         test(
+          "should also replace the confirmed booking when the organizer reschedules a pending reschedule request",
+          async () => {
+            const handleNewBooking = getNewBookingHandler();
+            const booker = getBooker({ email: "booker@example.com", name: "Booker" });
+            const organizer = getOrganizer({
+              name: "Organizer",
+              email: "organizer@example.com",
+              id: 101,
+              schedules: [TestData.schedules.IstWorkHours],
+            });
+            const { dateString: plus1DateString } = getDate({ dateIncrement: 1 });
+            const confirmedUid = "confirmed-booking-uid";
+            const pendingUid = "pending-request-uid";
+
+            await createBookingScenario(
+              getScenarioData({
+                eventTypes: [
+                  { id: 1, slotInterval: 15, length: 15, requiresConfirmation: true, users: [{ id: 101 }] },
+                ],
+                bookings: [
+                  {
+                    uid: confirmedUid,
+                    eventTypeId: 1,
+                    userId: organizer.id,
+                    status: BookingStatus.ACCEPTED,
+                    startTime: `${plus1DateString}T05:00:00.000Z`,
+                    endTime: `${plus1DateString}T05:15:00.000Z`,
+                  },
+                  {
+                    uid: pendingUid,
+                    eventTypeId: 1,
+                    userId: organizer.id,
+                    status: BookingStatus.PENDING,
+                    fromReschedule: confirmedUid,
+                    startTime: `${plus1DateString}T06:00:00.000Z`,
+                    endTime: `${plus1DateString}T06:15:00.000Z`,
+                  },
+                ],
+                organizer,
+                apps: [TestData.apps["daily-video"]],
+              })
+            );
+            mockSuccessfulVideoMeetingCreation({ metadataLookupKey: "dailyvideo" });
+
+            const createdBooking = await handleNewBooking({
+              bookingData: getMockRequestDataForBooking({
+                data: {
+                  eventTypeId: 1,
+                  rescheduleUid: pendingUid,
+                  start: `${plus1DateString}T04:00:00.000Z`,
+                  end: `${plus1DateString}T04:15:00.000Z`,
+                  responses: {
+                    email: booker.email,
+                    name: booker.name,
+                    location: { optionValue: "", value: BookingLocations.CalVideo },
+                  },
+                },
+              }),
+              userId: organizer.id,
+            });
+
+            await expectBookingToBeInDatabase({ uid: confirmedUid, status: BookingStatus.CANCELLED });
+            await expectBookingToBeInDatabase({ uid: pendingUid, status: BookingStatus.CANCELLED });
+            await expectBookingToBeInDatabase({
+              uid: createdBooking.uid!,
+              status: BookingStatus.ACCEPTED,
+            });
+          },
+          timeout
+        );
+
+        test(
+          "should withdraw the previous request when the attendee changes a pending reschedule request",
+          async () => {
+            const handleNewBooking = getNewBookingHandler();
+            const booker = getBooker({ email: "booker@example.com", name: "Booker" });
+            const organizer = getOrganizer({
+              name: "Organizer",
+              email: "organizer@example.com",
+              id: 101,
+              schedules: [TestData.schedules.IstWorkHours],
+            });
+            const { dateString: plus1DateString } = getDate({ dateIncrement: 1 });
+            const confirmedUid = "confirmed-booking-uid";
+            const pendingUid = "pending-request-uid";
+            const attendees = [{ email: booker.email, timeZone: "Asia/Kolkata" }];
+
+            await createBookingScenario(
+              getScenarioData({
+                eventTypes: [
+                  { id: 1, slotInterval: 15, length: 30, requiresConfirmation: true, users: [{ id: 101 }] },
+                ],
+                bookings: [
+                  {
+                    uid: confirmedUid,
+                    eventTypeId: 1,
+                    userId: organizer.id,
+                    attendees,
+                    status: BookingStatus.ACCEPTED,
+                    startTime: `${plus1DateString}T05:00:00.000Z`,
+                    endTime: `${plus1DateString}T05:30:00.000Z`,
+                  },
+                  {
+                    uid: pendingUid,
+                    eventTypeId: 1,
+                    userId: organizer.id,
+                    attendees,
+                    status: BookingStatus.PENDING,
+                    fromReschedule: confirmedUid,
+                    startTime: `${plus1DateString}T07:00:00.000Z`,
+                    endTime: `${plus1DateString}T07:30:00.000Z`,
+                  },
+                ],
+                organizer,
+                apps: [TestData.apps["daily-video"]],
+              })
+            );
+            mockSuccessfulVideoMeetingCreation({ metadataLookupKey: "dailyvideo" });
+
+            const createdBooking = await handleNewBooking({
+              bookingData: getMockRequestDataForBooking({
+                data: {
+                  eventTypeId: 1,
+                  rescheduleUid: pendingUid,
+                  start: `${plus1DateString}T06:00:00.000Z`,
+                  end: `${plus1DateString}T06:30:00.000Z`,
+                  responses: {
+                    email: booker.email,
+                    name: booker.name,
+                    location: { optionValue: "", value: BookingLocations.CalVideo },
+                  },
+                },
+              }),
+            });
+
+            await expectBookingToBeInDatabase({ uid: confirmedUid, status: BookingStatus.ACCEPTED });
+            await expectBookingToBeInDatabase({
+              uid: pendingUid,
+              status: BookingStatus.CANCELLED,
+              rescheduled: false,
+            });
+            await expectBookingToBeInDatabase({
+              uid: createdBooking.uid!,
+              status: BookingStatus.PENDING,
+              fromReschedule: confirmedUid,
+            });
+          },
+          timeout
+        );
+
+        test(
           `should reschedule a booking that requires confirmation in PENDING state - When a booker(who is not the organizer himself) is doing the reschedule
-          1. Should cancel the existing booking
-          2. Should delete existing calendar invite and Video meeting
+          1. Should keep the existing booking confirmed
+          2. Should keep the existing calendar invite and Video meeting
           2. Should create a new booking in the database in PENDING state
           3. Should send BOOKING Requested scenario emails to the booker as well as organizer
           4. Should trigger BOOKING_REQUESTED webhook instead of BOOKING_RESCHEDULED
@@ -782,40 +932,14 @@ describe("handleNewBooking", () => {
               })
             );
 
-            await expectBookingInDBToBeRescheduledFromTo({
-              from: {
-                uid: uidOfBookingToBeRescheduled,
-              },
-              to: {
-                description: "",
-                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-                uid: createdBooking.uid!,
-                eventTypeId: mockBookingData.eventTypeId,
-                // Rescheduled booking sill stays in pending state
-                status: BookingStatus.PENDING,
-                location: BookingLocations.CalVideo,
-                responses: expect.objectContaining({
-                  email: booker.email,
-                  name: booker.name,
-                }),
-                references: [
-                  {
-                    type: appStoreMetadata.dailyvideo.type,
-                    uid: "MOCK_ID",
-                    meetingId: "MOCK_ID",
-                    meetingPassword: "MOCK_PASS",
-                    meetingUrl: "http://mock-dailyvideo.example.com",
-                  },
-                  {
-                    type: appStoreMetadata.googlecalendar.type,
-                    uid: "MOCK_ID",
-                    meetingId: "MOCK_ID",
-                    meetingPassword: "MOCK_PASSWORD",
-                    meetingUrl: "https://UNUSED_URL",
-                    externalCalendarId: "MOCK_EXTERNAL_CALENDAR_ID",
-                  },
-                ],
-              },
+            await expectBookingToBeInDatabase({
+              uid: uidOfBookingToBeRescheduled,
+              status: BookingStatus.ACCEPTED,
+            });
+            await expectBookingToBeInDatabase({
+              uid: createdBooking.uid!,
+              status: BookingStatus.PENDING,
+              fromReschedule: uidOfBookingToBeRescheduled,
             });
 
   
@@ -833,25 +957,9 @@ describe("handleNewBooking", () => {
               eventType: scenarioData.eventTypes[0],
             });
 
-            expectSuccessfulVideoMeetingDeletionInCalendar(videoMock, {
-              bookingRef: {
-                type: appStoreMetadata.dailyvideo.type,
-                uid: "MOCK_ID",
-                meetingId: "MOCK_ID",
-                meetingPassword: "MOCK_PASS",
-                meetingUrl: "http://mock-dailyvideo.example.com",
-              },
-            });
+            expect(videoMock.deleteMeetingCalls).toHaveLength(0);
 
-            expectSuccessfulCalendarEventDeletionInCalendar(calendarMock, {
-              externalCalendarId: "MOCK_EXTERNAL_CALENDAR_ID",
-              calEvent: {
-                videoCallData: expect.objectContaining({
-                  url: "http://mock-dailyvideo.example.com",
-                }),
-              },
-              uid: "MOCK_ID",
-            });
+            expect(calendarMock.deleteEventCalls).toHaveLength(0);
           },
           timeout
         );
@@ -1323,8 +1431,8 @@ describe("handleNewBooking", () => {
 
         test(
           `should rechedule a booking, that requires confirmation, in PENDING state - Even when the rescheduler is the organizer of the event-type but not the organizer of the existing booking
-        1. Should cancel the existing booking
-        2. Should delete existing calendar invite and Video meeting
+        1. Should keep the existing booking confirmed
+        2. Should keep the existing calendar invite and Video meeting
         2. Should create a new booking in the database in PENDING state
         3. Should send booking requested emails to the booker as well as organizer
         4. Should trigger BOOKING_REQUESTED webhook
@@ -1447,40 +1555,14 @@ describe("handleNewBooking", () => {
               })
             );
 
-            await expectBookingInDBToBeRescheduledFromTo({
-              from: {
-                uid: uidOfBookingToBeRescheduled,
-              },
-              to: {
-                description: "",
-                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-                uid: createdBooking.uid!,
-                eventTypeId: mockBookingData.eventTypeId,
-                // Rescheduled booking sill stays in pending state
-                status: BookingStatus.PENDING,
-                location: BookingLocations.CalVideo,
-                responses: expect.objectContaining({
-                  email: booker.email,
-                  name: booker.name,
-                }),
-                references: [
-                  {
-                    type: appStoreMetadata.dailyvideo.type,
-                    uid: "MOCK_ID",
-                    meetingId: "MOCK_ID",
-                    meetingPassword: "MOCK_PASS",
-                    meetingUrl: "http://mock-dailyvideo.example.com",
-                  },
-                  {
-                    type: appStoreMetadata.googlecalendar.type,
-                    uid: "MOCK_ID",
-                    meetingId: "MOCK_ID",
-                    meetingPassword: "MOCK_PASSWORD",
-                    meetingUrl: "https://UNUSED_URL",
-                    externalCalendarId: "MOCK_EXTERNAL_CALENDAR_ID",
-                  },
-                ],
-              },
+            await expectBookingToBeInDatabase({
+              uid: uidOfBookingToBeRescheduled,
+              status: BookingStatus.ACCEPTED,
+            });
+            await expectBookingToBeInDatabase({
+              uid: createdBooking.uid!,
+              status: BookingStatus.PENDING,
+              fromReschedule: uidOfBookingToBeRescheduled,
             });
 
   
@@ -1498,25 +1580,9 @@ describe("handleNewBooking", () => {
               eventType: scenarioData.eventTypes[0],
             });
 
-            expectSuccessfulVideoMeetingDeletionInCalendar(videoMock, {
-              bookingRef: {
-                type: appStoreMetadata.dailyvideo.type,
-                uid: "MOCK_ID",
-                meetingId: "MOCK_ID",
-                meetingPassword: "MOCK_PASS",
-                meetingUrl: "http://mock-dailyvideo.example.com",
-              },
-            });
+            expect(videoMock.deleteMeetingCalls).toHaveLength(0);
 
-            expectSuccessfulCalendarEventDeletionInCalendar(calendarMock, {
-              externalCalendarId: "MOCK_EXTERNAL_CALENDAR_ID",
-              calEvent: {
-                videoCallData: expect.objectContaining({
-                  url: "http://mock-dailyvideo.example.com",
-                }),
-              },
-              uid: "MOCK_ID",
-            });
+            expect(calendarMock.deleteEventCalls).toHaveLength(0);
           },
           timeout
         );
@@ -1774,7 +1840,7 @@ describe("handleNewBooking", () => {
       describe("Paid event type - attendee reschedule", () => {
         test(
           `when event type does NOT require confirmation, attendee reschedule of paid event creates a PENDING booking (payment handling removed)
-          1. Should cancel the existing booking
+          1. Should keep the existing booking confirmed, as the host still has to accept the new time
           2. Should create a new booking in PENDING state (no payment processing available)
           3. Should send rescheduled emails and trigger BOOKING_RESCHEDULED webhook
         `,
@@ -1920,19 +1986,14 @@ describe("handleNewBooking", () => {
               bookingData: mockBookingData,
             });
 
-            await expectBookingInDBToBeRescheduledFromTo({
-              from: { uid: uidOfBookingToBeRescheduled },
-              to: {
-                description: "",
-                uid: createdBooking.uid!,
-                eventTypeId: mockBookingData.eventTypeId,
-                status: BookingStatus.PENDING,
-                location: BookingLocations.CalVideo,
-                responses: expect.objectContaining({
-                  email: booker.email,
-                  name: booker.name,
-                }),
-              },
+            await expectBookingToBeInDatabase({
+              uid: uidOfBookingToBeRescheduled,
+              status: BookingStatus.ACCEPTED,
+            });
+            await expectBookingToBeInDatabase({
+              uid: createdBooking.uid!,
+              status: BookingStatus.PENDING,
+              fromReschedule: uidOfBookingToBeRescheduled,
             });
 
             // With payment handling removed, booking stays PENDING
@@ -1951,7 +2012,7 @@ describe("handleNewBooking", () => {
 
         test(
           `when event type DOES require confirmation, attendee reschedule of paid event needs host confirmation
-          1. Should cancel the existing booking and delete video/calendar events
+          1. Should keep the existing booking confirmed
           2. Should create a new booking in PENDING state (host must confirm)
           3. Should send BOOKING_REQUESTED emails and trigger BOOKING_REQUESTED webhook
         `,
@@ -2097,19 +2158,14 @@ describe("handleNewBooking", () => {
               bookingData: mockBookingData,
             });
 
-            await expectBookingInDBToBeRescheduledFromTo({
-              from: { uid: uidOfBookingToBeRescheduled },
-              to: {
-                description: "",
-                uid: createdBooking.uid!,
-                eventTypeId: mockBookingData.eventTypeId,
-                status: BookingStatus.PENDING,
-                location: BookingLocations.CalVideo,
-                responses: expect.objectContaining({
-                  email: booker.email,
-                  name: booker.name,
-                }),
-              },
+            await expectBookingToBeInDatabase({
+              uid: uidOfBookingToBeRescheduled,
+              status: BookingStatus.ACCEPTED,
+            });
+            await expectBookingToBeInDatabase({
+              uid: createdBooking.uid!,
+              status: BookingStatus.PENDING,
+              fromReschedule: uidOfBookingToBeRescheduled,
             });
 
             expectBookingRequestedEmails({ booker, organizer, emails });
@@ -2120,24 +2176,8 @@ describe("handleNewBooking", () => {
               subscriberUrl,
               eventType: scenarioData.eventTypes[0],
             });
-            expectSuccessfulVideoMeetingDeletionInCalendar(videoMock, {
-              bookingRef: {
-                type: appStoreMetadata.dailyvideo.type,
-                uid: "MOCK_ID",
-                meetingId: "MOCK_ID",
-                meetingPassword: "MOCK_PASS",
-                meetingUrl: "http://mock-dailyvideo.example.com",
-              },
-            });
-            expectSuccessfulCalendarEventDeletionInCalendar(calendarMock, {
-              externalCalendarId: "MOCK_EXTERNAL_CALENDAR_ID",
-              calEvent: {
-                videoCallData: expect.objectContaining({
-                  url: "http://mock-dailyvideo.example.com",
-                }),
-              },
-              uid: "MOCK_ID",
-            });
+            expect(videoMock.deleteMeetingCalls).toHaveLength(0);
+            expect(calendarMock.deleteEventCalls).toHaveLength(0);
           },
           timeout
         );

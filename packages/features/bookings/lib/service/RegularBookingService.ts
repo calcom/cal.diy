@@ -114,6 +114,7 @@ import type { IBookingService } from "../interfaces/IBookingService";
 import type { BookingEventHandlerService } from "../onBookingEvents/BookingEventHandlerService";
 import type { BookingRescheduledPayload } from "../onBookingEvents/types";
 import { isWithinMinimumRescheduleNotice } from "../reschedule/isWithinMinimumRescheduleNotice";
+import { type ConfirmedBooking, findRescheduleTarget } from "../rescheduleRequest";
 
 const translator = short();
 
@@ -652,7 +653,7 @@ async function handler(
   }
 
   const bookingSeat = reqBody.rescheduleUid ? await getSeatedBooking(reqBody.rescheduleUid) : null;
-  const rescheduleUid = bookingSeat ? bookingSeat.booking.uid : reqBody.rescheduleUid;
+  let rescheduleUid = bookingSeat ? bookingSeat.booking.uid : reqBody.rescheduleUid;
   const isNormalBookingOrFirstRecurringSlot = input.bookingData.allRecurringDates
     ? !!input.bookingData.isFirstRecurringSlot
     : true;
@@ -674,6 +675,34 @@ async function handler(
     paymentAppData,
     bookerEmail,
   });
+
+  // Either the booking being rescheduled, or the one behind the pending request being rescheduled
+  let confirmedBookingToReschedule: ConfirmedBooking | null = null;
+  if (originalRescheduledBooking && !eventType.seatsPerTimeSlot) {
+    if (originalRescheduledBooking.status === BookingStatus.ACCEPTED) {
+      confirmedBookingToReschedule = originalRescheduledBooking;
+    } else {
+      const target = await findRescheduleTarget({
+        bookingRepository: deps.bookingRepository,
+        requestUid: originalRescheduledBooking.uid,
+        fromReschedule: originalRescheduledBooking.fromReschedule,
+      });
+      if (target.state === "confirmed") confirmedBookingToReschedule = target.booking;
+    }
+  }
+  const isRequestToRescheduleConfirmedBooking = !!confirmedBookingToReschedule && !isConfirmedByDefault;
+  const keepOriginalBooking =
+    isRequestToRescheduleConfirmedBooking && originalRescheduledBooking?.status === BookingStatus.ACCEPTED;
+
+  // Changing a pending request with immediate effect is a reschedule of the confirmed booking behind it
+  if (
+    isConfirmedByDefault &&
+    confirmedBookingToReschedule &&
+    confirmedBookingToReschedule.uid !== originalRescheduledBooking?.uid
+  ) {
+    originalRescheduledBooking = await getOriginalRescheduledBooking(confirmedBookingToReschedule.uid);
+    rescheduleUid = confirmedBookingToReschedule.uid;
+  }
 
   // For unconfirmed bookings or round robin bookings with the same attendee and timeslot, return the original booking
   if (
@@ -1302,12 +1331,14 @@ async function handler(
     t: tOrganizer,
   };
 
+  // A request gets its own invite identifiers, so that cancelling it can't remove the confirmed meeting
+  const previousInvite = isRequestToRescheduleConfirmedBooking ? null : originalRescheduledBooking;
   const iCalUID = getICalUID({
-    event: { iCalUID: originalRescheduledBooking?.iCalUID, uid: originalRescheduledBooking?.uid },
+    event: { iCalUID: previousInvite?.iCalUID, uid: previousInvite?.uid },
     uid,
   });
   // For bookings made before introducing iCalSequence, assume that the sequence should start at 1. For new bookings start at 0.
-  const iCalSequence = getICalSequence(originalRescheduledBooking);
+  const iCalSequence = getICalSequence(previousInvite);
   const organizerOrganizationProfile = await deps.prismaClient.profile.findFirst({
     where: {
       userId: organizerUser.id,
@@ -1729,7 +1760,22 @@ async function handler(
         originalRescheduledBooking,
         creationSource: input.bookingData.creationSource,
         tracking: reqBody.tracking,
+        keepOriginalBooking,
+        replacesBookingUid: confirmedBookingToReschedule?.uid,
       });
+
+      // Older requests are superseded by a newer one, and are moot once the meeting has moved
+      const movedBookingUid = isRequestToRescheduleConfirmedBooking
+        ? confirmedBookingToReschedule?.uid
+        : isConfirmedByDefault
+          ? originalRescheduledBooking?.uid
+          : undefined;
+      if (movedBookingUid) {
+        await deps.bookingRepository.withdrawPendingRescheduleRequests({
+          originalBookingUids: [movedBookingUid],
+          excludeUid: booking.uid,
+        });
+      }
 
       if (booking?.userId) {
         const usersRepository = new UsersRepository();
@@ -1837,7 +1883,7 @@ async function handler(
   let videoCallUrl;
 
   // this is the actual rescheduling logic
-  if (!eventType.seatsPerTimeSlot && originalRescheduledBooking?.uid) {
+  if (!keepOriginalBooking && !eventType.seatsPerTimeSlot && originalRescheduledBooking?.uid) {
     tracingLogger.silly("Rescheduling booking", originalRescheduledBooking.uid);
     evt = CalendarEventBuilder.fromEvent(evt)
       .withVideoCallDataFromReferences(originalRescheduledBooking.references)
@@ -2198,7 +2244,12 @@ async function handler(
     if (!isDryRun) {
       await emailsAndSmsHandler.send({
         action: BookingActionMap.requested,
-        data: { evt, attendees: attendeesList, eventType, additionalNotes },
+        data: {
+          evt: isRequestToRescheduleConfirmedBooking ? { ...evt, description: eventType.description } : evt,
+          attendees: attendeesList,
+          eventType,
+          additionalNotes,
+        },
       });
       bookingEmailsAndSmsTaskerAction = BookingActionMap.requested;
     }
