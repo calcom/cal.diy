@@ -45,6 +45,10 @@ type CreateBookingParams = {
   originalRescheduledBooking: OriginalRescheduledBooking;
   creationSource?: CreationSource;
   tracking?: Tracking;
+  /** Set for a reschedule request on a confirmed booking, which stays confirmed until the request is accepted */
+  keepOriginalBooking?: boolean;
+  /** The confirmed booking being replaced, when the one being rescheduled is only a pending request for it */
+  replacesBookingUid?: string;
 };
 
 function updateEventDetails(
@@ -68,6 +72,8 @@ const _createBooking = async ({
   rescheduledBy,
   creationSource,
   tracking,
+  keepOriginalBooking,
+  replacesBookingUid,
 }: CreateBookingParams & { rescheduledBy: string | undefined }) => {
   updateEventDetails(evt, originalRescheduledBooking);
 
@@ -81,13 +87,16 @@ const _createBooking = async ({
     originalRescheduledBooking,
     creationSource,
     tracking,
+    keepOriginalBooking,
+    replacesBookingUid,
   });
 
   return await saveBooking(
     bookingAndAssociatedData,
     originalRescheduledBooking,
     eventType.paymentAppData,
-    eventType.organizerUser
+    eventType.organizerUser,
+    keepOriginalBooking
   );
 };
 
@@ -97,7 +106,8 @@ async function saveBooking(
   bookingAndAssociatedData: ReturnType<typeof buildNewBookingData>,
   originalRescheduledBooking: OriginalRescheduledBooking,
   paymentAppData: PaymentAppData,
-  organizerUser: CreateBookingParams["eventType"]["organizerUser"]
+  organizerUser: CreateBookingParams["eventType"]["organizerUser"],
+  keepOriginalBooking: boolean | undefined
 ) {
   const { newBookingData, originalBookingUpdateDataForCancellation } = bookingAndAssociatedData;
   const createBookingObj = {
@@ -119,7 +129,8 @@ async function saveBooking(
     data: newBookingData,
   };
 
-  if (originalRescheduledBooking?.paid && originalRescheduledBooking?.payment) {
+  // The payment stays with the original booking while it is still active, so rejecting the request can't refund it
+  if (!keepOriginalBooking && originalRescheduledBooking?.paid && originalRescheduledBooking?.payment) {
     const bookingPayment = originalRescheduledBooking.payment.find((payment) => payment.success);
     if (bookingPayment) {
       createBookingObj.data.payment = { connect: { id: bookingPayment.id } };
@@ -176,6 +187,8 @@ function buildNewBookingData(params: CreateBookingParams) {
     rescheduledBy,
     creationSource,
     tracking,
+    keepOriginalBooking,
+    replacesBookingUid,
   } = params;
 
   const attendeesData = getAttendeesData(evt);
@@ -231,7 +244,7 @@ function buildNewBookingData(params: CreateBookingParams) {
       ...reqBody.metadata,
     };
     newBookingData.paid = originalRescheduledBooking.paid;
-    newBookingData.fromReschedule = originalRescheduledBooking.uid;
+    newBookingData.fromReschedule = replacesBookingUid ?? originalRescheduledBooking.uid;
     if (originalRescheduledBooking.uid) {
       newBookingData.cancellationReason = input.rescheduleReason;
     }
@@ -250,13 +263,14 @@ function buildNewBookingData(params: CreateBookingParams) {
       newBookingData.recurringEventId = originalRescheduledBooking.recurringEventId;
     }
 
-    if (!evt.seatsPerTimeSlot && originalRescheduledBooking?.uid) {
+    if (!keepOriginalBooking && !evt.seatsPerTimeSlot && originalRescheduledBooking?.uid) {
       originalBookingUpdateDataForCancellation = {
         where: {
           id: originalRescheduledBooking.id,
         },
         data: {
-          rescheduled: true,
+          // A request that is itself changed is withdrawn: what replaces it points at the confirmed booking
+          rescheduled: !replacesBookingUid || replacesBookingUid === originalRescheduledBooking.uid,
           status: BookingStatus.CANCELLED,
           rescheduledBy: rescheduledBy,
         },

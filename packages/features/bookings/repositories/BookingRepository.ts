@@ -354,6 +354,82 @@ export class BookingRepository implements IBookingRepository {
     return booking?.fromReschedule ?? null;
   }
 
+  async findRescheduleStateByUid(bookingUid: string) {
+    return await this.prismaClient.booking.findUnique({
+      where: { uid: bookingUid },
+      select: {
+        id: true,
+        uid: true,
+        status: true,
+        rescheduled: true,
+        fromReschedule: true,
+        startTime: true,
+        endTime: true,
+        iCalUID: true,
+        iCalSequence: true,
+      },
+    });
+  }
+
+  async findAcceptedRescheduleSuccessor({
+    fromReschedule,
+    excludeUid,
+  }: {
+    fromReschedule: string;
+    excludeUid: string;
+  }) {
+    return await this.prismaClient.booking.findFirst({
+      where: { fromReschedule, uid: { not: excludeUid }, status: BookingStatus.ACCEPTED },
+      select: { id: true },
+    });
+  }
+
+  /**
+   * Closes pending reschedule requests that can no longer apply, so the host can't act on them.
+   */
+  async withdrawPendingRescheduleRequests({
+    originalBookingUids,
+    excludeUid,
+  }: {
+    originalBookingUids: string[];
+    excludeUid?: string;
+  }) {
+    return await this.prismaClient.booking.updateMany({
+      where: {
+        fromReschedule: { in: originalBookingUids },
+        status: BookingStatus.PENDING,
+        ...(excludeUid && { uid: { not: excludeUid } }),
+      },
+      data: { status: BookingStatus.CANCELLED },
+    });
+  }
+
+  /**
+   * Not async so that the returned queries can be run inside the caller's transaction. Only an ACCEPTED booking
+   * can be superseded, so a concurrent change to the original rolls that transaction back.
+   */
+  supersede({
+    originalBookingId,
+    newBookingId,
+    rescheduledBy,
+  }: {
+    originalBookingId: number;
+    newBookingId: number;
+    rescheduledBy: string | undefined;
+  }) {
+    return [
+      this.prismaClient.booking.update({
+        where: { id: originalBookingId, status: BookingStatus.ACCEPTED },
+        data: { status: BookingStatus.CANCELLED, rescheduled: true, rescheduledBy },
+        select: { id: true },
+      }),
+      this.prismaClient.payment.updateMany({
+        where: { bookingId: originalBookingId, success: true },
+        data: { bookingId: newBookingId },
+      }),
+    ];
+  }
+
   async getBookingAttendees(bookingId: number) {
     return await this.prismaClient.attendee.findMany({
       where: {
@@ -579,6 +655,7 @@ export class BookingRepository implements IBookingRepository {
       where: {
         fromReschedule: originalBookingUid,
       },
+      orderBy: { id: "desc" },
       select: {
         uid: true,
       },
@@ -646,6 +723,7 @@ export class BookingRepository implements IBookingRepository {
       where: {
         fromReschedule: bookingUid,
       },
+      orderBy: { id: "desc" },
       select: {
         uid: true,
       },
