@@ -39,7 +39,8 @@ const applyTravelDuration = (event: ICAL.Event, seconds: number) => {
 };
 
 // Feeds are fetched on every slot lookup, so one unresponsive host must not stall the booking page.
-const ICS_FETCH_TIMEOUT_MS = 10_000;
+// Kept above undici's 10s connect timeout, so a dead host is still reported (and skipped) as unreachable.
+const ICS_FETCH_TIMEOUT_MS = 15_000;
 
 const CALENDSO_ENCRYPTION_KEY = process.env.CALENDSO_ENCRYPTION_KEY || "";
 

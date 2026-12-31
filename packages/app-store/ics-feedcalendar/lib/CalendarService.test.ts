@@ -46,7 +46,7 @@ describe("ICS feed fetching", () => {
     });
 
     await expect(listFeeds()).rejects.toThrow(expect.objectContaining({ name: "TimeoutError" }));
-    expect(AbortSignal.timeout).toHaveBeenCalledWith(10_000);
+    expect(AbortSignal.timeout).toHaveBeenCalledWith(15_000);
   });
 
   it("fails when a feed stalls while sending its body", async () => {
@@ -58,5 +58,16 @@ describe("ICS feed fetching", () => {
     }));
 
     await expect(listFeeds()).rejects.toThrow(expect.objectContaining({ name: "TimeoutError" }));
+  });
+
+  it("fails when a feed body is cut off", async () => {
+    vi.stubGlobal("fetch", async (url: string) => ({
+      text: () => {
+        if (url.includes("bad")) return Promise.reject(new TypeError("terminated"));
+        return feed();
+      },
+    }));
+
+    await expect(listFeeds()).rejects.toThrow("terminated");
   });
 });
