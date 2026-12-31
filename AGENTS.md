@@ -242,3 +242,15 @@ For detailed information, see the `agents/` directory:
 - **[agents/rules/](agents/rules/)** - Modular engineering rules
 - **[agents/commands.md](agents/commands.md)** - Complete command reference
 - **[agents/knowledge-base.md](agents/knowledge-base.md)** - Domain knowledge and business rules
+
+## API Security
+
+Before adding or changing an API endpoint, tRPC router, webhook handler, or booking write path, read [docs/security/API_SECURITY_GUIDELINES.md](docs/security/API_SECURITY_GUIDELINES.md).
+
+- Scope every query and mutation by the authenticated user, team, or organization, and verify membership on the resource's owning team — fetching a `teamId` is not an authorization check.
+- Put authorization in the shared service or router, not only in `page.tsx` or the UI.
+- Use `select` in Prisma queries and never return `credential.key`, hashed secrets, or API keys.
+- Validate webhook signatures with a constant-time comparison and a replay window; treat webhook delivery as at-least-once and make handlers idempotent.
+- Validate outbound webhook and callback URLs against SSRF (block loopback, link-local, and metadata addresses) before dispatching.
+- Use a transaction or lock around slot availability checks and booking creation so concurrent requests cannot double-book.
+- Add a regression test for unauthorized access and for the success path whenever a new API route or authorization rule lands.
