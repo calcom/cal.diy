@@ -123,6 +123,155 @@ describe("getAvailability", () => {
 
     expect(availabilityWithAllCalendarsAsFallback).toEqual([...mockedBusyTimes1, ...mockedBusyTimes2]);
   });
+
+  test("sends a single request when the range is exactly 90 days", async () => {
+    const calendarService = BuildCalendarService(mockCredential);
+    setFullMockOAuthManagerRequest();
+
+    freebusyQueryMock.mockResolvedValue({
+      data: {
+        calendars: {
+          "calendar1@test.com": {
+            busy: [],
+          },
+        },
+      },
+    });
+
+    await calendarService.getAvailability({
+      dateFrom: "2024-01-01T00:00:00Z",
+      dateTo: "2024-03-31T00:00:00Z",
+      selectedCalendars: [{ integration: "google_calendar", externalId: "calendar1@test.com" }],
+      mode: "slots",
+    });
+
+    expect(freebusyQueryMock).toHaveBeenCalledTimes(1);
+    expect(freebusyQueryMock).toHaveBeenCalledWith({
+      requestBody: {
+        timeMin: "2024-01-01T00:00:00Z",
+        timeMax: "2024-03-31T00:00:00Z",
+        items: [{ id: "calendar1@test.com" }],
+      },
+    });
+  });
+
+  const mockFreeBusyTailResponse = (calendarId: string, tailEvent: { start: string; end: string }): void => {
+    const tailStartMs = new Date(tailEvent.start).getTime();
+    const tailEndMs = new Date(tailEvent.end).getTime();
+
+    freebusyQueryMock.mockImplementation(
+      ({ requestBody }: { requestBody: { timeMin: string; timeMax: string } }) => {
+        const minMs = new Date(requestBody.timeMin).getTime();
+        const maxMs = new Date(requestBody.timeMax).getTime();
+        const overlapsTail = minMs < tailEndMs && maxMs > tailStartMs;
+        const busy: { start: string; end: string }[] = [];
+        if (overlapsTail) {
+          busy.push(tailEvent);
+        }
+
+        return {
+          data: {
+            calendars: {
+              [calendarId]: { busy },
+            },
+          },
+        };
+      }
+    );
+  };
+
+  test("chunks ranges slightly over 90 days without skipping sub-minute or partial-day tails", async () => {
+    const calendarService = BuildCalendarService(mockCredential);
+    setFullMockOAuthManagerRequest();
+
+    const ninetyDaysMs = 90 * 24 * 60 * 60 * 1000;
+    const tailEvent = {
+      start: "2024-03-31T00:00:10.000Z",
+      end: "2024-03-31T00:00:20.000Z",
+    };
+
+    mockFreeBusyTailResponse("calendar1@test.com", tailEvent);
+
+    const subMinuteTailResult = await calendarService.getAvailability({
+      dateFrom: "2024-01-01T00:00:00Z",
+      dateTo: "2024-03-31T00:00:30Z",
+      selectedCalendars: [{ integration: "google_calendar", externalId: "calendar1@test.com" }],
+      mode: "slots",
+    });
+
+    expect(subMinuteTailResult).toEqual([tailEvent]);
+    expect(freebusyQueryMock).toHaveBeenCalledTimes(2);
+    expect(freebusyQueryMock.mock.calls[0][0].requestBody.timeMin).toBe("2024-01-01T00:00:00.000Z");
+    expect(freebusyQueryMock.mock.calls[0][0].requestBody.timeMax).toBe("2024-03-31T00:00:00.000Z");
+    expect(freebusyQueryMock.mock.calls[1][0].requestBody.timeMin).toBe("2024-03-31T00:00:00.000Z");
+    expect(freebusyQueryMock.mock.calls[1][0].requestBody.timeMax).toBe("2024-03-31T00:00:30.000Z");
+
+    for (const call of freebusyQueryMock.mock.calls) {
+      const { timeMin, timeMax } = call[0].requestBody;
+      expect(new Date(timeMax).getTime() - new Date(timeMin).getTime()).toBeLessThanOrEqual(ninetyDaysMs);
+    }
+
+    freebusyQueryMock.mockClear();
+
+    await calendarService.getAvailability({
+      dateFrom: "2024-01-01T00:00:00Z",
+      dateTo: "2024-03-31T12:00:00Z",
+      selectedCalendars: [{ integration: "google_calendar", externalId: "calendar1@test.com" }],
+      mode: "slots",
+    });
+
+    expect(freebusyQueryMock).toHaveBeenCalledTimes(2);
+    expect(freebusyQueryMock.mock.calls[1][0].requestBody.timeMax).toBe("2024-03-31T12:00:00.000Z");
+  });
+
+  test("fetches busy times at the tail of multi-chunk ranges with partial days", async () => {
+    const calendarService = BuildCalendarService(mockCredential);
+    setFullMockOAuthManagerRequest();
+
+    const ninetyDaysMs = 90 * 24 * 60 * 60 * 1000;
+    const tailEvent = {
+      start: "2024-06-29T06:00:00.000Z",
+      end: "2024-06-29T07:00:00.000Z",
+    };
+
+    mockFreeBusyTailResponse("calendar1@test.com", tailEvent);
+
+    const result = await calendarService.getAvailability({
+      dateFrom: "2024-01-01T00:00:00Z",
+      dateTo: "2024-06-29T12:00:00Z",
+      selectedCalendars: [{ integration: "google_calendar", externalId: "calendar1@test.com" }],
+      mode: "slots",
+    });
+
+    expect(result).toEqual([tailEvent]);
+    expect(freebusyQueryMock).toHaveBeenCalledTimes(3);
+    expect(freebusyQueryMock.mock.calls[0][0].requestBody.timeMin).toBe("2024-01-01T00:00:00.000Z");
+    expect(freebusyQueryMock.mock.calls[0][0].requestBody.timeMax).toBe("2024-03-31T00:00:00.000Z");
+    expect(freebusyQueryMock.mock.calls[1][0].requestBody.timeMin).toBe("2024-03-31T00:00:00.000Z");
+    expect(freebusyQueryMock.mock.calls[1][0].requestBody.timeMax).toBe("2024-06-29T00:00:00.000Z");
+    expect(freebusyQueryMock.mock.calls[2][0].requestBody.timeMin).toBe("2024-06-29T00:00:00.000Z");
+    expect(freebusyQueryMock.mock.calls[2][0].requestBody.timeMax).toBe("2024-06-29T12:00:00.000Z");
+
+    for (const call of freebusyQueryMock.mock.calls) {
+      const { timeMin, timeMax } = call[0].requestBody;
+      expect(new Date(timeMax).getTime() - new Date(timeMin).getTime()).toBeLessThanOrEqual(ninetyDaysMs);
+    }
+  });
+
+  test("returns empty array without querying when dateFrom or dateTo is invalid", async () => {
+    const calendarService = BuildCalendarService(mockCredential);
+    setFullMockOAuthManagerRequest();
+
+    const result = await calendarService.getAvailability({
+      dateFrom: "invalid-date",
+      dateTo: "2024-06-29T12:00:00Z",
+      selectedCalendars: [{ integration: "google_calendar", externalId: "calendar1@test.com" }],
+      mode: "slots",
+    });
+
+    expect(result).toEqual([]);
+    expect(freebusyQueryMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("getAvailabilityWithTitles", () => {
