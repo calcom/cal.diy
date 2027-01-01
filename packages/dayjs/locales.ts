@@ -1,6 +1,7 @@
 import "dayjs/locale/ar";
 import "dayjs/locale/bg";
 import "dayjs/locale/cs";
+import "dayjs/locale/da";
 import "dayjs/locale/de";
 import "dayjs/locale/es";
 import "dayjs/locale/es-mx";
