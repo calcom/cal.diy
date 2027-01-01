@@ -650,52 +650,45 @@ class GoogleCalendarService implements Calendar {
     dateFrom: string,
     dateTo: string
   ): Promise<EventBusyDate[]> {
-    // More efficient date difference calculation using native Date objects
-    // Use Math.floor to match dayjs diff behavior (truncates, doesn't round up)
-    const fromDate = new Date(dateFrom);
-    const toDate = new Date(dateTo);
-    const oneDayMs = 1000 * 60 * 60 * 24;
-    const diff = Math.floor((toDate.getTime() - fromDate.getTime()) / oneDayMs);
+    const startTimeMs = new Date(dateFrom).getTime();
+    const endTimeMs = new Date(dateTo).getTime();
+    if (Number.isNaN(startTimeMs) || Number.isNaN(endTimeMs)) {
+      return [];
+    }
+
+    const ninetyDaysMs = 90 * 24 * 60 * 60 * 1000;
+    const calendarItems = calendarIds.map((id) => ({ id }));
 
     // Google API only allows a date range of 90 days for /freebusy
-    if (diff <= 90) {
+    if (endTimeMs - startTimeMs <= ninetyDaysMs) {
       const freeBusyData = await this.getFreeBusyData({
         timeMin: dateFrom,
         timeMax: dateTo,
-        items: calendarIds.map((id) => ({ id })),
+        items: calendarItems,
       });
 
       if (!freeBusyData) throw new Error("No response from google calendar");
       return freeBusyData.map((freeBusy) => ({ start: freeBusy.start, end: freeBusy.end }));
     }
 
-    // Handle longer periods by chunking into 90-day periods
+    // Use contiguous <=90-day [timeMin, timeMax) windows so sub-minute and partial-day tails are never skipped
     const busyData: EventBusyDate[] = [];
-    const loopsNumber = Math.ceil(diff / 90);
-    let currentStartTime = fromDate.getTime();
-    const originalEndTime = toDate.getTime();
-    const ninetyDaysMs = 90 * 24 * 60 * 60 * 1000;
-    const oneMinuteMs = 60 * 1000;
+    let currentStartTime = startTimeMs;
 
-    for (let i = 0; i < loopsNumber; i++) {
-      let currentEndTime = currentStartTime + ninetyDaysMs;
-
-      // Don't go beyond the original end date
-      if (currentEndTime > originalEndTime) {
-        currentEndTime = originalEndTime;
-      }
+    while (currentStartTime < endTimeMs) {
+      const currentEndTime = Math.min(currentStartTime + ninetyDaysMs, endTimeMs);
 
       const chunkData = await this.getFreeBusyData({
         timeMin: new Date(currentStartTime).toISOString(),
         timeMax: new Date(currentEndTime).toISOString(),
-        items: calendarIds.map((id) => ({ id })),
+        items: calendarItems,
       });
 
       if (chunkData) {
         busyData.push(...chunkData.map((freeBusy) => ({ start: freeBusy.start, end: freeBusy.end })));
       }
 
-      currentStartTime = currentEndTime + oneMinuteMs;
+      currentStartTime = currentEndTime;
     }
 
     return busyData;
