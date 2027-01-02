@@ -1,12 +1,13 @@
 import { prisma } from "@calcom/prisma/__mocks__/prisma";
 import { getCalendar } from "@calcom/app-store/_utils/getCalendar";
-import type { CalendarEvent } from "@calcom/types/Calendar";
+import type { Calendar, CalendarEvent } from "@calcom/types/Calendar";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   deduplicateCredentialsBasedOnSelectedCalendars,
   deleteEvent,
   getCalendarCredentials,
   processEvent,
+  updateEvent,
 } from "./CalendarManager";
 
 vi.mock("@calcom/prisma", () => ({
@@ -28,6 +29,7 @@ vi.mock("@calcom/app-store/locations", () => ({
 
 vi.mock("@calcom/lib/CalEventParser", () => ({
   getRichDescription: vi.fn(() => "Test description"),
+  getUid: vi.fn(() => "booking-uid"),
 }));
 
 vi.mock("@calcom/app-store/delegationCredential", () => ({
@@ -605,6 +607,30 @@ describe("CalendarManager tests", () => {
       });
 
       expect(result).toEqual({});
+    });
+  });
+
+  describe("fn: updateEvent", () => {
+    it("should return the calendar and credential it was given", async () => {
+      const calendar: Calendar = {
+        createEvent: vi.fn(),
+        updateEvent: vi.fn().mockResolvedValue({ id: "event-id" }),
+        deleteEvent: vi.fn(),
+        getAvailability: vi.fn(),
+        listCalendars: vi.fn(),
+      };
+      vi.mocked(getCalendar).mockResolvedValue(calendar);
+      const credential = buildCredential({
+        type: "google_calendar",
+        appId: "google-calendar",
+        id: 7,
+        delegatedToId: null,
+        user: { email: "test@example.com" },
+      });
+
+      const result = await updateEvent(credential, buildCalendarEvent(), "event-id", "team-calendar");
+
+      expect(result).toMatchObject({ success: true, externalId: "team-calendar", credentialId: 7 });
     });
   });
 });
