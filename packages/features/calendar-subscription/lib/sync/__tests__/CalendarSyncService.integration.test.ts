@@ -470,6 +470,7 @@ describe("CalendarSyncService - skip reschedule when no time change", () => {
   beforeEach(() => {
     mockBookingRepository = {
       findBookingByUidWithEventType: vi.fn(),
+      findRescheduledToBooking: vi.fn(),
     } as unknown as BookingRepository;
 
     service = new CalendarSyncService({
@@ -535,6 +536,7 @@ describe("iCalUID parsing", () => {
   beforeEach(() => {
     mockBookingRepository = {
       findBookingByUidWithEventType: vi.fn(),
+      findRescheduledToBooking: vi.fn(),
     } as unknown as BookingRepository;
 
     service = new CalendarSyncService({
@@ -664,6 +666,7 @@ describe("CalendarSyncService - booking data updated from external event", () =>
   beforeEach(() => {
     mockBookingRepository = {
       findBookingByUidWithEventType: vi.fn(),
+      findRescheduledToBooking: vi.fn(),
     } as unknown as BookingRepository;
 
     service = new CalendarSyncService({
@@ -851,6 +854,7 @@ describe("CalendarSyncService - error isolation", () => {
   beforeEach(() => {
     mockBookingRepository = {
       findBookingByUidWithEventType: vi.fn(),
+      findRescheduledToBooking: vi.fn(),
     } as unknown as BookingRepository;
 
     service = new CalendarSyncService({

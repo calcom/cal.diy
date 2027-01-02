@@ -169,7 +169,10 @@ export class CalendarSyncService {
     }
 
     try {
-      const booking = await this.deps.bookingRepository.findBookingByUidWithEventType({ bookingUid });
+      const sharesICalUIDWithSeries = Boolean(event.recurringEventId);
+      const booking = sharesICalUIDWithSeries
+        ? await this.deps.bookingRepository.findBookingByUidWithEventType({ bookingUid })
+        : await this.findCurrentBooking(bookingUid);
       if (!booking) {
         log.debug("Unable to sync, booking not found in database", { bookingUid });
         return;
@@ -240,6 +243,13 @@ export class CalendarSyncService {
         attributes: { status: "error" },
       });
     }
+  }
+
+  private async findCurrentBooking(bookingUid: string): Promise<BookingWithEventType | null> {
+    const replacement = await this.deps.bookingRepository.findRescheduledToBooking({ bookingUid });
+    if (replacement) return this.findCurrentBooking(replacement.uid);
+
+    return this.deps.bookingRepository.findBookingByUidWithEventType({ bookingUid });
   }
 }
 

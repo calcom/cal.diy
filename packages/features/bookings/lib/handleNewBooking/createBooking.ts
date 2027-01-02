@@ -1,7 +1,9 @@
 import dayjs from "@calcom/dayjs";
+import { ErrorCode } from "@calcom/lib/errorCodes";
+import { ErrorWithCode } from "@calcom/lib/errors";
 import { isPrismaObjOrUndefined } from "@calcom/lib/isPrismaObj";
 import { withReporting } from "@calcom/lib/sentryWrapper";
-import prisma from "@calcom/prisma";
+import prisma, { type PrismaTransaction } from "@calcom/prisma";
 import { Prisma } from "@calcom/prisma/client";
 import type { CreationSource } from "@calcom/prisma/enums";
 import { BookingStatus } from "@calcom/prisma/enums";
@@ -126,7 +128,8 @@ async function saveBooking(
     }
   }
 
-  if (typeof paymentAppData.price === "number" && paymentAppData.price > 0) {
+  const requiresPayment = typeof paymentAppData.price === "number" && paymentAppData.price > 0;
+  if (requiresPayment) {
     await prisma.credential.findFirstOrThrow({
       where: {
         appId: paymentAppData.appId,
@@ -138,13 +141,40 @@ async function saveBooking(
 
   return prisma.$transaction(async (tx) => {
     if (originalBookingUpdateDataForCancellation) {
-      await tx.booking.update(originalBookingUpdateDataForCancellation);
+      const originalBooking = await tx.booking.update(originalBookingUpdateDataForCancellation);
+      if (await hasLiveReplacement(tx, originalBooking.uid, requiresPayment)) {
+        throw new ErrorWithCode(
+          ErrorCode.CancelledBookingsCannotBeRescheduled,
+          ErrorCode.CancelledBookingsCannotBeRescheduled
+        );
+      }
     }
 
     const booking = await tx.booking.create(createBookingObj);
 
     return { ...booking, userUuid: booking.user?.uuid ?? null };
   });
+}
+
+async function hasLiveReplacement(
+  tx: PrismaTransaction,
+  bookingUid: string,
+  requiresPayment: boolean
+): Promise<boolean> {
+  const replacements = await tx.booking.findMany({
+    where: { fromReschedule: bookingUid },
+    select: { uid: true, status: true, paid: true, payment: { select: { id: true } } },
+  });
+
+  for (const { uid, status, paid, payment } of replacements) {
+    const isCancelled = status === BookingStatus.CANCELLED || status === BookingStatus.REJECTED;
+    const isAwaitingPayment =
+      status === BookingStatus.PENDING && !paid && (requiresPayment || payment.length > 0);
+    if (!isCancelled && !isAwaitingPayment) return true;
+    if (await hasLiveReplacement(tx, uid, requiresPayment)) return true;
+  }
+
+  return false;
 }
 
 function getEventTypeRel(eventTypeId: EventTypeId) {

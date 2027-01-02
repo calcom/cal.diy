@@ -40,6 +40,7 @@ import { describe, expect, beforeEach } from "vitest";
 
 import { appStoreMetadata } from "@calcom/app-store/apps.metadata.generated";
 import { WEBAPP_URL } from "@calcom/lib/constants";
+import { ErrorCode } from "@calcom/lib/errorCodes";
 import logger from "@calcom/lib/logger";
 import { resetTestSMS } from "@calcom/lib/testSMS";
 import { BookingStatus, SchedulingType } from "@calcom/prisma/enums";
@@ -2289,6 +2290,149 @@ describe("handleNewBooking", () => {
         },
         timeout
       );
+
+      describe("when the original booking is already cancelled as rescheduled", () => {
+        const originalBookingUid = "n5Wv3eHgconAED2j4gcVhP";
+        const bookingUids = [originalBookingUid, "first-replacement-uid", "second-replacement-uid"];
+        const { dateString: plus1DateString } = getDate({ dateIncrement: 1 });
+        const refusal = { statusCode: 400, message: ErrorCode.CancelledBookingsCannotBeRescheduled };
+
+        const createScenarioWithReplacements = (
+          replacementStatuses: BookingStatus[],
+          { price = 0, paid = false }: { price?: number; paid?: boolean } = {}
+        ): ReturnType<typeof createBookingScenario> =>
+          createBookingScenario(
+            getScenarioData({
+              eventTypes: [
+                {
+                  id: 1,
+                  slotInterval: 15,
+                  length: 15,
+                  users: [{ id: 101 }],
+                  metadata: { apps: { stripe: { price, enabled: true, currency: "usd" } } },
+                },
+              ],
+              bookings: [
+                {
+                  uid: originalBookingUid,
+                  eventTypeId: 1,
+                  status: BookingStatus.CANCELLED,
+                  rescheduled: true,
+                  paid,
+                  startTime: `${plus1DateString}T05:00:00.000Z`,
+                  endTime: `${plus1DateString}T05:15:00.000Z`,
+                },
+                ...replacementStatuses.map((status, index) => ({
+                  uid: bookingUids[index + 1],
+                  fromReschedule: bookingUids[index],
+                  eventTypeId: 1,
+                  status,
+                  paid,
+                  startTime: `${plus1DateString}T06:00:00.000Z`,
+                  endTime: `${plus1DateString}T06:15:00.000Z`,
+                })),
+              ],
+              organizer: getOrganizer({
+                name: "Organizer",
+                email: "organizer@example.com",
+                id: 101,
+                schedules: [TestData.schedules.IstWorkHours],
+                credentials: [getStripeAppCredential()],
+              }),
+              apps: [TestData.apps["stripe-payment"]],
+            })
+          );
+
+        const rescheduleOriginalBooking = (hour: string): Promise<unknown> =>
+          getNewBookingHandler()({
+            bookingData: getMockRequestDataForBooking({
+              data: {
+                eventTypeId: 1,
+                rescheduleUid: originalBookingUid,
+                start: `${plus1DateString}T${hour}:00:00.000Z`,
+                end: `${plus1DateString}T${hour}:15:00.000Z`,
+                responses: { email: "booker@example.com", name: "Booker" },
+              },
+            }),
+          });
+
+        test.each([
+          ["its replacement is confirmed", [BookingStatus.ACCEPTED]],
+          ["its replacement is pending", [BookingStatus.PENDING]],
+          ["its replacement is confirmed but not paid", [BookingStatus.ACCEPTED], { price: 100 }],
+          ["its replacement is paid and pending", [BookingStatus.PENDING], { price: 100, paid: true }],
+          [
+            "its replacement was rescheduled to a confirmed booking",
+            [BookingStatus.CANCELLED, BookingStatus.ACCEPTED],
+          ],
+        ])(
+          "should not reschedule it again when %s",
+          async (_, replacementStatuses, payment?) => {
+            await createScenarioWithReplacements(replacementStatuses, payment);
+
+            await expect(rescheduleOriginalBooking("04")).rejects.toMatchObject(refusal);
+
+            expect(await prismaMock.booking.count()).toBe(1 + replacementStatuses.length);
+          },
+          timeout
+        );
+
+        test.each([
+          ["it has no replacement", []],
+          ["it was paid", [], { price: 100, paid: true }],
+          ["its replacement was rejected", [BookingStatus.REJECTED]],
+          ["its replacement was cancelled", [BookingStatus.CANCELLED]],
+          [
+            "its replacement was rescheduled to a booking that was rejected",
+            [BookingStatus.CANCELLED, BookingStatus.REJECTED],
+          ],
+        ])(
+          "should reschedule it only once when %s",
+          async (_, replacementStatuses, payment?) => {
+            await createScenarioWithReplacements(replacementStatuses, payment);
+
+            await rescheduleOriginalBooking("04");
+            await expect(rescheduleOriginalBooking("08")).rejects.toMatchObject(refusal);
+
+            expect(
+              await prismaMock.booking.findMany({
+                where: { status: { notIn: [BookingStatus.CANCELLED, BookingStatus.REJECTED] } },
+                select: { fromReschedule: true },
+              })
+            ).toEqual([{ fromReschedule: originalBookingUid }]);
+          },
+          timeout
+        );
+
+        test(
+          "should reschedule it again when its replacement is awaiting payment",
+          async () => {
+            await createScenarioWithReplacements([BookingStatus.PENDING], { price: 100 });
+
+            await expect(rescheduleOriginalBooking("04")).resolves.toMatchObject({
+              fromReschedule: originalBookingUid,
+              paymentRequired: true,
+            });
+          },
+          timeout
+        );
+
+        test(
+          "should reschedule it again when the event became free while its replacement was awaiting payment",
+          async () => {
+            await createScenarioWithReplacements([], { price: 100 });
+
+            await expect(rescheduleOriginalBooking("04")).resolves.toMatchObject({ paymentRequired: true });
+            await prismaMock.eventType.update({ where: { id: 1 }, data: { metadata: {} } });
+
+            await expect(rescheduleOriginalBooking("08")).resolves.toMatchObject({
+              fromReschedule: originalBookingUid,
+              paymentRequired: false,
+            });
+          },
+          timeout
+        );
+      });
     });
     describe("Team event-type", () => {
       test(

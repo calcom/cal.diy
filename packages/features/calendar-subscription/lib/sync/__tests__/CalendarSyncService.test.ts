@@ -146,6 +146,7 @@ describe("CalendarSyncService", () => {
   beforeEach(() => {
     mockBookingRepository = {
       findBookingByUidWithEventType: vi.fn(),
+      findRescheduledToBooking: vi.fn(),
     } as unknown as BookingRepository;
 
     service = new CalendarSyncService({
@@ -395,6 +396,33 @@ describe("CalendarSyncService", () => {
           }),
         })
       );
+    });
+
+    test.each([
+      { recurringEventId: null, expectedUid: "latest-replacement-uid" },
+      { recurringEventId: "recurring-event-id", expectedUid: "test-booking-uid" },
+    ])("should reschedule $expectedUid when the booking was already rescheduled and recurringEventId is $recurringEventId", async ({
+      recurringEventId,
+      expectedUid,
+    }) => {
+      const replacements: Record<string, { uid: string }> = {
+        "test-booking-uid": { uid: "first-replacement-uid" },
+        "first-replacement-uid": { uid: "latest-replacement-uid" },
+      };
+      mockBookingRepository.findRescheduledToBooking = vi.fn(
+        async ({ bookingUid }) => replacements[bookingUid]
+      );
+      mockBookingRepository.findBookingByUidWithEventType = vi
+        .fn()
+        .mockImplementation(async ({ bookingUid }) => ({ ...mockBooking, uid: bookingUid }));
+
+      await service.rescheduleBooking(
+        { ...mockCalComEvent, recurringEventId, start: new Date("2023-12-01T14:00:00Z") },
+        mockSelectedCalendar.userId
+      );
+
+      expect(mockCreateBooking).toHaveBeenCalledTimes(1);
+      expect(mockCreateBooking.mock.calls[0][0].bookingData.rescheduleUid).toBe(expectedUid);
     });
 
     test("should skip reschedule when event times are null (no change detected)", async () => {
