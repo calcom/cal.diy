@@ -287,25 +287,12 @@ export class AvailableSlotsService {
     if (!timeZone) {
       return slotsMappedToDate;
     }
-    const inputStartTime = dayjs(startTime).tz(timeZone);
-    const inputEndTime = dayjs(endTime).tz(timeZone);
-
-    // fr-CA uses YYYY-MM-DD format
-    const formatter = new Intl.DateTimeFormat("fr-CA", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      timeZone: timeZone,
-    });
-
-    const allowedDates = new Set<string>();
-    for (let d = inputStartTime.startOf("day"); !d.isAfter(inputEndTime, "day"); d = d.add(1, "day")) {
-      allowedDates.add(formatter.format(d.toDate()));
-    }
+    const firstDate = dayjs(startTime).tz(timeZone).format("YYYY-MM-DD");
+    const lastDate = dayjs(endTime).tz(timeZone).format("YYYY-MM-DD");
 
     const filtered = {} as T;
     for (const [date, slots] of Object.entries(slotsMappedToDate)) {
-      if (allowedDates.has(date)) {
+      if (date >= firstDate && date <= lastDate) {
         (filtered as Record<string, typeof slots>)[date] = slots;
       }
     }

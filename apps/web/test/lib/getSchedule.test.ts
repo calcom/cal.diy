@@ -1540,6 +1540,93 @@ describe("getSchedule", () => {
       );
     });
 
+    test.each([
+      {
+        clockChange: "clocks go back",
+        timeZone: "America/Los_Angeles",
+        startTime: "2023-11-01T07:00:00.000Z",
+        endTime: "2023-12-01T07:59:59.999Z",
+        month: "2023-11",
+        daysInMonth: 30,
+        dateOverridesOutsideMonth: ["2023-10-31", "2023-12-01"],
+      },
+      {
+        clockChange: "clocks go forward",
+        timeZone: "America/Los_Angeles",
+        startTime: "2023-03-01T08:00:00.000Z",
+        endTime: "2023-04-01T06:59:59.999Z",
+        month: "2023-03",
+        daysInMonth: 31,
+        dateOverridesOutsideMonth: ["2023-02-28", "2023-04-01"],
+      },
+      {
+        clockChange: "clocks go forward on the first day",
+        timeZone: "Australia/Sydney",
+        startTime: "2023-09-30T14:00:00.000Z",
+        endTime: "2023-10-31T12:59:59.999Z",
+        month: "2023-10",
+        daysInMonth: 31,
+        dateOverridesOutsideMonth: ["2023-09-30", "2023-11-01"],
+      },
+    ])(
+      "returns every day of the requested month and no date override outside it when $clockChange in $timeZone",
+      async ({ timeZone, startTime, endTime, month, daysInMonth, dateOverridesOutsideMonth }) => {
+        vi.setSystemTime("2023-01-01T00:00:00Z");
+
+        await createBookingScenario({
+          eventTypes: [
+            {
+              id: 1,
+              length: 60,
+              users: [
+                {
+                  id: 101,
+                },
+              ],
+            },
+          ],
+          users: [
+            {
+              ...TestData.users.example,
+              id: 101,
+              schedules: [
+                {
+                  ...TestData.schedules.IstWorkHours,
+                  availability: [
+                    ...TestData.schedules.IstWorkHours.availability,
+                    ...dateOverridesOutsideMonth.map((date) => ({
+                      days: [],
+                      startTime: new Date("1970-01-01T14:00:00.000Z"),
+                      endTime: new Date("1970-01-01T18:00:00.000Z"),
+                      date,
+                    })),
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+
+        const schedule = await availableSlotsService.getAvailableSlots({
+          input: {
+            eventTypeId: 1,
+            eventTypeSlug: "",
+            startTime,
+            endTime,
+            timeZone,
+            isTeamEvent: false,
+            orgSlug: null,
+          },
+        });
+
+        const datesInMonth = Array.from(
+          { length: daysInMonth },
+          (_, index) => `${month}-${String(index + 1).padStart(2, "0")}`
+        );
+        expect(Object.keys(schedule.slots)).toEqual(datesInMonth);
+      }
+    );
+
     test("that a user is considered busy when there's a booking they host", async () => {
       const { dateString: plus1DateString } = getDate({ dateIncrement: 1 });
       const { dateString: plus2DateString } = getDate({ dateIncrement: 2 });
