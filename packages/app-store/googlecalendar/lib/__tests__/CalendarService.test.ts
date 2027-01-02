@@ -1270,6 +1270,19 @@ describe("calendar of an existing event", () => {
 
     expect(eventsDeleteMock.mock.calls).toEqual([[expect.objectContaining({ calendarId })]]);
   });
+
+  test("should look for the event in the primary calendar", async () => {
+    const get = vi.fn().mockRejectedValue(buildGoogleError(404));
+    Object.assign(calendarMock.calendar_v3.Calendar().events, { get });
+
+    await BuildCalendarService(mockCredential).deleteEvent(
+      "existing-event-id",
+      testCalEvent,
+      savedCalendarId
+    );
+
+    expect(get.mock.calls).toEqual([[{ calendarId: "primary", eventId: "existing-event-id" }]]);
+  });
 });
 
 describe("listCalendars", () => {
