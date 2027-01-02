@@ -123,7 +123,7 @@ const generateIcsString = ({
     throw icsEvent.error;
   }
   let icsValue = icsEvent.value;
-  const tz = event.organizer.timeZone?.trim();
+  const tz = (event.recurringEvent?.tzid || event.organizer.timeZone)?.trim();
   if (icsValue && recurrenceRule && tz && tz !== "UTC" && tz !== "Etc/UTC") {
     try {
       const localStart = dayjs(event.startTime).tz(tz).format("YYYYMMDDTHHmmss");
