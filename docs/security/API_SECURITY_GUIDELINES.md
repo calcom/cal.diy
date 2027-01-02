@@ -7,7 +7,8 @@ These guidelines apply to tRPC routers (`packages/trpc/server/routers/`), API v2
 - Every read, update, and delete must be scoped to the caller's `userId`, `teamId`, or `organizationId`, including when the resource is addressed by an opaque ID.
 - Fetching a resource's `teamId` does not authorize the caller. Verify membership (or organization ownership) against the authenticated principal before applying the change. Guards such as `apps/api/v2/src/modules/webhooks/guards/is-user-webhook-guard.ts` show the expected pattern: load the resource, compare ownership, then attach it to the request.
 - Prefer deriving the tenant from the authenticated session or API key rather than trusting a `teamId` or `userId` supplied in the request body.
-- Use Prisma `select` to return only the fields the caller needs. Never select or serialize `credential.key` or other secret columns.
+- Public booking operations (such as `slotsRouter.reserveSlot` and the API v2 slot reservation controller) have no tenant session; protect them with resource-specific checks (event type, slot, recurrence token) and test those checks explicitly.
+- Use Prisma `select` to return only the fields the caller needs. Never return or serialize `credential.key`, hashed secrets, or API keys; trusted integration or payment services may select them internally only when required for the operation (for example, paid-seat handling).
 
 ## Authentication, OAuth, and API keys
 
@@ -19,7 +20,7 @@ These guidelines apply to tRPC routers (`packages/trpc/server/routers/`), API v2
 
 - Sign outbound webhook payloads with the configured secret using HMAC-SHA256 and a timestamp, and compare the received signature in constant time (`crypto.timingSafeEqual`).
 - Reject timestamps outside a bounded replay window and deduplicate by event ID — webhook delivery is at-least-once.
-- Validate destination URLs before dispatching: allow only `https` (or explicit localhost allowances in development) and reject loopback, link-local, and cloud metadata addresses to prevent SSRF. Keep redirect following disabled or re-validate redirect targets.
+- Validate destination URLs before dispatching with `packages/lib/ssrfProtection.ts`: allow only public `https` destinations, resolve the hostname, and reject private, loopback, link-local, cloud metadata and IPv6 unique-local addresses. Ensure the connection uses the validated resolved address, and disable redirect following or re-validate each redirect target.
 - Run webhook dispatch outside the booking transaction so a slow or failing endpoint cannot hold a database transaction open.
 
 ## CSRF, CORS, rate limiting, and input validation
@@ -36,8 +37,8 @@ These guidelines apply to tRPC routers (`packages/trpc/server/routers/`), API v2
 
 ## Booking race conditions
 
-- Availability checks and booking creation must share a transaction or lock on the relevant slot/event range so two concurrent requests cannot book the same slot.
-- On reschedule and cancellation, re-check ownership and status inside the same transaction as the update; a stale status must fail cleanly instead of overwriting another request.
+- Availability checks and booking creation must use a conflict-enforcing mechanism on the relevant slot/event range: an appropriate lock or constraint, or serializable transactions with retry handling. A plain READ COMMITTED transaction does not prevent double-booking.
+- On reschedule and cancellation, apply the same conflict protection when re-checking ownership and status alongside the update; a stale status must fail cleanly instead of overwriting another request.
 
 ## Security regression tests
 

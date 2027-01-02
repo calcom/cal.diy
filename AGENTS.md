@@ -247,10 +247,11 @@ For detailed information, see the `agents/` directory:
 
 Before adding or changing an API endpoint, tRPC router, webhook handler, or booking write path, read [docs/security/API_SECURITY_GUIDELINES.md](docs/security/API_SECURITY_GUIDELINES.md).
 
-- Scope every query and mutation by the authenticated user, team, or organization, and verify membership on the resource's owning team — fetching a `teamId` is not an authorization check.
+- Scope every query and mutation on an authenticated tenant resource by the caller's user, team, or organization, and verify membership on the resource's owning team — fetching a `teamId` is not an authorization check.
+- Intentionally public operations (such as `slotsRouter.reserveSlot` and the API v2 slot reservation controller) use resource-specific checks instead of tenant membership; cover both authenticated and public paths in tests.
 - Put authorization in the shared service or router, not only in `page.tsx` or the UI.
-- Use `select` in Prisma queries and never return `credential.key`, hashed secrets, or API keys.
+- Use `select` in Prisma queries; do not return `credential.key`, hashed secrets, or API keys to callers, and only select secrets inside trusted integration or payment services that need them internally.
 - Validate webhook signatures with a constant-time comparison and a replay window; treat webhook delivery as at-least-once and make handlers idempotent.
-- Validate outbound webhook and callback URLs against SSRF (block loopback, link-local, and metadata addresses) before dispatching.
-- Use a transaction or lock around slot availability checks and booking creation so concurrent requests cannot double-book.
+- Use `packages/lib/ssrfProtection.ts` and check resolved addresses against all non-public destinations (private, loopback, link-local, metadata and IPv6 unique-local), ensuring the connection uses the validated address.
+- Prevent double-booking with a conflict-enforcing mechanism (an appropriate lock or constraint, or serializable transactions with retry handling) — a READ COMMITTED transaction alone is not enough. Apply the same requirement to status rechecks during rescheduling and cancellation.
 - Add a regression test for unauthorized access and for the success path whenever a new API route or authorization rule lands.
