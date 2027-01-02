@@ -257,4 +257,62 @@ describe("generateIcsString", () => {
       expect(typeof icsString).toBe("string");
     });
   });
+
+  describe("recurring events across DST (#30742)", () => {
+    test("emits VTIMEZONE and TZID on DTSTART/DTEND for recurring events in non-UTC timezones", () => {
+      const event = buildCalendarEvent({
+        iCalSequence: 0,
+        startTime: "2027-03-12T13:00:00.000Z",
+        endTime: "2027-03-12T13:30:00.000Z",
+        organizer: buildPerson({ timeZone: "Europe/London" }),
+        attendees: [buildPerson({ timeZone: "Europe/London" })],
+        recurringEvent: {
+          freq: 2,
+          count: 4,
+          interval: 1,
+        },
+      });
+
+      const icsString = assertHasIcsString(
+        generateIcsString({
+          event,
+          status: "CONFIRMED",
+        })
+      );
+
+      expect(icsString).toContain("BEGIN:VTIMEZONE");
+      expect(icsString).toContain("TZID:Europe/London");
+      expect(icsString).toContain("END:VTIMEZONE");
+      expect(icsString.indexOf("BEGIN:VTIMEZONE")).toBeLessThan(icsString.indexOf("BEGIN:VEVENT"));
+      expect(icsString).toContain("DTSTART;TZID=Europe/London:20270312T130000");
+      expect(icsString).toContain("DTEND;TZID=Europe/London:20270312T133000");
+      expect(icsString).not.toContain("DTSTART:20270312T130000Z");
+      expect(icsString).toContain("RRULE:FREQ=WEEKLY;COUNT=4;INTERVAL=1");
+    });
+
+    test("keeps UTC DTSTART without VTIMEZONE for recurring events in UTC", () => {
+      const event = buildCalendarEvent({
+        iCalSequence: 0,
+        startTime: "2027-03-12T13:00:00.000Z",
+        endTime: "2027-03-12T13:30:00.000Z",
+        organizer: buildPerson({ timeZone: "UTC" }),
+        attendees: [buildPerson({ timeZone: "UTC" })],
+        recurringEvent: {
+          freq: 2,
+          count: 4,
+          interval: 1,
+        },
+      });
+
+      const icsString = assertHasIcsString(
+        generateIcsString({
+          event,
+          status: "CONFIRMED",
+        })
+      );
+
+      expect(icsString).not.toContain("BEGIN:VTIMEZONE");
+      expect(icsString).toContain("DTSTART:20270312T130000Z");
+    });
+  });
 });
