@@ -235,7 +235,7 @@ const getBydayRule = (d: ReturnType<typeof dayjs>): string => {
  * ensuring correct BYDAY/BYMONTH for zones that changed rules post-1970.
  * RFC 5545 §3.6.5 requires VTIMEZONE when DTSTART uses TZID.
  */
-const buildVTimezone = (timezone: string, eventStart: string): string => {
+export const buildVTimezone = (timezone: string, eventStart: string): string => {
   const eventYear = dayjs(eventStart).tz(timezone).year();
   // Construct dates from scratch in the target timezone to get correct offsets.
   // Using .month() on an existing dayjs object may not recalculate the tz offset.

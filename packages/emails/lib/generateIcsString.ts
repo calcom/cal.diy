@@ -3,6 +3,8 @@ import type { DateArray, ParticipationRole, EventStatus, ParticipationStatus } f
 import { createEvent } from "ics";
 import { RRule } from "rrule";
 
+import dayjs from "@calcom/dayjs";
+import { buildVTimezone } from "@calcom/lib/CalendarService";
 import { getRichDescription } from "@calcom/lib/CalEventParser";
 import { getVideoCallUrlFromCalEvent } from "@calcom/lib/CalEventParser";
 import { ORGANIZER_EMAIL_EXEMPT_DOMAINS } from "@calcom/lib/constants";
@@ -120,7 +122,28 @@ const generateIcsString = ({
     }
     throw icsEvent.error;
   }
-  return icsEvent.value;
+  let icsValue = icsEvent.value;
+  const tz = event.organizer.timeZone?.trim();
+  if (icsValue && recurrenceRule && tz && tz !== "UTC" && tz !== "Etc/UTC") {
+    try {
+      const localStart = dayjs(event.startTime).tz(tz).format("YYYYMMDDTHHmmss");
+      const localEnd = dayjs(event.endTime).tz(tz).format("YYYYMMDDTHHmmss");
+      const vtimezone = buildVTimezone(tz, event.startTime);
+      if (localStart && localEnd && vtimezone) {
+        const crlf = icsValue.includes("\r\n") ? "\r\n" : "\n";
+        const normalizedVtz = vtimezone.replace(/\r?\n/g, crlf);
+        // Replace VEVENT's UTC DTSTART/DTEND before inserting VTIMEZONE so
+        // VTIMEZONE's own DTSTART transition lines are never modified.
+        icsValue = icsValue
+          .replace(/^DTSTART:[^\r\n]+/m, `DTSTART;TZID=${tz}:${localStart}`)
+          .replace(/^DTEND:[^\r\n]+/m, `DTEND;TZID=${tz}:${localEnd}`)
+          .replace("BEGIN:VEVENT", `${normalizedVtz}${crlf}BEGIN:VEVENT`);
+      }
+    } catch {
+      // Fall back to the UTC ICS string if the timezone identifier is invalid.
+    }
+  }
+  return icsValue;
 };
 
 export default generateIcsString;
